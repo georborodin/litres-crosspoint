@@ -7,13 +7,13 @@
 
 ## 2. Fake Litres API core
 
-- [ ] 2.1 Implement the router with one place rendering the success envelope and the error envelope (no `payload` key), and a bare `404` with no body for unknown routes; verify with tests for both envelopes and for an unknown path.
-- [ ] 2.2 Implement `createFakeLitres({ seed })` with `listen(port, host)` and `close()`, serving under `/foundation/api`; verify that a test starts it on port 0, calls it, closes it, and the test process exits without hanging.
-- [ ] 2.3 Implement the session store and gate: 32-character lowercase hex ids, the seeded user's id derived from the seed, revocation, and `403 PermissionMissing` with production's title for a missing, unknown or revoked session; verify with a test for each case and for a valid session.
-- [ ] 2.4 Implement the deterministic PRNG, the seeded state and `GET /users/me` returning an invented profile with a provisional field set (task 5.6 aligns it with production); verify tests for the signed-in and signed-out cases, and that two instances with the same seed serve identical data and the same seeded session id.
-- [ ] 2.5 Implement the request log with method, path, query and headers, plus a way for tests to clear it; verify a test that reads a request's `Session-Id` from the log.
-- [ ] 2.6 Implement LAN mode (`npm run fake -- --port <n>`): listen on `0.0.0.0` and print a base URL for each non-internal IPv4 interface plus the seeded session id; verify by calling `GET /users/me` with that session from another device or process on the network.
-- [ ] 2.7 Write the "Fake Litres API" section of `docs/development.md` (starting it, LAN mode, the seeded session); verify the documented commands work as written.
+- [x] 2.1 Implement the router with one place rendering the success envelope and the error envelope (no `payload` key), and a bare `404` with no body for unknown routes; verify with tests for both envelopes and for an unknown path.
+- [x] 2.2 Implement `createFakeLitres({ seed })` with `listen(port, host)` and `close()`, serving under `/foundation/api`; verify that a test starts it on port 0, calls it, closes it, and the test process exits without hanging.
+- [x] 2.3 Implement the session store and gate: 32-character lowercase hex ids, the seeded user's id derived from the seed, revocation, and `403 PermissionMissing` with production's title for a missing, unknown or revoked session; verify with a test for each case and for a valid session.
+- [x] 2.4 Implement the deterministic PRNG, the seeded state and `GET /users/me` returning an invented profile with a provisional field set (task 5.6 aligns it with production); verify tests for the signed-in and signed-out cases, and that two instances with the same seed serve identical data and the same seeded session id.
+- [x] 2.5 Implement the request log with method, path, query and headers, plus a way for tests to clear it; verify a test that reads a request's `Session-Id` from the log.
+- [x] 2.6 Implement LAN mode (`npm run fake -- --port <n>`): listen on `0.0.0.0` and print a base URL for each non-internal IPv4 interface plus the seeded session id; verify by calling `GET /users/me` with that session from another device or process on the network.
+- [x] 2.7 Write the "Fake Litres API" section of `docs/development.md` (starting it, LAN mode, the seeded session); verify the documented commands work as written.
 
 ## 3. `plugin.js` harness
 
