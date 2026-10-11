@@ -34,6 +34,10 @@ export function createSdCard(files = {}) {
     remove(path) {
       store.delete(path);
     },
+    // An empty directory; the caller checks that it is empty.
+    rmdir(path) {
+      dirs.delete(path);
+    },
     rename(from, to) {
       card.write(to, store.get(from));
       store.delete(from);

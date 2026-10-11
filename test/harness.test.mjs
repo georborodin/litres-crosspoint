@@ -5,7 +5,7 @@ import test from 'node:test';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { createDeviceApi } from './harness/device-api.mjs';
-import { loadPlugin } from './harness/sandbox.mjs';
+import { deviceFetch, loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
 const fixture = (name) => new URL('fixtures/plugins/' + name + '/plugin.js', import.meta.url);
@@ -211,6 +211,26 @@ test('fetchToSd gives up after 5 redirects', async () => {
   });
 });
 
+test('fetchToSd throws on a non-2xx answer without its status, and leaves nothing at the destination', async () => {
+  await withFakes(1, async (fake) => {
+    const { api, sd } = createDeviceApi({ sd: createSdCard({ '/Books/old.epub': 'old copy' }) });
+    for (const status of [401, 403, 404, 500]) {
+      fake.router.add('GET', '/test/status/' + status, () => raw({ status, body: 'refused' }));
+      for (const dest of ['/Books/new.epub', '/Books/old.epub']) {
+        await assert.rejects(api.fetchToSd(fake.baseUrl + '/test/status/' + status, dest), (err) => {
+          // The page can't tell a refusal from an outage.
+          assert.equal(err.status, undefined);
+          assert.doesNotMatch(err.message, new RegExp(String(status)));
+          return true;
+        });
+        assert.equal(sd.exists(dest + '.part'), false, dest + '.part');
+      }
+      assert.equal(sd.exists('/Books/new.epub'), false);
+      assert.equal(sd.readText('/Books/old.epub'), 'old copy');
+    }
+  });
+});
+
 test('fetchToSd rejects a path outside plugin space', async () => {
   const { api } = createDeviceApi();
   await assert.rejects(api.fetchToSd('http://127.0.0.1:9/x', '/.crosspoint/wifi.json'), (err) => err.status === 400);
@@ -251,4 +271,66 @@ test('the sandbox serves the plugin folder at pluginFile() URLs', async () => {
   const res = await plugin.context.fetch(plugin.api.pluginFile('plugin.js'));
   assert.match(await res.text(), /registerPlugin/);
   await assert.rejects(plugin.context.fetch('https://example.com/'), /unexpected fetch/);
+});
+
+// --- POST /delete -----------------------------------------------------------------
+
+const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
+
+// POST /delete with a form-encoded `path`, as the web UI's file manager sends it.
+async function deletePath(fetch, path) {
+  const res = await fetch('/delete', { method: 'POST', headers: FORM, body: 'path=' + encodeURIComponent(path) });
+  return { status: res.status, text: await res.text() };
+}
+
+test('POST /delete removes a file and answers 200', async () => {
+  const sd = createSdCard({ '/Books/one.epub': 'x', '/.crosspoint/plugins/litres/library-page.json': '{}' });
+  const fetch = deviceFetch({ sd });
+  assert.deepEqual(await deletePath(fetch, '/Books/one.epub'), { status: 200, text: 'All items deleted successfully' });
+  assert.equal(sd.exists('/Books/one.epub'), false);
+  // A file in a plugin's folder under /.crosspoint: only the last name counts.
+  assert.equal((await deletePath(fetch, '/.crosspoint/plugins/litres/library-page.json')).status, 200);
+  assert.equal(sd.exists('/.crosspoint/plugins/litres/library-page.json'), false);
+  // URLSearchParams sends the same form, and the query works as well.
+  sd.write('/Books/two.epub', 'y');
+  sd.write('/Books/three.epub', 'z');
+  assert.equal((await fetch('/delete', { method: 'POST', body: new URLSearchParams({ path: '/Books/two.epub' }) })).status, 200);
+  assert.equal((await fetch('/delete?path=%2FBooks%2Fthree.epub', { method: 'POST' })).status, 200);
+  assert.deepEqual(sd.list('/Books'), []);
+});
+
+test('POST /delete refuses hidden names, credential stores and missing files with 500, and changes nothing', async () => {
+  const files = {
+    '/Books/.hidden.epub': 'a',
+    '/.crosspoint/wifi.json': 'b',
+    '/.crosspoint/litres-session.json': 'c',
+    '/XTCache': 'd',
+  };
+  const sd = createSdCard(files);
+  const fetch = deviceFetch({ sd });
+  for (const path of ['/Books/.hidden.epub', '/.crosspoint/wifi.json', '/.crosspoint/WIFI.json', '/XTCache', '/Books/missing.epub', '/']) {
+    const res = await deletePath(fetch, path);
+    assert.equal(res.status, 500, path);
+    assert.match(res.text, /^Failed to delete some items: /, path);
+  }
+  // The session file's name starts with "litres", so it isn't protected.
+  delete files['/.crosspoint/litres-session.json'];
+  assert.equal((await deletePath(fetch, '/.crosspoint/litres-session.json')).status, 200);
+  assert.deepEqual(Object.fromEntries([...sd.files].map(([path, data]) => [path, data.toString()])), files);
+});
+
+test('POST /delete removes an empty folder, keeps one that isn\'t empty, and needs a path', async () => {
+  const sd = createSdCard({ '/Books/one.epub': 'x' });
+  sd.mkdir('/Empty');
+  const fetch = deviceFetch({ sd });
+  const res = await deletePath(fetch, '/Books');
+  assert.equal(res.status, 500);
+  assert.match(res.text, /folder not empty/);
+  assert.equal(sd.readText('/Books/one.epub'), 'x');
+  assert.equal((await deletePath(fetch, '/Empty')).status, 200);
+  assert.equal(sd.exists('/Empty'), false);
+  // Without a form content type the device reads no `path` from the body.
+  assert.equal((await fetch('/delete', { method: 'POST', body: 'path=%2FBooks%2Fone.epub' })).status, 400);
+  assert.equal((await fetch('/delete', { method: 'POST' })).status, 400);
+  assert.equal(sd.readText('/Books/one.epub'), 'x');
 });
