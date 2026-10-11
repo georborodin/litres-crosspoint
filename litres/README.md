@@ -4,8 +4,9 @@ An unofficial plugin that connects a CrossPoint reader to your [Litres](https://
 account. It isn't an official Litres product.
 
 This release shows your Litres books on the reader in four lists, and downloads the one
-you select as an EPUB file. In the CrossPoint web UI, it shows your whole library, lets you
-search it, and sends any book you choose to the reader.
+you select as an EPUB file. In the CrossPoint web UI, it shows your whole library with
+covers and how far you've read, sorts it onto shelves, lets you search it and see a book's
+details, and sends any book you choose to the reader.
 
 > **Sign-in doesn't work with Litres yet.** Litres has to register the plugin as an app
 > before it can sign anyone in. Until then the plugin uses a placeholder that Litres
@@ -22,7 +23,8 @@ search it, and sends any book you choose to the reader.
 - On the plugin's card in the CrossPoint web UI, shows who is signed in and lets you sign
   in, sign out and change the API address.
 - On the same card, lists every text book in your Litres library, archived ones included,
-  searches them, and sends the book you choose to the reader.
+  with its cover, series and progress. It sorts them onto shelves, searches them, shows a
+  book's details, and sends the book you choose to the reader.
 
 The reader needs Wi-Fi for all of this.
 
@@ -93,17 +95,58 @@ the reader.
 1. On the reader, open **File Transfer**, then open the CrossPoint web UI in your browser at
    the address the reader shows. The Litres card is on the **Settings** page.
 2. Once the card shows who is signed in, press **Show my books**. The card loads your books
-   from Litres, 100 at a time, and says how many it has so far. A large library takes a
+   from Litres, 100 at a time, and says how many it has so far. Then it loads your Reading
+   now and Finished lists from Litres, to tell what you've read. A large library takes a
    while, because the reader fetches each page itself.
 3. To find a book, type part of its title or author in the search box. Case doesn't matter,
    and ё matches е. The search runs in your browser and asks Litres for nothing.
 
-Each book shows its title and author, and archived books say "(archived)". **Refresh**
-loads the library again.
+Each book shows its cover, its title and author, and archived books say "(archived)". Under
+the title come the book's series, with its number there when it has one, and how far you've
+read it: "43% read", or "Finished". **Refresh** loads the library again.
+
+The browser loads the covers from Litres itself, not through the reader, and without your
+Litres session or the reader's address. So covers show only when the browser has internet
+access. While your phone or computer is joined to the reader's own hotspot, it may have
+none: the books then show without covers, and everything else works as usual.
 
 A book whose file is already on the reader says **On the reader**. The card looks for the
 file in the `/Litres` folder, under the name the reader gives the book. A file you renamed
 or moved doesn't count.
+
+### Shelves and sorting
+
+The **Shelf** menu shows one part of your library at a time, and how many books each part
+holds:
+
+- **All**: every book.
+- **Reading now**: the books in your Reading now list on Litres, as on the reader.
+- **Not started**: the books outside the archive that are in neither your Reading now nor
+  your Finished list.
+- **Finished**: the books in your Finished list on Litres.
+- **Archive**: the books you moved to the archive on Litres, whatever you've read of them.
+
+The **Sort** menu puts the books in order:
+
+- **Recently acquired**: the books you got most recently first, then the archive, as Litres
+  lists them.
+- **Recently read**: the books you're reading, the most recently read first, then the books
+  you've finished, the same way, then the rest. So a book you finished yesterday comes after
+  one you've been reading since last year.
+- **Title** and **Author**: alphabetically, numbers by value, so "Volume 2" comes before
+  "Volume 10". Author goes by the name as Litres gives it, usually first name first, then
+  by title. Books without an author come last.
+
+The search looks at the shelf you chose, and keeps the order. Choosing a shelf or an order
+asks Litres for nothing.
+
+### Details
+
+Press **Details** on any book to see its description, its genres, the year it was written
+and the size of its EPUB file. The card asks Litres about that book only when you press it,
+and **showing details uses none of the book's downloads**. **Hide details** closes them, and
+opening them again asks Litres for nothing. If Litres can't be reached, the details say so
+and offer **Try again**.
 
 ### Sending a book
 
