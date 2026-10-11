@@ -69,6 +69,7 @@
   - a book without an author shows its title alone.
 - [ ] 5.3 Mark the books on the reader, per design §6: the firmware's sanitizer, the `/Litres` folder and the `{author} - {title}.epub` pattern in `plugin.js`, and one folder listing per load. Verify with tests in which the SD card holds files at the names the checker gives, rendering `download.filename` from `litres/device.json` and passing it through `sanitizeFilename`:
   - books with such files are marked, including a Cyrillic title, a title with `?` and `:`, a name over 100 bytes and a book without an author;
+  - a book whose name the checker refuses for its `..` is marked under that name with each run of dots replaced by `_`;
   - a `.part` file or an unrelated file marks no book;
   - with no `/Litres` folder, nothing is marked and the library loads;
   - `/Litres` is listed once per load.
@@ -82,6 +83,7 @@
   - Send requests exactly one link for the book, with `Session-Id` and `extension=epub`, and the file request carries no `Session-Id`;
   - the file lands at the path the checker's reader download gives the same book from the same fake, holding `fake.files.epub(book)`, and the row is marked afterwards;
   - with no `/Litres` folder, the send creates it;
+  - a book whose name the checker refuses for its `..` lands under that name with each run of dots replaced by `_`;
   - Send on a marked book asks first. Cancel requests no link and leaves the file, and Send again requests one link and replaces the file;
   - three Sends run in order, each link requested only after the previous book's file has finished;
   - with `downloadLimit: 1`, sending a book a second time says its downloads are used up, and leaves the file and the session file unchanged. The next queued send still runs;

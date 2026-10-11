@@ -112,7 +112,7 @@ The card SHALL list a book the plugin can't deliver as EPUB without offering to 
 - **THEN** its row says so and offers no Send, and no file link is requested for it
 
 ### Requirement: Books already on the reader
-The card SHALL mark each book whose file is in `/Litres` on the SD card under the name the reader gives that book's download. It SHALL look at the folder once each time the library loads.
+The card SHALL mark each book whose file is in `/Litres` on the SD card under the book's file name. That is the name the reader gives that book's download. For a name the reader refuses because it holds `..`, it is that name with each run of two or more dots replaced by `_`. The card SHALL look at the folder once each time the library loads.
 
 #### Scenario: Downloaded on the reader
 - **WHEN** the user downloaded a book on the reader and then loads the library on the card
@@ -127,15 +127,19 @@ The card SHALL mark each book whose file is in `/Litres` on the SD card under th
 - **THEN** no book is marked, and the library loads as usual
 
 ### Requirement: Sending a book
-Sending a book SHALL ask Litres for one EPUB file link for it, and have the device save the file from that link into `/Litres` under the name the reader gives that book's download, creating the folder when it is missing. The card SHALL say when the book is on the reader, and mark it.
+Sending a book SHALL ask Litres for one EPUB file link for it, and have the device save the file from that link into `/Litres` under the book's file name, creating the folder when it is missing. The card SHALL say when the book is on the reader, and mark it.
 
 #### Scenario: Send a book
 - **WHEN** the user sends a book that isn't on the reader
 - **THEN** the card requests exactly one EPUB file link for it, the file lands in `/Litres`, and the book is marked as on the reader
 
 #### Scenario: Same file as the reader's download
-- **WHEN** the user sends a book from the card
+- **WHEN** the user sends a book from the card that the reader can download too
 - **THEN** its file in `/Litres` has the name the reader's own download of that book gives, so either one replaces the other
+
+#### Scenario: A name the reader refuses
+- **WHEN** the user sends a book whose file name on the reader would hold `..`, such as one for the title "Wait... What"
+- **THEN** the file lands in `/Litres` under that name with each run of two or more dots replaced by `_`, and the book is marked as on the reader
 
 #### Scenario: First send
 - **WHEN** the SD card has no `/Litres` folder and the user sends a book

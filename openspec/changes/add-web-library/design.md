@@ -103,6 +103,7 @@ A book can be sent when every check holds. The first one that fails gives the re
   - leading spaces and dots are skipped, and trailing ones trimmed;
   - the name is cut at a whole character to 100 bytes, keeping `.epub`.
 - **The author** is the first listed person's `full_name`, as in `browse.fields.author`. A book without one gets `- Title.epub`, as on the reader.
+- **Names the reader refuses.** The firmware refuses a file name that holds `..`, such as one for the title "Wait... What". The reader asks for the link first, so it uses up one of the book's downloads and then fails. For such a book, the card replaces each run of two or more dots with `_`, as the sanitizer does with characters a file name can't hold, and saves and marks the book under that name. The name only gets shorter, so it stays within 100 bytes. The reader can't download the book at all, so the two sides never keep two copies of it.
 - **No drift.** The folder and the name pattern are constants in `plugin.js`. A test checks them against `download.dest_dir` and `download.filename` in `device.json`, and checks the sanitizer against the checker's on awkward names.
 - **Why names, not a sidecar.** The name is what both sides write, and one listing covers the whole folder. A sidecar would need a `download.sidecar` block on the reader, one read per book in the web UI, and an MD5 of the file's path that the device API doesn't offer.
 
@@ -175,9 +176,9 @@ Alternatives considered:
   - where the card is: the Settings page, while the reader is in File Transfer;
   - Show my books, and the search;
   - the reasons a book can't be sent, and the "on the reader" mark;
-  - sending: the folder, the name, the ask before sending again, and that each send uses one of the book's downloads;
+  - sending: the folder, the name, the name for a title the reader refuses, the ask before sending again, and that each send uses one of the book's downloads;
   - where sent books show up on the reader, per task 8.2.
-- **Known gaps:** the reader's 16-book lists and missing search now point to the card. The PDF and DRM entries stay, for the reader.
+- **Known gaps:** the reader's 16-book lists and missing search now point to the card. The PDF and DRM entries stay, for the reader. A new entry says that the reader uses up a download and then fails on a title whose file name holds `..`, and that the card can send such a book.
 - **Version:** `manifest.json` moves to 0.4.0.
 
 ## Risks / Trade-offs
