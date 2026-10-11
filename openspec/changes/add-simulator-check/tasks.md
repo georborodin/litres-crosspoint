@@ -43,7 +43,7 @@
   - a non-zero exit that names the failing step.
 
   Verify that it passes, that it fails and names the step for a plugin copy whose `device.json` can't store the session, and that `--reader-only` runs without Chrome.
-- [ ] 4.3 Add the check to the docs section: what each phase verifies, where the screenshots go, and the simulator's fidelity gaps. Verify the documented command as written.
+- [x] 4.3 Add the check to the docs section: what each phase verifies, where the screenshots go, and the simulator's fidelity gaps. Verify the documented command as written.
 
 ## 5. Integration
 
