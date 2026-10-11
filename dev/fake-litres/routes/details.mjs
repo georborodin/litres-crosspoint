@@ -31,8 +31,7 @@ const authorOf = (book) => (book.persons.find((p) => p.role === 'author') || { f
 // paragraphs, as production's html_annotation.
 export function annotation(book) {
   return `<p>${escapeHtml(book.title)} by ${escapeHtml(authorOf(book))} is one of the books in the fake Litres API's ` +
-    'test library.</p><p>Everything about it here is invented: this description, its genres and its files. ' +
-    'Only the title and the author are real.</p>';
+    'test library.</p><p>This description, its genres and its files are invented for testing.</p>';
 }
 
 // The book's details under payload.data: its record from the lists, with the
