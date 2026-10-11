@@ -77,7 +77,7 @@
   - the reader opening to the lists.
 
   `--reader-only` runs the reader steps. Verify that the check passes, that it fails naming "reader download" for a plugin copy (`--plugin`) whose `device.json` has no `download` block, and that `--reader-only` runs without Chrome.
-- [ ] 7.2 Update "Running in the simulator" in `docs/development.md`: the check's step table, that opening the plugin signed out shows the code at once, and where downloaded books land on the fake's card (`sd/fake/fs_/Litres` in the cache). Verify the documented commands as written.
+- [x] 7.2 Update "Running in the simulator" in `docs/development.md`: the check's step table, that opening the plugin signed out shows the code at once, and where downloaded books land on the fake's card (`sd/fake/fs_/Litres` in the cache). Verify the documented commands as written.
 
 ## 8. Integration
 
