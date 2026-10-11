@@ -2,7 +2,7 @@
 
 ## Purpose
 
-An opt-in developer tool that compares the shape of production Litres API responses with the fake API's, so drift is caught before users hit it, without recording personal data or causing side effects on the developer's Litres account.
+An opt-in developer tool that compares the shape of production Litres API responses with the fake API's, so drift is caught before users hit it. It records no personal data, and has no side effects on the developer's Litres account unless the developer names a request that has one, such as a file link that uses up one of a book's downloads.
 
 ## Requirements
 

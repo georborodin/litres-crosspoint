@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What the reader shows when a signed-in user opens the Litres plugin: lists of the user's Litres books, starting with a single list of the most recently acquired text books.
+What the reader shows when a signed-in user opens the Litres plugin: four lists of the user's Litres text books, Recent, Reading now, Finished and Archive, each with its first 16 books. Selecting a book downloads it, as `reader-downloads` describes.
 
 ## Requirements
 
