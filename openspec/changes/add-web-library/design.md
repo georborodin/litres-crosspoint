@@ -183,6 +183,13 @@ Alternatives considered:
 - **Known gaps:** the reader's 16-book lists and missing search now point to the card. The PDF and DRM entries stay, for the reader. A new entry says that the reader uses up a download and then fails on a title whose file name holds `..`, and that the card can send such a book.
 - **Version:** `manifest.json` moves to 0.4.0.
 
+### 14. Settings and a session the card can't read
+
+- **One reader for the SD card's files.** The card reads `config.json`, the session file and the page file through `/download`, and tells four outcomes apart: the file, read and parsed; a missing file (404); a broken one, whose body isn't JSON; and a failed read, with no answer or another error status. A broken or failed read is tried three times in all, a second apart, because the device's web server can drop a request.
+- **No address the file lacks.** The card uses only the address `config.json` holds, with no fallback to production's. When it can't read the file, it says so and offers Try again. It sends no request to Litres, and it locks the address field, Save and Restore default, so it can't overwrite settings it hasn't seen, such as the client id. When the file is missing, broken, not an object, or holds no valid address, the card says so and sends nothing either. Save and Restore default then write a new address over the defaults, keeping the file's other keys when it had them. The reader has no fallback either: without a readable file, its requests have no address.
+- **The session file.** When the card can't read the session file, it says so and offers Try again. Showing as signed out would invite a second sign-in. A missing or broken session file still means signed out, as on the reader.
+- **Why.** In task 8.2's runs, the card twice failed to read `config.json` and sent its requests to production's address, with a session meant for the fake. A developer pointed at a test server could see the same.
+
 ## Risks / Trade-offs
 
 - [Production's pages may be larger than the fake's, or Litres may refuse 100 per page] → `fetchToSd` takes a page of any size, and 100 items at the fake's size are about 290 KB. Task 3.2 sends the card's page size to production. If production refuses it, the card uses the largest size it accepts.

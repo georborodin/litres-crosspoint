@@ -15,6 +15,7 @@ The reader shows at most 16 books per list and can't search. Users with larger l
 - Extend the fake API with a larger generated library, kept out of the default. It spans several pages and includes each kind of book the card can't send.
 - Extend the production check with the card's page size and with following a next page.
 - Extend the simulator check with loading the library on the card and sending a book from it.
+- Stop the card from sending its requests to production's address when it can't read `config.json`. A failed read is tried again, and if it keeps failing the card says so and contacts no server. A settings file that is missing or holds no valid address gets a message and Restore default. A session file the card can't read isn't taken for signed out.
 - Describe the library in the README, and bump the plugin to 0.4.0.
 
 ## Capabilities
@@ -28,6 +29,8 @@ The reader shows at most 16 books per list and can't search. Users with larger l
 - `fake-litres-api`: adds a generated library with more books than one page holds, including books the card can't send.
 - `contract-check`: covers the card's list requests and their next pages.
 - `simulator-check`: the scripted check covers the card's library and a send, and the interactive run can use the generated library.
+- `plugin-settings`: the card sends requests only to an address its settings file holds.
+- `sign-in`: a session file the card can't read isn't taken for signed out.
 
 ## Impact
 
