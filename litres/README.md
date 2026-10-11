@@ -140,8 +140,10 @@ Every text book is listed, but some have no Send button and say why instead:
 ### Finding sent books on the reader
 
 Sent books show in **Browse Files** right away, in the Litres folder. **Library** lists them
-only once it rebuilds its index: in Library, hold down the confirm button on any book and
-choose **Refresh library**. On a touch screen, tap the refresh button at the top instead.
+only once it rebuilds its index. To rebuild it, open Library, move down to any book, hold the
+button that opens it, and choose **Refresh library**. Holding the button while the tabs at
+the top are selected reverses the sort instead. On a touch screen, tap the refresh button at
+the top.
 
 ## Russian titles
 
