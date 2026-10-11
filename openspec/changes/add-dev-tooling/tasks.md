@@ -18,7 +18,7 @@
 ## 3. `plugin.js` harness
 
 - [ ] 3.1 Implement the sandbox loader (a `node:vm` context with `CrossPoint.registerPlugin` and the usual globals) and the fake `document` that fails a test on an unexpected `getElementById`; verify with a fixture plugin that renders into its container.
-- [ ] 3.2 Implement the device API emulation: `relay` (real HTTP, no redirect following, headers as `[name, value]` pairs, throws an error with status 502 above 32 KB, refuses non-loopback hosts unless a test allows them), `fetchToSd` (in-memory SD card, 2 MB segments, no redirect following), `writeFile`, `dir`, `name` and `pluginFile()`; verify each behaviour with a test against the fake, including an unfollowed redirect and an oversized relay response.
+- [ ] 3.2 Implement the device API emulation: `relay` (real HTTP, no redirect following, headers as `[name, value]` pairs, throws an error with status 502 above 32 KB, refuses non-loopback hosts unless a test allows them), `fetchToSd` (in-memory SD card, 2 MB segments, up to 5 redirects with headers kept only on the starting origin), `writeFile`, `dir`, `name` and `pluginFile()`; verify each behaviour with a test against the fake, including a redirect `relay` doesn't follow, a cross-origin redirect `fetchToSd` follows without the headers, and an oversized relay response.
 - [ ] 3.3 Serve `/download?path=` and `/api/files` from the in-memory SD card through the sandbox's `fetch`; verify that a fixture plugin writes a file with `writeFile` and reads it back.
 - [ ] 3.4 Write the "Testing plugin.js" section of `docs/development.md`; verify its example test passes.
 
