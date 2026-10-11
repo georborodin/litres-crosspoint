@@ -264,6 +264,42 @@
     ['archive', 'Archive'],
   ];
 
+  // The sort orders the card offers, Recently acquired first.
+  const SORTS = [
+    ['acquired', 'Recently acquired'],
+    ['read', 'Recently read'],
+    ['title', 'Title'],
+    ['author', 'Author'],
+  ];
+
+  // The library in each sort order, worked out once per load:
+  // - acquired: the library's order, "my books" then the archive;
+  // - read: Reading now, then Finished, each in Litres' order, the most
+  //   recently read first, then the rest;
+  // - title, and author then title: folded, with numbers by value, and books
+  //   without one last.
+  // Sorting is stable, so books with equal keys keep the library's order.
+  function sortOrders(books) {
+    const collator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
+    const compare = (x, y) => (x && y ? collator.compare(x, y) : Number(!x) - Number(!y));
+    const keys = new Map(books.map((book) => [book, { title: fold(book.title), author: fold(book.author) }]));
+    const by = (...fields) => [...books].sort((a, b) => {
+      for (const field of fields) {
+        const order = compare(keys.get(a)[field], keys.get(b)[field]);
+        if (order) return order;
+      }
+      return 0;
+    });
+    const group = (book) => (book.shelf === 'reading' ? 0 : book.shelf === 'finished' ? 1 : 2);
+    const rank = (book) => (book.shelf === 'reading' ? book.readingRank : book.shelf === 'finished' ? book.finishedRank : 0);
+    return {
+      acquired: books,
+      read: [...books].sort((a, b) => group(a) - group(b) || rank(a) - rank(b)),
+      title: by('title'),
+      author: by('author', 'title'),
+    };
+  }
+
   // A book's shelf: an archived book stays with the archive, as on the
   // reader, whatever its reading state. Otherwise Litres' Finished list puts
   // it on Finished, and its Reading now list on Reading now.
@@ -302,6 +338,7 @@
     let draining = null;
     let query = '';
     let shelf = 'all';
+    let sort = 'acquired';
     let shown = SHOWN;
 
     container.innerHTML = [
@@ -664,7 +701,7 @@
       const files = await readerFiles();
       if (run !== libraryRun) return;
       for (const book of books) book.shelf = shelfOf(book);
-      library = { books, byId, files };
+      library = { books, byId, files, orders: sortOrders(books) };
       showLibrary();
     }
 
@@ -693,13 +730,16 @@
       }
       query = '';
       shelf = 'all';
+      sort = 'acquired';
       shown = SHOWN;
       const count = (id) => (id === 'all' ? library.books : library.books.filter((book) => book.shelf === id)).length;
       const shelves = SHELVES.map(([id, label]) => '<option value="' + id + '">' + label + ' (' + count(id) + ')</option>');
+      const sorts = SORTS.map(([id, label]) => '<option value="' + id + '">' + label + '</option>');
       showLibraryHtml('<h3>Your books</h3>' +
         '<p>Each send uses one of the book\'s downloads on Litres.</p>' +
         '<p><input id="litres-books-search" type="search" size="40" placeholder="Search by title or author"></p>' +
-        '<p><label>Shelf: <select id="litres-books-shelf">' + shelves.join('') + '</select></label></p>' +
+        '<p><label>Shelf: <select id="litres-books-shelf">' + shelves.join('') + '</select></label> ' +
+        '<label>Sort: <select id="litres-books-sort">' + sorts.join('') + '</select></label></p>' +
         '<p id="litres-books-count"></p>' +
         '<div id="litres-books-list"></div>' +
         '<p><button id="litres-books-more">Show more</button> <button id="litres-books-refresh">Refresh</button></p>');
@@ -712,6 +752,12 @@
       el('litres-books-shelf').value = shelf;
       el('litres-books-shelf').onchange = () => {
         shelf = el('litres-books-shelf').value;
+        shown = SHOWN;
+        renderBooks();
+      };
+      el('litres-books-sort').value = sort;
+      el('litres-books-sort').onchange = () => {
+        sort = el('litres-books-sort').value;
         shown = SHOWN;
         renderBooks();
       };
@@ -762,12 +808,14 @@
         '<span data-status>' + status + '</span></div></div>';
     }
 
-    // The books on the chosen shelf that match the search, SHOWN more at a
-    // time. Choosing a shelf and searching send no request.
+    // The books on the chosen shelf that match the search, in the chosen
+    // order, SHOWN more at a time. Choosing a shelf or an order and searching
+    // send no request.
     function renderBooks() {
       if (!library || container.isConnected === false) return;
       const text = fold(query.trim());
-      const onShelf = shelf === 'all' ? library.books : library.books.filter((book) => book.shelf === shelf);
+      const ordered = library.orders[sort] || library.books;
+      const onShelf = shelf === 'all' ? ordered : ordered.filter((book) => book.shelf === shelf);
       const found = text ? onShelf.filter((book) => book.text.includes(text)) : onShelf;
       const total = countText(onShelf.length);
       el('litres-books-count').textContent = !onShelf.length ? 'No books on this shelf.' : !text ? total + '.'
