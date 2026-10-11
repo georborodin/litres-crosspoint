@@ -36,7 +36,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - a book's cover answers 200 with `image/svg+xml` without a session, and the same bytes twice;
   - a cover path for an id the fake doesn't have answers 404;
   - listed through a LAN `Host`, each book's cover address leads to that same address.
-- [ ] 2.3 Add the three generated kinds of design §7: a book without a cover, a book whose cover the fake doesn't serve, and a book in a second series with `art_order` null. Verify with tests:
+- [x] 2.3 Add the three generated kinds of design §7: a book without a cover, a book whose cover the fake doesn't serve, and a book in a second series with `art_order` null. Verify with tests:
   - each kind is among the generated books, and the second one's cover answers 404;
   - the generated library still holds exactly four books the card can't send;
   - each of the four lists still starts with the books it holds without generated books.

@@ -383,13 +383,18 @@ const CYRILLIC_TITLES = ['Собрание сочинений. Том %d', 'Из
   'Полное собрание сочинений в двадцати томах. Том %d'];
 
 // The first generated books: one of each kind the web UI card can't send,
-// then an EPUB book, which it can.
+// then an EPUB book, which it can. Then three more it can send: a book
+// without a cover, a book whose cover the fake doesn't serve, and a book in a
+// series that gives it no number.
 const FIRST_KINDS = [
   { artType: PDF_BOOK },
   { artType: TEXT_BOOK, drm: true },
   { artType: TEXT_BOOK, noFile: true },
   { artType: TEXT_BOOK, notOwn: true, archived: true },
   { artType: EPUB_BOOK },
+  { artType: TEXT_BOOK, noCover: true },
+  { artType: TEXT_BOOK, unservedCover: true },
+  { artType: TEXT_BOOK, unnumbered: true },
 ];
 
 // `count` books after the seeded ones in every list, drawn from `prng` alone,
@@ -397,8 +402,9 @@ const FIRST_KINDS = [
 // before the oldest seeded book, and the archived ones are archived before
 // every seeded archived book. None is being read or finished. Each starts as a
 // copy of a seeded book, so it has the same keys and value types. Adds their
-// reading states to `readingStates`.
-function generateBooks(prng, library, readingStates, count) {
+// reading states to `readingStates`, and the book whose cover the fake doesn't
+// serve to `unservedCovers`.
+function generateBooks(prng, library, readingStates, unservedCovers, count) {
   const textTemplate = library.find((b) => b.art_type === TEXT_BOOK);
   const audioTemplate = library.find((b) => b.art_type === AUDIOBOOK);
   const distinct = (people) => [...new Map(people.map((p) => [p.full_name, p])).values()];
@@ -481,6 +487,23 @@ function generateBooks(prng, library, readingStates, count) {
       alternative_versions: [],
     });
     book.url = '/book/' + slug(author.full_name) + '/' + (slug(book.title) || 'book') + '-' + id + '/';
+    // Production showed no book without a cover to copy, so every cover field
+    // is null.
+    if (kind.noCover) Object.assign(book, { cover_url: null, cover_ratio: null, cover_width: null, cover_height: null });
+    if (kind.unservedCover) unservedCovers.add(id);
+    if (kind.unnumbered) {
+      const seriesId = prng.int(10000, 99999);
+      book.series = [{
+        id: seriesId,
+        uuid: uuid(prng),
+        name: 'Pocket Classics',
+        url: '/series/pocket-classics-' + seriesId + '/',
+        arts_count: 4,
+        top_arts: [],
+        unique_arts_count: 4,
+        art_order: null,
+      }];
+    }
     if (kind.archived) archivedAt -= prng.int(1, 24 * 60) * MINUTE;
     readingStates.set(id, kind.archived ? { state: ARCHIVED, at: timestamp(new Date(archivedAt)) } : { state: NOT_STARTED, at: null });
     book.interacted_at = kind.archived ? readingStates.get(id).at : book.purchased_at;
@@ -498,7 +521,7 @@ export function createState(seed, { generatedBooks = 0 } = {}) {
   const user = createUser(createPrng(seed));
   const { library, readingStates } = createLibrary(createPrng('library:' + seed), createPrng('reading:' + seed));
   const unservedCovers = new Set();
-  library.push(...generateBooks(createPrng('generated:' + seed), library, readingStates, generatedBooks));
+  library.push(...generateBooks(createPrng('generated:' + seed), library, readingStates, unservedCovers, generatedBooks));
   return { seed, users: [user], user, library, readingStates, unservedCovers };
 }
 
