@@ -18,10 +18,10 @@
 
 ## 3. Contract check
 
-- [ ] 3.1 Let registry entries carry an optional `body` and `headers`, and send them to both servers in `dev/contract-check/run.mjs`. Verify with a test against two fakes that a POST with a form body arrives intact on both.
-- [ ] 3.2 Register `users.me.arts`, `users.me.arts.signed-out`, `auth.logout.signed-out` and `oauth.authorize-device.unknown-client` (`client_id=1`), all side-effect-free. Verify with the existing fake-vs-fake test that all of them match, and that no registered request sends `POST /auth/logout` with a session.
+- [x] 3.1 Let registry entries carry an optional `body` and `headers`, and send them to both servers in `dev/contract-check/run.mjs`. Verify with a test against two fakes that a POST with a form body arrives intact on both.
+- [x] 3.2 Register `users.me.arts`, `users.me.arts.signed-out`, `auth.logout.signed-out` and `oauth.authorize-device.unknown-client` (`client_id=1`), all side-effect-free. Verify with the existing fake-vs-fake test that all of them match, and that no registered request sends `POST /auth/logout` with a session.
 - [ ] 3.3 Run `NODE_USE_ENV_PROXY=1 npm run contract-check` against production with the developer's session file (the user runs it, since it reads their session). Confirm that `client_id=1` gets `InvalidClientIdError` and every new request matches. Align the fake with any reported differences. Done when the run reports all requests matching.
-- [ ] 3.4 Update the request table in `docs/development.md` ("Contract check") with the new requests. Verify that the table lists exactly the registered names.
+- [x] 3.4 Update the request table in `docs/development.md` ("Contract check") with the new requests. Verify that the table lists exactly the registered names.
 
 ## 4. Settings and the reader (`device.json`)
 

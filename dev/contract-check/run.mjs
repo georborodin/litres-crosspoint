@@ -13,12 +13,13 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 // One request; the result is a shape, or the transport error's code. Headers
 // and the body never leave this function.
 async function shapeOf(baseUrl, request, sid) {
-  const headers = { 'User-Agent': 'litres-sd-plugin contract-check' };
+  const headers = { 'User-Agent': 'litres-sd-plugin contract-check', ...request.headers };
   if (sid) headers['Session-Id'] = sid;
   try {
     const res = await fetch(baseUrl + request.path, {
       method: request.method,
       headers,
+      body: request.body,
       redirect: 'manual',
       signal: AbortSignal.timeout(20000),
     });

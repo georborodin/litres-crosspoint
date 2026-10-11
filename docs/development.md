@@ -300,16 +300,28 @@ to the fake:
 |---|---|
 | `users.me.signed-out` | `GET /users/me` without `Session-Id` |
 | `users.me` | `GET /users/me` with your session (the fake gets its seeded session) |
+| `users.me.arts` | `GET /users/me/arts?art_groups=1&limit=16`, the reader's book list, with your session |
+| `users.me.arts.signed-out` | the same without `Session-Id` |
+| `auth.logout.signed-out` | `POST /auth/logout` without `Session-Id` |
+| `oauth.authorize-device.unknown-client` | `POST /oauth/authorize-device` with `client_id=1`, a client neither server registers |
+
+Sign-out is never sent with your session, because it would end that session. A
+successful device-code sign-in isn't checked until Litres registers the plugin's OAuth
+client.
 
 The output is one row per request with both statuses and a verdict, then the key paths
 that differ. Say production changed the type of one field:
 
 ```
 Contract check: https://api.litres.ru/foundation/api against the fake API (key paths and types only; no values)
-users.me.signed-out  production 403  fake 403  match (5 key paths compared)
-users.me             production 200  fake 200  FAIL (95 key paths compared)
+users.me.signed-out                    production 403  fake 403  match (5 key paths compared)
+users.me                               production 200  fake 200  FAIL (95 key paths compared)
     types differ: payload.data.account.real (production string, fake number)
-2 requests: 1 match, 1 fail
+users.me.arts                          production 200  fake 200  match (134 key paths compared)
+users.me.arts.signed-out               production 403  fake 403  match (5 key paths compared)
+auth.logout.signed-out                 production 403  fake 403  match (5 key paths compared)
+oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
+6 requests: 5 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
