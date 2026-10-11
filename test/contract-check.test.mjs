@@ -173,12 +173,59 @@ test('the session file is read only when a selected request needs a session', as
 
 // --- Registry ------------------------------------------------------------------
 
-test('the registry covers GET /users/me without and with a session', () => {
+test('the registry covers the requests the plugin relies on, all without side effects', () => {
   assert.deepEqual(REQUESTS.map((r) => [r.name, r.method, r.path, r.session, r.sideEffects]), [
     ['users.me.signed-out', 'GET', '/users/me', false, false],
     ['users.me', 'GET', '/users/me', true, false],
+    ['users.me.arts', 'GET', '/users/me/arts?art_groups=1&limit=16', true, false],
+    ['users.me.arts.signed-out', 'GET', '/users/me/arts?art_groups=1&limit=16', false, false],
+    ['auth.logout.signed-out', 'POST', '/auth/logout', false, false],
+    ['oauth.authorize-device.unknown-client', 'POST', '/oauth/authorize-device', false, false],
   ]);
+  const device = REQUESTS.find((r) => r.name === 'oauth.authorize-device.unknown-client');
+  assert.equal(device.body, 'client_id=1');
+  assert.deepEqual(device.headers, { 'Content-Type': 'application/x-www-form-urlencoded' });
   assert.match(selectRequests(REQUESTS, ['nope']).error, /Unknown request: nope/);
+});
+
+test('no registered request signs out with a session', () => {
+  // It would end the developer's own Litres session.
+  assert.deepEqual(REQUESTS.filter((r) => r.path.startsWith('/auth/logout') && r.session), []);
+});
+
+test('a request body and headers reach both servers intact', async () => {
+  const bodies = [];
+  const echo = (fake, who) => {
+    fake.router.add('POST', '/test/echo', (ctx) => {
+      bodies.push([who, ctx.headers['content-type'], ctx.body]);
+      return { ok: true };
+    });
+    return fake;
+  };
+  const target = echo(createFakeLitres({ seed: 'standin' }), 'target');
+  await target.listen(0);
+  try {
+    const body = 'client_id=1&scope=a%20b&name=%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82';
+    const registry = [{
+      name: 'test.echo',
+      method: 'POST',
+      path: '/test/echo',
+      body,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      session: false,
+      sideEffects: false,
+    }];
+    const status = await runContractCheck({
+      target: target.baseUrl, env: {}, registry, out: () => {}, createFake: () => echo(createFakeLitres(), 'fake'),
+    });
+    assert.equal(status, 0);
+    assert.deepEqual(bodies, [
+      ['target', 'application/x-www-form-urlencoded', body],
+      ['fake', 'application/x-www-form-urlencoded', body],
+    ]);
+  } finally {
+    await target.close();
+  }
 });
 
 test('a default run sends only side-effect-free requests; a named one is sent once', async () => {
@@ -196,7 +243,7 @@ test('a default run sends only side-effect-free requests; a named one is sent on
     const sidFile = writeSid(tempDir(), target.seededSession);
     const options = { target: target.baseUrl, sidFile, env: {}, registry, createFake: () => touch(createFakeLitres()) };
     assert.equal(await runContractCheck({ ...options, out: () => {} }), 0);
-    assert.deepEqual(target.requests.map((r) => r.method), ['GET', 'GET']);
+    assert.deepEqual(target.requests.map((r) => r.method), ['GET', 'GET', 'GET', 'GET', 'POST', 'POST']);
 
     target.clearRequests();
     const lines = [];
@@ -219,6 +266,11 @@ function leaves(value, out = []) {
   return out;
 }
 
+// What identifies the books a user owns. Their enum-like values ('author',
+// 'none') aren't account data, and some are substrings of request names.
+const books = (library) =>
+  library.flatMap((b) => [b.id, b.uuid, b.title, b.url, b.release_file_id, ...b.persons.map((p) => p.full_name)]);
+
 test('the output holds no response values and no session ids', async () => {
   // A second fake stands in for production, with known values.
   const target = createFakeLitres({ seed: 'production-standin' });
@@ -226,7 +278,11 @@ test('the output holds no response values and no session ids', async () => {
   const local = createFakeLitres();
   try {
     target.state.user.note = 'a known value only the stand-in has';
-    const known = [...leaves(target.state.user), ...leaves(local.state.user), target.seededSession, local.seededSession];
+    const known = [
+      ...leaves(target.state.user), ...leaves(local.state.user),
+      ...leaves(books(target.state.library)), ...leaves(books(local.state.library)),
+      target.seededSession, local.seededSession,
+    ];
     assert.ok(known.length > 20);
     const sidFile = writeSid(tempDir(), target.seededSession);
     const lines = [];
@@ -237,7 +293,12 @@ test('the output holds no response values and no session ids', async () => {
     assert.equal(status, 0, output);
     assert.match(output, /only in production, for information: payload\.data\.note \(string\)/);
     for (const value of known) assert.ok(!output.includes(value), 'output contains ' + value);
+    assert.match(output, /6 requests: 6 match, 0 fail/);
     assert.equal(target.requests[1].headers['session-id'], target.seededSession);
+    // Sign-out reached the stand-in without a session, so nothing was ended.
+    const logouts = target.requests.filter((r) => r.path.endsWith('/auth/logout'));
+    assert.deepEqual(logouts.map((r) => r.headers['session-id']), [undefined]);
+    assert.equal(target.sessions.lookup(target.seededSession), target.state.user);
   } finally {
     await target.close();
   }
@@ -256,7 +317,7 @@ test('a mismatch exits non-zero and names paths and types only', async () => {
     assert.equal(status, 1);
     assert.match(output, /only in the fake: payload\.data\.login \(string\)/);
     assert.match(output, /types differ: payload\.data\.id \(production string, fake number\)/);
-    assert.match(output, /2 requests: 1 match, 1 fail/);
+    assert.match(output, /6 requests: 5 match, 1 fail/);
     assert.ok(!output.includes('id-as-text-12345'));
   } finally {
     await target.close();
@@ -298,4 +359,12 @@ test('with CI set it exits non-zero before reading the session file or sending a
 
 test('the target defaults to production', () => {
   assert.equal(PRODUCTION, 'https://api.litres.ru/foundation/api');
+});
+
+test('docs/development.md lists exactly the registered requests', () => {
+  const docs = fs.readFileSync(path.join(repoRoot, 'docs/development.md'), 'utf8');
+  const section = docs.slice(docs.indexOf('## Contract check'));
+  const table = section.slice(section.indexOf('| Request | Sends |'));
+  const rows = table.slice(0, table.indexOf('\n\n')).split('\n').slice(2);
+  assert.deepEqual(rows.map((row) => /^\| `([^`]+)` \|/.exec(row)?.[1]), REQUESTS.map((r) => r.name));
 });
