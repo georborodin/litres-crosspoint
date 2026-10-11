@@ -7,15 +7,19 @@ What the plugin's card in the CrossPoint web UI offers a signed-in user beyond s
 ## ADDED Requirements
 
 ### Requirement: Library on request
-When a session is stored, the card SHALL offer to show the user's library, and SHALL load it only when the user asks. Opening the page SHALL send no request for a book list.
+Once Litres has confirmed the stored session, the card SHALL offer to show the user's library, and SHALL load it only when the user asks. Opening the page SHALL send no request for a book list.
 
 #### Scenario: Opening the page signed in
 - **WHEN** the user opens the web UI page with the Litres card while signed in
 - **THEN** the card offers to show their books, and no book list is requested
 
 #### Scenario: Signed out
-- **WHEN** no session is stored
+- **WHEN** no session is stored, or Litres rejects the stored one
 - **THEN** the card offers sign-in and no library
+
+#### Scenario: Session not checked
+- **WHEN** the card can't reach Litres to check the stored session
+- **THEN** it offers no library until a check succeeds
 
 ### Requirement: Every text book
 Loading the library SHALL request Litres' "my books" list and its archive list, each filtered to text books, and follow each list's next page until there is none. The library SHALL hold the books of "my books" in that list's order, followed by the archived books in theirs, each book once.
