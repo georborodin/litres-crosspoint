@@ -8,7 +8,9 @@ import test from 'node:test';
 import { COVER_HOSTS, coverAddress } from '../dev/contract-check/registry.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
-import { ARCHIVED, AUDIOBOOK, EPUB_BOOK, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
+import {
+  ARCHIVED, AUDIOBOOK, EPUB_BOOK, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState,
+} from '../dev/fake-litres/state.mjs';
 import { createReader, render, sanitizeFilename } from './harness/device-json.mjs';
 import { fireEvent, loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
@@ -116,19 +118,21 @@ const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([\w-]+)(?:="([
   .map(([, name, value]) => [name, value === undefined ? '' : decode(value)]));
 
 // The rows the card shows now: the cover's attributes, or null without one,
-// what each row says, and which buttons it has.
+// what each row says, its second line or null, and which buttons it has.
 function rows(card) {
   const html = card.el('litres-books-list').innerHTML;
   return html.split('<div data-book="').slice(1).map((row) => {
     const image = /<img ([^>]*)>/.exec(row);
     const [, title, author, archived] = /<strong>(.*?)<\/strong>(?: — (.*?))?( <em>\(archived\)<\/em>)?<br>/.exec(row);
     const status = /<span data-status>(.*?)<\/span>/.exec(row)[1];
+    const about = /<span data-about>(.*?)<\/span><br>/.exec(row);
     return {
       id: decode(row.slice(0, row.indexOf('"'))),
       cover: image ? attributes(image[1]) : null,
       title: decode(title),
       author: author === undefined ? '' : decode(author),
       archived: !!archived,
+      about: about ? decode(about[1]) : null,
       onReader: status.includes('<strong>On the reader.</strong>'),
       reason: decode(/<em>(.*?)<\/em>/.exec(status)?.[1] ?? ''),
       actions: [...status.matchAll(/<button data-action="(\w+)" data-id="[^"]*">/g)].map((m) => m[1]),
@@ -643,6 +647,79 @@ test('the card\'s cover addresses agree with the contract check\'s copy', async 
       prepare: (fake) => { books = addresses.map((cover, i) => addBook(fake, { title: 'Cover ' + i, cover_url: cover })); },
     });
   }
+});
+
+// --- Series and progress ------------------------------------------------------------
+
+// The seeded books in a reading state, as the fake keeps them.
+const inReadingState = (state, wanted) => state.library.filter((b) => TEXT_BOOK_TYPES.includes(b.art_type) &&
+  readingState(state, b).state === wanted);
+
+test('a row says how far its book has been read, and "Finished" for a finished one, even below 100', async () => {
+  let reading;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const { state } = card.fake;
+    const progress = (book) => {
+      const about = rowOf(card, book).about || '';
+      return about.split(' · ').filter((part) => /% read$|^Finished$/.test(part)).join();
+    };
+    assert.equal(progress(reading), '43% read');
+    for (const book of inReadingState(state, READING)) assert.equal(progress(book), Math.floor(book.read_percent) + '% read', book.title);
+    const finished = inReadingState(state, FINISHED);
+    assert.ok(finished.some((b) => b.read_percent < 100));
+    for (const book of finished) assert.equal(progress(book), 'Finished', book.title);
+    for (const book of inReadingState(state, NOT_STARTED)) assert.equal(progress(book), '', book.title);
+  }, {
+    prepare: (fake) => {
+      reading = inReadingState(fake.state, READING)[0];
+      reading.read_percent = 43;
+    },
+  });
+});
+
+test('progress is a whole percent from 1 to 99 for a book not in Finished', async () => {
+  const books = [];
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    assert.deepEqual(books.map((b) => rowOf(card, b).about), ['99% read', '1% read', '99% read', '57% read', null, null]);
+  }, {
+    fakeOptions: {},
+    prepare: (fake) => {
+      for (const percent of [99.7, 0.4, 100, 57, 0, null]) books.push(addBook(fake, { title: 'Read ' + percent, read_percent: percent }));
+    },
+  });
+});
+
+test('a row names its book\'s series, with the number when Litres gives one', async () => {
+  let unnumberedRead;
+  let two;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const { library } = card.fake.state;
+    const numbered = library.find((b) => b.series.length && b.series[0].art_order === 3);
+    assert.equal(rowOf(card, numbered).about.split(' · ')[0], 'Russian Classics, book 3');
+    const unnumbered = library.find((b) => b.series.length && b.series[0].art_order === null && b !== unnumberedRead && b !== two);
+    assert.equal(rowOf(card, unnumbered).about, 'Pocket Classics');
+    assert.equal(rowOf(card, unnumberedRead).about, 'Pocket Classics · 12% read');
+    // The first series Litres lists.
+    assert.equal(rowOf(card, two).about, 'First Series, book 2');
+    // A book in no series, not started: no second line.
+    const plain = library.find((b) => !b.series.length && b.read_percent === 0 && TEXT_BOOK_TYPES.includes(b.art_type));
+    assert.equal(rowOf(card, plain).about, null);
+  }, {
+    prepare: (fake) => {
+      const { library } = fake.state;
+      const series = library.find((b) => b.series.length && b.series[0].art_order === null).series;
+      unnumberedRead = addBook(fake, { title: 'Read in a Pocket', series: structuredClone(series), read_percent: 12 });
+      const entry = library.find((b) => b.series.length && b.series[0].art_order).series[0];
+      two = addBook(fake, {
+        title: 'Twice in a Series',
+        read_percent: 0,
+        series: [{ ...entry, name: 'First Series', art_order: 2 }, { ...entry, name: 'Second', art_order: 5 }],
+      });
+    },
+  });
 });
 
 // --- Books on the reader -----------------------------------------------------------

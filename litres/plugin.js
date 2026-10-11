@@ -210,9 +210,13 @@
   // 'queued', 'sending', 'sent' and 'failed', with `message` for the last.
   // `readingRank` and `finishedRank` are the book's place in Litres' Reading
   // now and Finished lists, or -1. `cover` is where its cover loads from on
-  // the API address `api`, or ''.
+  // the API address `api`, or ''. `series` names the first series Litres
+  // lists for the book, with its number there when it has one, or is ''.
   function toBook(item, archived, api) {
     const person = Array.isArray(item.persons) ? item.persons[0] : null;
+    const entry = Array.isArray(item.series) ? item.series[0] : null;
+    const name = entry && typeof entry.name === 'string' ? entry.name.trim() : '';
+    const order = entry && Number.isInteger(entry.art_order) && entry.art_order > 0 ? ', book ' + entry.art_order : '';
     const author = person && typeof person.full_name === 'string' ? person.full_name : '';
     const title = typeof item.title === 'string' ? item.title : '';
     const fileId = hasFile(item) ? String(item.release_file_id) : '';
@@ -225,6 +229,8 @@
       reason: cantSend(item),
       file: bookFile({ id: fileId, title, author }),
       cover: coverAddress(item.cover_url, api),
+      series: name ? name + order : '',
+      percent: typeof item.read_percent === 'number' && Number.isFinite(item.read_percent) ? item.read_percent : 0,
       text: fold(title) + '\n' + fold(author),
       readingRank: -1,
       finishedRank: -1,
@@ -247,6 +253,13 @@
   }
 
   const countText = (n) => n + (n === 1 ? ' book' : ' books');
+
+  // How far the user has read a book: "Finished" for one in Litres' Finished
+  // list, a whole percent from 1 to 99 for any other they have started, or ''.
+  function progressText(book) {
+    if (book.finishedRank >= 0) return 'Finished';
+    return book.percent > 0 ? Math.min(99, Math.max(1, Math.floor(book.percent))) + '% read' : '';
+  }
 
   CrossPoint.registerPlugin(async (container, api) => {
     const configFile = api.dir + '/config.json';
@@ -708,10 +721,14 @@
       // covers below the screen wait until the user scrolls to them.
       const cover = book.cover ? '<img src="' + escapeHtml(book.cover) + '" data-id="' + id + '" alt="" width="48" ' +
         'loading="lazy" decoding="async" referrerpolicy="no-referrer" style="' + COVER_STYLE + '">' : '';
+      // The series and the progress, each when the book has it.
+      const about = [book.series, progressText(book)].filter(Boolean).join(' \u00b7 ');
       return '<div data-book="' + id + '" style="' + ROW_STYLE + '">' + cover + '<div style="' + TEXT_STYLE + '">' +
         '<strong>' + escapeHtml(book.title || 'Untitled') + '</strong>' +
         (book.author ? ' \u2014 ' + escapeHtml(book.author) : '') +
-        (book.archived ? ' <em>(archived)</em>' : '') + '<br><span data-status>' + status + '</span></div></div>';
+        (book.archived ? ' <em>(archived)</em>' : '') + '<br>' +
+        (about ? '<span data-about>' + escapeHtml(about) + '</span><br>' : '') +
+        '<span data-status>' + status + '</span></div></div>';
     }
 
     // The books matching the search, SHOWN more at a time. Searching sends
