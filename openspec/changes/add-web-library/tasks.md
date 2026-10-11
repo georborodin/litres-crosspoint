@@ -98,7 +98,7 @@
 ## 6. Plugin documentation
 
 - [x] 6.1 Update `litres/README.md` per design §13 and the README requirement in `web-library`. Say that sent books show in Browse Files at once and in Library once its index is rebuilt. Task 8.2 confirms this or corrects it. Verify with a test that the README names **Show my books** and the download folder as `device.json` declares it, and says that each send uses one of the book's downloads.
-- [ ] 6.2 Bump `litres/manifest.json` to `0.4.0`. Verify with `npm test`, which runs the manifest contract test.
+- [x] 6.2 Bump `litres/manifest.json` to `0.4.0`. Verify with `npm test`, which runs the manifest contract test.
 
 ## 7. Simulator check
 
