@@ -4,7 +4,7 @@
 
 - The repository has no code yet: only OpenSpec planning and the copied `create-plugin` skill. See proposal.md for why tooling comes first.
 - The plugin will run in two places, both defined by the CrossPoint firmware. Commit `26ccbe2` of `crosspoint-reader/crosspoint-reader` is the reference for this design.
-  - `plugin.js` runs in the browser, on the device's web UI. It reaches the network only through the device API: `relay` (it throws when a response exceeds 32 KB and never follows redirects), `fetchToSd` (2 MB segments, no redirects) and `writeFile`.
+  - `plugin.js` runs in the browser, on the device's web UI. It reaches the network only through the device API: `relay` (it throws when a response exceeds 32 KB and never follows redirects), `fetchToSd` (2 MB segments; follows up to 5 redirects, sending the plugin's headers only while a hop stays on the starting origin) and `writeFile`.
   - `device.json` is interpreted on the reader. It uses string templates (`{token}`, `{cfg.KEY}`, `{page}`, `{limit}`, item fields), dotted JSON paths, at most 16 rows per page, and one extra API call to resolve a download URL. Mistakes show up as empty lists or generic errors on the device, with details only on the serial log.
 - Facts about the Litres API in this design were observed against production:
   - the `Session-Id` header;
@@ -72,7 +72,7 @@ Alternative considered: recording production responses and replaying them. Rejec
 - `plugin.js` is loaded into a `node:vm` context that exposes `CrossPoint.registerPlugin`, the usual globals, and a fake `document` that fails the test on any unexpected `getElementById`. This is the sd-plugins pattern.
 - The `api` object emulates the firmware's plugin host at the pinned commit:
   - `relay(method, url, headers, body)` makes a real HTTP request (normally to the in-process fake). It doesn't follow redirects, and resolves to `{status, headers: [[name, value], ...], body}`. When the response exceeds 32 KB it throws an `Error` whose `status` is 502, as the device does.
-  - `fetchToSd(url, dest, headers)` downloads into an in-memory SD card in 2 MB segments, without following redirects, and resolves to `{status, bytes, complete, total}`.
+  - `fetchToSd(url, dest, headers)` downloads into an in-memory SD card in 2 MB segments and resolves to `{status, bytes, complete, total}`. Like the device, it follows up to 5 redirects and sends the plugin's headers only while a hop stays on the starting URL's scheme, host and port. (The upstream `create-plugin` reference says it doesn't follow redirects; the firmware at the pinned commit does.)
   - `writeFile(path, base64)` writes to the same in-memory SD card.
   - `dir`, `name` and `pluginFile()` behave as on the device.
 - The sandbox's `fetch` serves the device's same-origin endpoints (`/download?path=…`, `/api/files`) from the in-memory SD card, so plugin code that reads its own files runs unchanged.
