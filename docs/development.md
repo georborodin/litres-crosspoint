@@ -301,6 +301,59 @@ files:
 
 The setup owns its checkouts in the cache: moving a pin discards any edits made there.
 
+### Running it by hand
+
+```bash
+npm run simulator
+```
+
+opens the simulator in a window. Its SD card holds the plugin's current files from
+`litres/`, pointed at a fake API on `127.0.0.1:8787` that the command starts. `--port`
+picks another port. In the window:
+
+| Key | Action |
+|---|---|
+| Arrow keys | Move |
+| Return | Select |
+| Escape | Back |
+
+To open the plugin, press Down, Down and Return on the home screen to open **Plugins**,
+then Return to open **Litres**. The simulated reader may first ask for a Wi-Fi network;
+Return picks the simulated one. Press Return for **Sign in**, and the terminal prints the
+code with its approval link. Press Enter in the terminal to approve it, or open the link and
+approve on the fake's page. `npm run simulator -- --approve` approves every code
+without asking.
+
+For the web UI, open **File Transfer** on the home screen (Down three times, then
+Return), then **Create Hotspot** (Down, Down, Return). Then open
+`http://127.0.0.1:8080/settings` in your browser; the Litres card is at the bottom of the
+page. Set `CROSSPOINT_SIM_HTTP_PORT` to move the web UI off port 8080; its WebSocket then
+uses the port after it.
+
+The fake's SD card is `sd/fake/fs_` in the cache. A sign-in survives restarts, because
+the command hands the stored session to each new fake. Each run reinstalls the plugin's
+files, so an edit under `litres/` shows up the next time you start the simulator.
+
+### Against production
+
+With an OAuth client id that Litres accepts for the device-code grant:
+
+```bash
+LITRES_CLIENT_ID=<test client id> npm run simulator -- --production
+```
+
+`--client-id <id>` works too. The id goes only into the production SD card's
+`config.json` in the cache, never into the repository. The plugin's own `config.json`
+keeps the placeholder `0`. Sign in as above, approving the code on Litres from your
+phone.
+
+The production card keeps its own session, apart from the fake's. It is a live session
+for your Litres account. When you're done, sign out on the plugin's card in the
+simulator's web UI, or revoke the device in your Litres account.
+
+The simulator sends its HTTP requests through your computer's `curl`, so they use your
+proxy settings like any other `curl` call.
+
 ## Contract check
 
 The fake is only useful while it answers like production. The contract check sends the

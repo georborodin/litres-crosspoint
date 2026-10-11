@@ -1,19 +1,36 @@
 // The simulator tooling's offline parts. Building and running the simulator
 // itself is never part of npm test.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after } from 'node:test';
 
 import {
   FIRMWARE_COMMIT,
   PREREQUISITES,
   SIMULATOR_COMMIT,
+  PLUGIN_DIR,
+  PRODUCTION_API,
+  SESSION_FILE,
   cacheDir,
+  installPlugin,
   layout,
   missingPrerequisites,
   sampleFor,
   simulatorEnvironment,
 } from '../dev/simulator/lib.mjs';
+
+const tempDirs = [];
+after(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'simulator-test-'));
+  tempDirs.push(dir);
+  return dir;
+}
 
 // The parts of the simulator's sample PlatformIO file that the setup adapts.
 const SAMPLE = `# macOS sample
@@ -80,4 +97,26 @@ test('docs/development.md names the pinned firmware and simulator commits', () =
   const section = docs.slice(start, docs.indexOf('\n## ', start + 1));
   assert.ok(section.includes(SIMULATOR_COMMIT), 'the section should name ' + SIMULATOR_COMMIT);
   assert.ok(section.includes(FIRMWARE_COMMIT), 'the section should name ' + FIRMWARE_COMMIT);
+});
+
+test('installing the plugin copies the current files and writes the settings for the target', () => {
+  const sd = tempDir();
+  const dir = installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: '0' });
+  assert.equal(dir, path.join(sd, PLUGIN_DIR));
+  const shipped = readdirSync(new URL('../litres/', import.meta.url)).filter((name) => name !== 'config.json');
+  for (const name of shipped) {
+    assert.deepEqual(readFileSync(path.join(dir, name)), readFileSync(new URL('../litres/' + name, import.meta.url)), name);
+  }
+  assert.deepEqual(readdirSync(dir).sort(), [...shipped, 'config.json'].sort());
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')),
+    { api: 'http://127.0.0.1:8787/foundation/api', client_id: '0' });
+});
+
+test('installing again keeps the session and switches the settings', () => {
+  const sd = tempDir();
+  installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: '0' });
+  writeFileSync(path.join(sd, SESSION_FILE), JSON.stringify({ sid: 'kept' }));
+  const dir = installPlugin(sd, { api: PRODUCTION_API, clientId: 12345 });
+  assert.equal(readFileSync(path.join(sd, SESSION_FILE), 'utf8'), JSON.stringify({ sid: 'kept' }));
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')), { api: PRODUCTION_API, client_id: '12345' });
 });
