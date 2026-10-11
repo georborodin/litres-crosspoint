@@ -12,21 +12,36 @@ import { isSensitivePath } from './firmware.mjs';
 const HIDDEN_ITEMS = ['System Volume Information', 'XTCache'];
 
 // A fake document holding only the listed element ids. Any other lookup fails
-// the test, so a test lists every id its code path touches.
+// the test, so a test lists every id its code path touches. Elements take
+// listeners as the browser does, the same one once per type and phase, and
+// fireEvent() hands them an event.
 export function fakeDocument(ids, defaults = {}) {
-  const elements = Object.fromEntries(ids.map((id) => [id, {
-    id,
-    value: '',
-    textContent: '',
-    innerHTML: '',
-    disabled: false,
-    checked: false,
-    onclick: null,
-    onchange: null,
-    oninput: null,
-    style: {},
-    ...(defaults[id] || {}),
-  }]));
+  const elements = Object.fromEntries(ids.map((id) => {
+    const listeners = [];
+    const capture = (options) => (typeof options === 'object' && options !== null ? !!options.capture : !!options);
+    const same = (type, listener, options) => (l) => l.type === type && l.listener === listener && l.capture === capture(options);
+    return [id, {
+      id,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      disabled: false,
+      checked: false,
+      onclick: null,
+      onchange: null,
+      oninput: null,
+      style: {},
+      listeners,
+      addEventListener(type, listener, options) {
+        if (!listeners.some(same(type, listener, options))) listeners.push({ type, listener, capture: capture(options) });
+      },
+      removeEventListener(type, listener, options) {
+        const at = listeners.findIndex(same(type, listener, options));
+        if (at >= 0) listeners.splice(at, 1);
+      },
+      ...(defaults[id] || {}),
+    }];
+  }));
   return {
     elements,
     getElementById(id) {
@@ -34,6 +49,29 @@ export function fakeDocument(ids, defaults = {}) {
       return elements[id];
     },
   };
+}
+
+// Fires an event of `type` at a fake element's listeners, as the browser does
+// on its way to `target`: an element inside it, such as an image in a row the
+// card rendered, or the element itself (the default). On the way to an element
+// inside, only capture listeners get an event that doesn't bubble, such as an
+// image's `error`. Returns the event.
+export function fireEvent(element, type, { target = element, bubbles = false } = {}) {
+  const event = {
+    type,
+    target,
+    currentTarget: element,
+    bubbles,
+    defaultPrevented: false,
+    preventDefault() {
+      event.defaultPrevented = true;
+    },
+    stopPropagation() {},
+  };
+  for (const { type: wanted, listener, capture } of [...element.listeners]) {
+    if (wanted === type && (target === element || capture || bubbles)) listener.call(element, event);
+  }
+  return event;
 }
 
 // The sandbox's fetch: the device's same-origin endpoints, answered from the

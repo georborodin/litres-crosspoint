@@ -5,7 +5,7 @@ import test from 'node:test';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { createDeviceApi } from './harness/device-api.mjs';
-import { deviceFetch, loadPlugin } from './harness/sandbox.mjs';
+import { deviceFetch, fakeDocument, fireEvent, loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
 const fixture = (name) => new URL('fixtures/plugins/' + name + '/plugin.js', import.meta.url);
@@ -51,6 +51,34 @@ test('the sandbox runs plugin.js and it renders into its container', async () =>
 test('the fake document fails on an unexpected element id', async () => {
   const plugin = await loadPlugin(fixture('render'), { ids: ['fx-status'] });
   await assert.rejects(plugin.render(), /unexpected element lookup: fx-go/);
+});
+
+test('a capture listener on a container gets an error event fired at an element inside it', () => {
+  const list = fakeDocument(['fx-list']).getElementById('fx-list');
+  const image = { tagName: 'IMG', hidden: false };
+  const captured = [];
+  const bubbled = [];
+  const hide = (event) => {
+    captured.push([event.type, event.target, event.currentTarget]);
+    event.target.hidden = true;
+  };
+  list.addEventListener('error', hide, true);
+  // The same listener once per phase, as in the browser.
+  list.addEventListener('error', hide, { capture: true });
+  list.addEventListener('error', (event) => bubbled.push(event.type));
+  fireEvent(list, 'error', { target: image });
+  assert.deepEqual(captured, [['error', image, list]]);
+  assert.equal(image.hidden, true);
+  // An image's error doesn't bubble, so a listener without capture misses it.
+  assert.deepEqual(bubbled, []);
+  // An event that bubbles, or one fired at the element itself, reaches both.
+  fireEvent(list, 'error', { target: image, bubbles: true });
+  fireEvent(list, 'error');
+  assert.equal(captured.length, 3);
+  assert.deepEqual(bubbled, ['error', 'error']);
+  list.removeEventListener('error', hide, true);
+  fireEvent(list, 'error', { target: image });
+  assert.equal(captured.length, 3);
 });
 
 test('relay makes a real request and returns headers as [name, value] pairs', async () => {
