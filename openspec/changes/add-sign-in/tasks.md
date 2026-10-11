@@ -12,9 +12,9 @@
 
 ## 2. Fake API: sign-out and the books list
 
-- [ ] 2.1 Add `dev/fake-litres/routes/auth.mjs` with `POST /auth/logout`. It revokes the session and returns a fresh anonymous `sid` under `payload.data`, and answers 403 `PermissionMissing` without a valid session. Verify with tests that a revoked session then gets 403 on `GET /users/me`.
-- [ ] 2.2 Generate `state.library` from the seed: about 24 text books and a few audiobooks, with public-domain titles and authors, deterministic acquisition order, and item keys and value types taken from production's `GET /users/me/arts` response. Verify with a test that two fakes with the same seed serve identical libraries, with more than 16 text books and at least one audiobook.
-- [ ] 2.3 Add `dev/fake-litres/routes/arts.mjs` with `GET /users/me/arts`: session-gated, filtered by `art_groups`, `limit` capped at 100, `after` cursor, and a foundation-relative `next_page` and `previous_page` under `payload.pagination`. Verify with tests for the text-only filter, following `next_page` to the end without repeats, and 403 without a session.
+- [x] 2.1 Add `dev/fake-litres/routes/auth.mjs` with `POST /auth/logout`. It revokes the session and returns a fresh anonymous `sid` under `payload.data`, and answers 403 `PermissionMissing` without a valid session. Verify with tests that a revoked session then gets 403 on `GET /users/me`.
+- [x] 2.2 Generate `state.library` from the seed: about 24 text books and a few audiobooks, with public-domain titles and authors, deterministic acquisition order, and item keys and value types taken from production's `GET /users/me/arts` response. Verify with a test that two fakes with the same seed serve identical libraries, with more than 16 text books and at least one audiobook.
+- [x] 2.3 Add `dev/fake-litres/routes/arts.mjs` with `GET /users/me/arts`: session-gated, filtered by `art_groups`, `limit` capped at 100, `after` cursor, and a foundation-relative `next_page` and `previous_page` under `payload.pagination`. Verify with tests for the text-only filter, following `next_page` to the end without repeats, and 403 without a session.
 
 ## 3. Contract check
 

@@ -364,3 +364,41 @@ test('other paths outside the base path still get a bare 404', async () => {
     }
   });
 });
+
+// --- Sign-out ------------------------------------------------------------------------
+
+const logout = async (fake, headers = {}) =>
+  reply(await fetch(fake.baseUrl + '/auth/logout', { method: 'POST', headers }));
+
+const me = async (fake, sid) => reply(await fetch(fake.baseUrl + '/users/me', { headers: { 'Session-Id': sid } }));
+
+test('POST /auth/logout ends the session and returns a new anonymous session id', async () => {
+  await withFake(async (fake) => {
+    const sid = fake.sessions.issue(fake.state.user);
+    assert.equal((await me(fake, sid)).status, 200);
+    const res = await logout(fake, { 'Session-Id': sid });
+    assert.equal(res.status, 200);
+    assert.deepEqual(Object.keys(res.body.payload.data), ['sid']);
+    const anonymous = res.body.payload.data.sid;
+    assert.match(anonymous, /^[0-9a-f]{32}$/);
+    assert.notEqual(anonymous, sid);
+
+    const revoked = await me(fake, sid);
+    assert.equal(revoked.status, 403);
+    assert.equal(revoked.body.error.type, 'PermissionMissing');
+    // The anonymous session has no user behind it.
+    assert.equal((await me(fake, anonymous)).status, 403);
+    // Other sessions stay signed in.
+    assert.equal((await me(fake, fake.seededSession)).status, 200);
+  });
+});
+
+test('POST /auth/logout without a valid session gets 403 PermissionMissing', async () => {
+  await withFake(async (fake) => {
+    for (const headers of [{}, { 'Session-Id': '0123456789abcdef0123456789abcdef' }]) {
+      const res = await logout(fake, headers);
+      assert.equal(res.status, 403);
+      assert.deepEqual(res.body, { status: 403, error: { type: 'PermissionMissing', title: 'Permission required for this endpoint is missing' } });
+    }
+  });
+});

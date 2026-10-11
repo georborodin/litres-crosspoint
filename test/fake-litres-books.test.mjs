@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createFakeLitres } from '../dev/fake-litres/server.mjs';
+import { AUDIOBOOK, TEXT_BOOK } from '../dev/fake-litres/state.mjs';
+
+async function withFake(fn, options) {
+  const fake = createFakeLitres(options);
+  await fake.listen(0);
+  try {
+    await fn(fake);
+  } finally {
+    await fake.close();
+  }
+}
+
+async function get(url, sid) {
+  const res = await fetch(url, { headers: sid ? { 'Session-Id': sid } : {} });
+  const text = await res.text();
+  return { status: res.status, text, body: text ? JSON.parse(text) : undefined };
+}
+
+const arts = (fake, query, sid = fake.seededSession) => get(fake.baseUrl + '/users/me/arts' + query, sid);
+
+// Paging links are relative to /foundation, like production's.
+const follow = (fake, link, sid = fake.seededSession) => get(fake.baseUrl.replace(/\/api$/, '') + link, sid);
+
+// --- The seeded library -----------------------------------------------------------
+
+test('the same seed gives the same library', async () => {
+  const a = createFakeLitres({ seed: 'same' });
+  const b = createFakeLitres({ seed: 'same' });
+  assert.deepEqual(a.state.library, b.state.library);
+  assert.notDeepEqual(createFakeLitres({ seed: 'other' }).state.library.map((x) => x.id), a.state.library.map((x) => x.id));
+
+  await withFake(async (fa) => {
+    await withFake(async (fb) => {
+      const ra = await arts(fa, '?limit=100');
+      const rb = await arts(fb, '?limit=100', fa.seededSession);
+      assert.equal(ra.status, 200);
+      assert.equal(ra.text, rb.text);
+    }, { seed: 'same' });
+  }, { seed: 'same' });
+});
+
+test('the seeded library holds more than 16 text books and some audiobooks', () => {
+  const { library } = createFakeLitres().state;
+  const text = library.filter((b) => b.art_type === TEXT_BOOK);
+  const audio = library.filter((b) => b.art_type === AUDIOBOOK);
+  assert.ok(text.length > 16, text.length + ' text books');
+  assert.ok(audio.length >= 1);
+  assert.equal(text.length + audio.length, library.length);
+  // An unfiltered first page would show an audiobook.
+  assert.ok(library.slice(0, 16).some((b) => b.art_type === AUDIOBOOK));
+  assert.equal(new Set(library.map((b) => b.id)).size, library.length);
+  for (const book of library) {
+    assert.ok(book.title, 'every book has a title');
+    assert.equal(book.persons[0].role, 'author');
+    assert.ok(book.persons[0].full_name);
+    assert.equal(typeof book.release_file_id, 'number');
+  }
+  assert.ok(audio.every((b) => b.persons.some((p) => p.role === 'reader')));
+});
+
+// --- GET /users/me/arts --------------------------------------------------------------
+
+test('art_groups=1 returns only text books, most recently acquired first', async () => {
+  await withFake(async (fake) => {
+    const res = await arts(fake, '?art_groups=1&limit=100');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.error, null);
+    const expected = fake.state.library.filter((b) => b.art_type === TEXT_BOOK);
+    assert.deepEqual(res.body.payload.data, expected);
+    assert.deepEqual(res.body.payload.pagination, { next_page: null, previous_page: null });
+  });
+});
+
+test('art_groups filters audiobooks, and several groups combine', async () => {
+  await withFake(async (fake) => {
+    const audio = await arts(fake, '?art_groups=2&limit=100');
+    assert.ok(audio.body.payload.data.length > 0);
+    assert.ok(audio.body.payload.data.every((b) => b.art_type === AUDIOBOOK));
+    const both = await arts(fake, '?art_groups=1&art_groups=2&limit=100');
+    assert.deepEqual(both.body.payload.data, fake.state.library);
+    const any = await arts(fake, '?art_groups=0&limit=100');
+    assert.deepEqual(any.body.payload.data, fake.state.library);
+  });
+});
+
+test('without art_groups and limit, the first 10 books of any kind', async () => {
+  await withFake(async (fake) => {
+    const res = await arts(fake, '');
+    assert.deepEqual(res.body.payload.data, fake.state.library.slice(0, 10));
+    assert.match(res.body.payload.pagination.next_page, /^\/api\/users\/me\/arts\?after=[A-Za-z0-9_-]+$/);
+  });
+});
+
+test('following next_page walks the whole list once, and previous_page goes back', async () => {
+  await withFake(async (fake) => {
+    let res = await arts(fake, '?art_groups=1&limit=5');
+    assert.equal(res.body.payload.pagination.previous_page, null);
+    const pages = [res.body.payload];
+    while (res.body.payload.pagination.next_page) {
+      const link = res.body.payload.pagination.next_page;
+      assert.match(link, /^\/api\/users\/me\/arts\?art_groups=1&limit=5&after=/);
+      res = await follow(fake, link);
+      assert.equal(res.status, 200);
+      pages.push(res.body.payload);
+    }
+    const ids = pages.flatMap((p) => p.data.map((b) => b.id));
+    assert.equal(new Set(ids).size, ids.length, 'no book is repeated');
+    assert.deepEqual(ids, fake.state.library.filter((b) => b.art_type === TEXT_BOOK).map((b) => b.id));
+    assert.ok(pages.slice(0, -1).every((p) => p.data.length === 5));
+
+    const back = await follow(fake, pages[1].pagination.previous_page);
+    assert.match(pages[1].pagination.previous_page, /&before=/);
+    assert.deepEqual(back.body.payload.data, pages[0].data);
+  });
+});
+
+test('limit is capped at 100', async () => {
+  await withFake(async (fake) => {
+    const book = fake.state.library[0];
+    for (let i = 0; i < 150; i++) fake.state.library.push({ ...book, id: 1000 + i });
+    assert.equal((await arts(fake, '?limit=1000')).body.payload.data.length, 100);
+    assert.equal((await arts(fake, '?limit=0')).body.payload.data.length, 1);
+  });
+});
+
+test('a cursor the fake did not issue gets 422', async () => {
+  await withFake(async (fake) => {
+    for (const query of ['?after=not-a-cursor', '?after=MQ&before=MQ']) {
+      const res = await arts(fake, query);
+      assert.equal(res.status, 422, query);
+      assert.equal(res.body.error.type, 'ParamValidationError');
+    }
+  });
+});
+
+test('another user owns no books', async () => {
+  await withFake(async (fake) => {
+    const sid = fake.sessions.issue({ ...fake.state.user, id: 1 });
+    const res = await arts(fake, '?art_groups=1&limit=16', sid);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.payload, { data: [], pagination: { next_page: null, previous_page: null } });
+  });
+});
+
+test('GET /users/me/arts without a valid session gets 403 PermissionMissing', async () => {
+  await withFake(async (fake) => {
+    for (const sid of ['', 'feedfacefeedfacefeedfacefeedface']) {
+      const res = await arts(fake, '?art_groups=1&limit=16', sid);
+      assert.equal(res.status, 403);
+      assert.equal(res.body.error.type, 'PermissionMissing');
+    }
+  });
+});
