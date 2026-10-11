@@ -34,7 +34,7 @@
 ## 4. The `device.json` checker
 
 - [x] 4.1 Model the picker's sign-in gate in `test/harness/device-json.mjs`, per design §7, and update the fixture test that opens the catalog signed out. Verify with checker tests: with lists and device-code `auth`, `browse()` signed out gives `signing-in`; without `auth`, `signed-out`; and `browse({list: 0})` signed out gives `signed-out`.
-- [ ] 4.2 Make `download(item)` fetch the file the way the firmware does, per design §7, using the constants in `test/harness/firmware.mjs`, and serve the fixture catalog's files from its test routes. Verify with checker tests:
+- [x] 4.2 Make `download(item)` fetch the file the way the firmware does, per design §7, using the constants in `test/harness/firmware.mjs`, and serve the fixture catalog's files from its test routes. Verify with checker tests:
   - the file lands at `dest` with the bytes the server sent;
   - a redirect to another origin is followed without the manifest's headers;
   - a chain of more than five redirects fails;
