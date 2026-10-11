@@ -47,8 +47,8 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Run `npm test` on a machine without the simulator set up. Confirm it passes offline and fetches or builds nothing.
-- [ ] 5.2 Extend the firmware re-pinning steps in "Checking device.json" with rebuilding the simulator, and moving its pin when needed. Verify that `npm run simulator:setup` and `npm run simulator:check` pass at the current pins when following them.
+- [x] 5.1 Run `npm test` on a machine without the simulator set up. Confirm it passes offline and fetches or builds nothing.
+- [x] 5.2 Extend the firmware re-pinning steps in "Checking device.json" with rebuilding the simulator, and moving its pin when needed. Verify that `npm run simulator:setup` and `npm run simulator:check` pass at the current pins when following them.
 
 ## Workflow follow-up
 
