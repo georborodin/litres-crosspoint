@@ -40,7 +40,7 @@
   - a chain of more than five redirects fails;
   - a failed or empty response keeps an existing file and writes no sidecar;
   - the sidecar is written only after the file.
-- [ ] 4.3 Update "Checking device.json" in `docs/development.md` with the picker's gate and whole downloads, including the example's comments. Verify by running the example's calls against the fake in a scratch test.
+- [x] 4.3 Update "Checking device.json" in `docs/development.md` with the picker's gate and whole downloads, including the example's comments. Verify by running the example's calls against the fake in a scratch test.
 
 ## 5. The reader (`device.json`)
 
