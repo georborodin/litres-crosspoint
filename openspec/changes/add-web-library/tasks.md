@@ -45,7 +45,7 @@
 
 ## 5. The card's library (`plugin.js`)
 
-- [ ] 5.1 Load the library on request, per design §1–3:
+- [x] 5.1 Load the library on request, per design §1–3:
   - the "Your books" section with **Show my books**, once Litres has confirmed the session;
   - both lists at 100 per page with `Session-Id`, through `api.fetchToSd` into `library-page.json` in the plugin folder, read back with `/download`;
   - `after` cursors, and the stopping rules of design §2;
@@ -63,23 +63,23 @@
   - when pages fail but the session is accepted, the card says the library couldn't be loaded and offers **Try again**, and the session file is unchanged;
   - a server whose next page repeats a cursor stops the load;
   - no file link is requested.
-- [ ] 5.2 Show each book's title and first listed person, and offer Send only to books that pass the checks of design §4, with the ownership check from task 1.1. Every other book shows its reason. Verify with tests against the fake's generated library:
+- [x] 5.2 Show each book's title and first listed person, and offer Send only to books that pass the checks of design §4, with the ownership check from task 1.1. Every other book shows its reason. Verify with tests against the fake's generated library:
   - each kind the card can't send shows its reason and no Send;
   - own-format books and EPUB books show Send;
   - a book without an author shows its title alone.
-- [ ] 5.3 Mark the books on the reader, per design §6: the firmware's sanitizer, the `/Litres` folder and the `{author} - {title}.epub` pattern in `plugin.js`, and one folder listing per load. Verify with tests in which the SD card holds files at the names the checker gives, rendering `download.filename` from `litres/device.json` and passing it through `sanitizeFilename`:
+- [x] 5.3 Mark the books on the reader, per design §6: the firmware's sanitizer, the `/Litres` folder and the `{author} - {title}.epub` pattern in `plugin.js`, and one folder listing per load. Verify with tests in which the SD card holds files at the names the checker gives, rendering `download.filename` from `litres/device.json` and passing it through `sanitizeFilename`:
   - books with such files are marked, including a Cyrillic title, a title with `?` and `:`, a name over 100 bytes and a book without an author;
   - a book whose name the checker refuses for its `..` is marked under that name with each run of dots replaced by `_`;
   - a `.part` file or an unrelated file marks no book;
   - with no `/Litres` folder, nothing is marked and the library loads;
   - `/Litres` is listed once per load.
-- [ ] 5.4 Search the loaded library, per design §5. Verify with tests:
+- [x] 5.4 Search the loaded library, per design §5. Verify with tests:
   - part of an author's name finds their books;
   - `мертвые` finds `Мёртвые души`, and case is ignored;
   - the 51st match appears only after **Show more**;
   - a text that matches nothing says so;
   - searching sends no request.
-- [ ] 5.5 Send books, per design §7: the queue, the link request, `api.fetchToSd` with no headers, the mark, the ask before sending again, the failure messages, and stopping when the page closes. Verify with tests against the fake:
+- [x] 5.5 Send books, per design §7: the queue, the link request, `api.fetchToSd` with no headers, the mark, the ask before sending again, the failure messages, and stopping when the page closes. Verify with tests against the fake:
   - Send requests exactly one link for the book, with `Session-Id` and `extension=epub`, and the file request carries no `Session-Id`;
   - the file lands at the path the checker's reader download gives the same book from the same fake, holding `fake.files.epub(book)`, and the row is marked afterwards;
   - with no `/Litres` folder, the send creates it;
@@ -90,7 +90,7 @@
   - a failed file transfer says the send failed and keeps the old copy;
   - with the container disconnected while sends wait, no further link is requested;
   - books the card can't send never get a link request.
-- [ ] 5.6 Drop the library on sign-out, on a new API address, and when a load finds the session rejected, per design §8. Verify with tests:
+- [x] 5.6 Drop the library on sign-out, on a new API address, and when a load finds the session rejected, per design §8. Verify with tests:
   - signing out after loading hides the library, and after signing in again the card offers Show my books;
   - saving another API address hides the library;
   - the section isn't offered while the card can't check the session.

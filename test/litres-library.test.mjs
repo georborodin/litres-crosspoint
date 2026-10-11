@@ -1,0 +1,771 @@
+// The library on litres/plugin.js's card in the CrossPoint web UI: loading
+// every text book, which books can be sent, marks for books on the reader,
+// search and sending, run in the harness against the fake API.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+import { raw } from '../dev/fake-litres/router.mjs';
+import { createFakeLitres } from '../dev/fake-litres/server.mjs';
+import { ARCHIVED, AUDIOBOOK, EPUB_BOOK, PDF_BOOK, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
+import { createReader, render, sanitizeFilename } from './harness/device-json.mjs';
+import { loadPlugin } from './harness/sandbox.mjs';
+import { createSdCard } from './harness/sdcard.mjs';
+
+const PLUGIN = new URL('../litres/plugin.js', import.meta.url);
+const MANIFEST = readFileSync(new URL('../litres/device.json', import.meta.url), 'utf8');
+const DEVICE = JSON.parse(MANIFEST);
+const PLUGIN_DIR = '/.crosspoint/plugins/litres';
+const CONFIG_FILE = PLUGIN_DIR + '/config.json';
+const SESSION_FILE = '/.crosspoint/litres-session.json';
+const PAGE_FILE = PLUGIN_DIR + '/library-page.json';
+// Every element id the card uses.
+const IDS = [
+  'litres-account', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
+  'litres-signin', 'litres-signout', 'litres-cancel', 'litres-retry',
+  'litres-library', 'litres-books-load', 'litres-books-status', 'litres-books-search', 'litres-books-count',
+  'litres-books-list', 'litres-books-more', 'litres-books-refresh',
+];
+const COST = "Each send uses one of the book's downloads on Litres.";
+
+// Renders the card against a fake, signed in with `sid(fake)` (the seeded
+// session by default; none when `sid` is null), with config.json pointing at
+// `api(fake)` (the fake itself by default). `prepare(fake, sd)` runs before
+// the card renders. `card.calls` records in order each relay() as {relay:
+// url, headers}, each fetchToSd() as {fetch: url, dest, headers} then
+// {fetched: dest} or {failed: dest}, and each device request as {device:
+// 'METHOD url'}.
+async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (fake) => fake.seededSession, prepare, api } = {}) {
+  const fake = createFakeLitres(fakeOptions);
+  await fake.listen(0);
+  const container = { innerHTML: '', isConnected: true };
+  try {
+    const sd = createSdCard();
+    sd.write(CONFIG_FILE, JSON.stringify({ api: api ? api(fake) : fake.baseUrl, client_id: '0' }));
+    if (sid) sd.write(SESSION_FILE, JSON.stringify({ sid: sid(fake) }));
+    if (prepare) await prepare(fake, sd);
+    // The card's timers run 100 times faster, so a sign-in polls every 10 ms.
+    const plugin = await loadPlugin(PLUGIN, {
+      ids: IDS,
+      device: { sd },
+      globals: { setTimeout: (fn, ms, ...args) => setTimeout(fn, ms / 100, ...args) },
+    });
+    const calls = [];
+    const { relay, fetchToSd } = plugin.api;
+    plugin.api.relay = async (method, url, headers, body) => {
+      calls.push({ relay: url, headers });
+      return relay(method, url, headers, body);
+    };
+    plugin.api.fetchToSd = async (url, dest, headers) => {
+      calls.push({ fetch: url, dest, headers });
+      try {
+        const result = await fetchToSd(url, dest, headers);
+        calls.push({ fetched: dest });
+        return result;
+      } catch (err) {
+        calls.push({ failed: dest });
+        throw err;
+      }
+    };
+    const deviceFetch = plugin.context.fetch;
+    plugin.context.fetch = (input, options = {}) => {
+      calls.push({ device: (options.method || 'GET') + ' ' + input });
+      return deviceFetch(input, options);
+    };
+    const el = (id) => plugin.document.elements[id];
+    const card = {
+      fake, sd, plugin, container, calls, el, relay,
+      library: () => el('litres-library').innerHTML,
+      account: () => el('litres-account').innerHTML,
+      session: () => sd.readText(SESSION_FILE),
+      links: () => fake.requests.filter((r) => r.path.startsWith('/foundation/api/arts/files/')),
+      files: () => fake.requests.filter((r) => r.path.startsWith('/files/')),
+      lists: () => fake.requests.filter((r) => r.path.startsWith('/foundation/api/users/me/arts')),
+    };
+    await plugin.render(container);
+    await fn(card);
+  } finally {
+    container.isConnected = false;
+    await fake.close();
+  }
+}
+
+// Presses Show my books (or Try again) and waits for the load to end.
+async function showBooks(card) {
+  assert.match(card.library(), /<button id="litres-books-load">(Show my books|Try again)<\/button>/);
+  await card.el('litres-books-load').onclick();
+}
+
+const decode = (html) => html.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+
+// The rows the card shows now: what each says and which buttons it has.
+function rows(card) {
+  const html = card.el('litres-books-list').innerHTML;
+  const row = /<p data-book="([^"]*)"><strong>(.*?)<\/strong>(?: — (.*?))?( <em>\(archived\)<\/em>)?<br>(.*?)<\/p>/g;
+  return [...html.matchAll(row)].map(([, id, title, author, archived, status]) => ({
+    id: decode(id),
+    title: decode(title),
+    author: author === undefined ? '' : decode(author),
+    archived: !!archived,
+    onReader: status.includes('<strong>On the reader.</strong>'),
+    reason: decode(/<em>(.*?)<\/em>/.exec(status)?.[1] ?? ''),
+    actions: [...status.matchAll(/<button data-action="(\w+)" data-id="[^"]*">/g)].map((m) => m[1]),
+    text: decode(status.replace(/<[^>]+>/g, '')).trim(),
+  }));
+}
+
+// Every row, pressing Show more until it goes.
+function allRows(card) {
+  while (card.el('litres-books-more').hidden === false) card.el('litres-books-more').onclick();
+  return rows(card);
+}
+
+const rowOf = (card, book) => allRows(card).find((r) => r.id === String(book.id));
+
+// Presses a row's button, as the browser hands the list's click handler the
+// button. Returns what the handler returns: the send queue's promise for a send.
+function press(card, action, book) {
+  const id = String(book.id);
+  assert.ok(card.el('litres-books-list').innerHTML.includes(`<button data-action="${action}" data-id="${id}">`),
+    `no ${action} button on the row of ${book.title}`);
+  const button = { getAttribute: (name) => ({ 'data-action': action, 'data-id': id })[name] };
+  return card.el('litres-books-list').onclick({ target: { closest: (selector) => (selector === 'button[data-action]' ? button : null) } });
+}
+
+function search(card, text) {
+  card.el('litres-books-search').value = text;
+  card.el('litres-books-search').oninput();
+}
+
+const isText = (book) => TEXT_BOOK_TYPES.includes(book.art_type);
+const authorOf = (book) => (book.persons[0] ? book.persons[0].full_name : '');
+
+// The seeded user's text books as the card should list them: "my books" in
+// its order, then the archive, the most recently archived first.
+function expectedBooks(state) {
+  const at = (book) => readingState(state, book).at;
+  const archived = (book) => readingState(state, book).state === ARCHIVED;
+  const mine = state.library.filter((b) => isText(b) && !archived(b));
+  const archive = state.library.filter((b) => isText(b) && archived(b)).sort((a, b) => at(b).localeCompare(at(a)));
+  return [...mine, ...archive];
+}
+
+// The file name the device.json checker gives a book's download, and where.
+function readerName(book) {
+  const item = { id: String(book.release_file_id), title: book.title, author: authorOf(book) };
+  return sanitizeFilename(render(DEVICE.download.filename, { item }));
+}
+const readerPath = (book) => DEVICE.download.dest_dir + '/' + readerName(book);
+
+// A book added first to "my books", an own text book in Litres' own format
+// unless `fields` say otherwise.
+let added = 0;
+function addBook(fake, fields) {
+  added++;
+  const template = fake.state.library.find((b) => b.art_type === TEXT_BOOK);
+  const book = { ...structuredClone(template), id: added, release_file_id: 1000 + added, series: [], ...fields };
+  fake.state.library.unshift(book);
+  return book;
+}
+
+// Routes under /proxy that pass the card's requests on to the fake, unless
+// `answer(ctx)` gives a reply of its own. Point the card at them with
+// `api: (fake) => fake.baseUrl + '/proxy'`.
+function proxy(fake, answer = () => null) {
+  const pass = async (ctx) => {
+    const own = await answer(ctx);
+    if (own) return own;
+    const query = ctx.query.toString();
+    const res = await fetch(fake.baseUrl + ctx.path.slice('/proxy'.length) + (query ? '?' + query : ''), {
+      headers: { 'session-id': ctx.headers['session-id'] || '' },
+    });
+    return raw({ status: res.status, headers: { 'content-type': 'application/json' }, body: Buffer.from(await res.arrayBuffer()) });
+  };
+  for (const path of ['/users/me', '/users/me/arts', '/users/me/arts/archive', '/arts/files/:fileId/link']) {
+    fake.router.add('GET', '/proxy' + path, pass);
+  }
+}
+
+// A page of `books` as Litres serves a list, with a next page at `after`.
+const pageOf = (books, after) => raw({
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    status: 200,
+    error: null,
+    payload: { data: books, pagination: { next_page: after ? '/api/users/me/arts?art_groups=1&limit=100&after=' + after : null, previous_page: null } },
+  }),
+});
+
+// --- Loading -------------------------------------------------------------------
+
+test('signed in, the card offers to show the books and requests no list until asked', async () => {
+  await withLibrary(async (card) => {
+    assert.match(card.account(), /Signed in as/);
+    assert.match(card.library(), /<h3>Your books<\/h3>/);
+    assert.match(card.library(), /<button id="litres-books-load">Show my books<\/button>/);
+    assert.deepEqual(card.fake.requests.map((r) => r.path), ['/foundation/api/users/me']);
+    assert.equal(card.calls.filter((c) => c.fetch).length, 0);
+  });
+});
+
+test('signed out, or with a session Litres rejects, the card offers no library', async () => {
+  await withLibrary(async (card) => {
+    assert.match(card.account(), /Not signed in to Litres\./);
+    assert.equal(card.library(), '');
+  }, { sid: null });
+  await withLibrary(async (card) => {
+    assert.match(card.account(), /Not signed in to Litres\./);
+    assert.equal(card.library(), '');
+  }, { sid: () => 'feedfacefeedfacefeedfacefeedface' });
+});
+
+test('Show my books requests both lists at 100 per page with the session, following each next page', async () => {
+  await withLibrary(async (card) => {
+    const { fake } = card;
+    fake.clearRequests();
+    await showBooks(card);
+    const sent = card.lists().map((r) => [r.path.slice('/foundation/api'.length), r.query, r.headers['session-id']]);
+    // Each list paged the way a client following next_page's cursor does.
+    const expected = [];
+    for (const path of ['/users/me/arts', '/users/me/arts/archive']) {
+      let after = null;
+      do {
+        const query = { art_groups: '1', limit: '100', ...(after ? { after } : {}) };
+        expected.push([path, query, fake.seededSession]);
+        const res = await fetch(fake.baseUrl + path + '?' + new URLSearchParams(query), { headers: { 'Session-Id': fake.seededSession } });
+        const next = (await res.json()).payload.pagination.next_page;
+        after = next ? new URL(next, 'http://next.invalid').searchParams.get('after') : null;
+      } while (after);
+    }
+    assert.equal(expected.length, 4, '"my books" spans three pages and the archive one');
+    assert.deepEqual(sent, expected);
+    // The device fetched each page into the page file with the session.
+    const pages = card.calls.filter((c) => c.fetch);
+    assert.equal(pages.length, 4);
+    assert.ok(pages.every((c) => c.dest === PAGE_FILE && c.headers['Session-Id'] === fake.seededSession));
+    assert.deepEqual(card.links(), []);
+  });
+});
+
+test('the card lists every text book once: my books in order, then the archive marked as archived', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const expected = expectedBooks(card.fake.state);
+    const shown = allRows(card);
+    assert.deepEqual(shown.map((r) => r.id), expected.map((b) => String(b.id)));
+    assert.deepEqual(shown.map((r) => r.archived), expected.map((b) => readingState(card.fake.state, b).state === ARCHIVED));
+    assert.ok(expected.some((b) => b.art_type === PDF_BOOK) && expected.some((b) => b.art_type === EPUB_BOOK));
+    const audiobooks = new Set(card.fake.state.library.filter((b) => b.art_type === AUDIOBOOK).map((b) => String(b.id)));
+    assert.ok(audiobooks.size > 0 && shown.every((r) => !audiobooks.has(r.id)));
+    assert.match(card.library(), new RegExp(COST));
+    assert.equal(card.el('litres-books-count').textContent, expected.length + ' books.');
+    assert.equal(card.el('litres-books-refresh').hidden, false);
+    assert.deepEqual(card.links(), []);
+  });
+});
+
+test('a page over the relay\'s 32 KB loads through the SD card', async () => {
+  await withLibrary(async (card) => {
+    const url = card.fake.baseUrl + '/users/me/arts?art_groups=1&limit=100';
+    await assert.rejects(card.relay('GET', url, { 'Session-Id': card.fake.seededSession }, ''), (err) => err.status === 502);
+    await showBooks(card);
+    assert.ok(allRows(card).length > 200);
+  });
+});
+
+test('loading leaves no page file on the SD card, and lists /Litres once', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    assert.equal(card.sd.exists(PAGE_FILE), false);
+    assert.equal(card.sd.exists(PAGE_FILE + '.part'), false);
+    const device = card.calls.filter((c) => c.device).map((c) => c.device);
+    assert.equal(device.filter((d) => d === 'POST /delete').length, 1);
+    assert.equal(device.filter((d) => d.startsWith('GET /api/files?path=')).length, 1);
+    assert.ok(device.includes('GET /api/files?path=%2FLitres'));
+    // Refresh loads again, and lists the folder once more.
+    await card.el('litres-books-refresh').onclick();
+    assert.equal(card.calls.filter((c) => c.device && c.device.startsWith('GET /api/files?path=')).length, 2);
+    assert.equal(card.sd.exists(PAGE_FILE), false);
+  });
+});
+
+test('a user without text books is told the library is empty', async () => {
+  await withLibrary(async (card) => {
+    assert.match(card.account(), /Signed in as/);
+    await showBooks(card);
+    assert.match(card.library(), /Your Litres library has no text books yet\./);
+    assert.match(card.library(), /<button id="litres-books-refresh">Refresh<\/button>/);
+    assert.equal(card.el('litres-books-list').innerHTML, '');
+  }, { sid: (fake) => fake.sessions.issue({ ...fake.state.user, id: 1 }) });
+});
+
+test('a session Litres rejects while loading shows the card as signed out', async () => {
+  let sid;
+  await withLibrary(async (card) => {
+    card.fake.sessions.revoke(sid);
+    await showBooks(card);
+    assert.match(card.account(), /Not signed in to Litres\./);
+    assert.match(card.account(), /<button id="litres-signin">Sign in<\/button>/);
+    assert.equal(card.library(), '');
+    // The card leaves the session file alone, as on page load.
+    assert.equal(card.session(), JSON.stringify({ sid }));
+    assert.equal(card.sd.exists(PAGE_FILE), false);
+  }, { sid: (fake) => (sid = fake.sessions.issue(fake.state.user)) });
+});
+
+test('when pages fail but the session holds, the card offers to try again and keeps the session', async () => {
+  // The lists first fail, then don't answer JSON, then work.
+  let mode = 'fail';
+  await withLibrary(async (card) => {
+    assert.match(card.account(), /Signed in as/);
+    for (const failing of ['fail', 'text']) {
+      mode = failing;
+      await showBooks(card);
+      assert.match(card.library(), /Your books could not be loaded from Litres\./, failing);
+      assert.match(card.library(), /<button id="litres-books-load">Try again<\/button>/, failing);
+      assert.match(card.account(), /Signed in as/, failing);
+      assert.equal(card.session(), JSON.stringify({ sid: card.fake.seededSession }), failing);
+      assert.equal(card.sd.exists(PAGE_FILE), false, failing);
+      assert.equal(card.sd.exists(PAGE_FILE + '.part'), false, failing);
+    }
+    // The not-JSON page was saved, then deleted.
+    assert.ok(card.calls.some((c) => c.fetched === PAGE_FILE));
+    mode = 'work';
+    await showBooks(card);
+    assert.equal(allRows(card).length, expectedBooks(card.fake.state).length);
+    assert.deepEqual(card.links(), []);
+  }, {
+    api: (fake) => fake.baseUrl + '/proxy',
+    prepare: (fake) => proxy(fake, (ctx) => {
+      if (!ctx.path.startsWith('/proxy/users/me/arts') || mode === 'work') return null;
+      return mode === 'fail' ? raw({ status: 500, body: 'down' }) : raw({ body: 'not json' });
+    }),
+  });
+});
+
+test('a list stops at a repeated cursor, at a page without books, and after 100 pages', async () => {
+  for (const [server, pages] of [['repeats', 2], ['empty', 2], ['endless', 100]]) {
+    await withLibrary(async (card) => {
+      card.fake.clearRequests();
+      await showBooks(card);
+      const sent = (path) => card.fake.requests.filter((r) => r.path === '/foundation/api/proxy' + path);
+      assert.equal(sent('/users/me/arts').length, pages, server);
+      // The archive loads after it, as usual.
+      assert.equal(sent('/users/me/arts/archive').length, 1, server);
+      assert.ok(allRows(card).length > 0, server);
+    }, {
+      api: (fake) => fake.baseUrl + '/proxy',
+      prepare: (fake) => proxy(fake, (ctx) => {
+        if (ctx.path !== '/proxy/users/me/arts') return null;
+        const after = ctx.query.get('after');
+        const page = after ? Number(after.slice(1)) : 0;
+        const book = { ...fake.state.library.find((b) => b.art_type === TEXT_BOOK), id: 5000 + page };
+        if (server === 'repeats') return pageOf([book], 'p1');
+        if (server === 'empty') return pageOf(page === 0 ? [book] : [], 'p' + (page + 1));
+        return pageOf([book], 'p' + (page + 1));
+      }),
+    });
+  }
+});
+
+// --- Which books can be sent --------------------------------------------------------
+
+test('each book shows its title and author, and Send only when the card can send it', async () => {
+  let noAuthor;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const { library } = card.fake.state;
+    const reasons = [
+      [library.find((b) => b.art_type === PDF_BOOK), 'Not available as EPUB'],
+      [library.find((b) => b.is_drm === true), 'DRM-protected'],
+      [library.find((b) => b.release_file_id === null), 'No file yet'],
+      [library.find((b) => b.my_art_status === 0), 'Not your own book'],
+    ];
+    for (const [book, reason] of reasons) {
+      const row = rowOf(card, book);
+      assert.equal(row.reason, reason, book.title);
+      assert.deepEqual(row.actions, [], book.title);
+    }
+    const seeded = library.find((b) => b.art_type === TEXT_BOOK && b.persons.length && b.id > 1000);
+    for (const book of [library.find((b) => b.art_type === EPUB_BOOK), seeded]) {
+      assert.deepEqual(rowOf(card, book).actions, ['send'], book.title);
+      assert.equal(rowOf(card, book).reason, '', book.title);
+    }
+    for (const book of expectedBooks(card.fake.state).filter((b) => b.persons.length)) {
+      const row = rowOf(card, book);
+      assert.equal(row.title, book.title);
+      assert.equal(row.author, book.persons[0].full_name);
+    }
+    const row = rowOf(card, noAuthor);
+    assert.equal(row.title, 'An Anonymous Tale');
+    assert.equal(row.author, '');
+    assert.deepEqual(row.actions, ['send']);
+    // Remote text is escaped.
+    assert.doesNotMatch(card.el('litres-books-list').innerHTML, /<img/);
+  }, {
+    prepare: (fake) => {
+      noAuthor = addBook(fake, { title: 'An Anonymous Tale', persons: [] });
+      addBook(fake, { title: '<img src=x onerror=alert(1)>' });
+    },
+  });
+});
+
+// --- Books on the reader -----------------------------------------------------------
+
+test('books whose files are in /Litres under the reader\'s names are marked as on the reader', async () => {
+  const marked = [];
+  let dots;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const onReader = allRows(card).filter((r) => r.onReader).map((r) => r.id).sort();
+    assert.deepEqual(onReader, [...marked, dots].map((b) => String(b.id)).sort());
+    for (const book of [...marked, dots]) assert.deepEqual(rowOf(card, book).actions, ['send'], book.title);
+  }, {
+    prepare: (fake, sd) => {
+      // Generated own books in Litres' own format, so each row offers Send.
+      const generated = fake.state.library.slice(28).filter((b) => b.art_type === TEXT_BOOK && !b.is_drm &&
+        b.release_file_id !== null && b.my_art_status === 1);
+      const names = generated.map(readerName);
+      const sharing = (book) => generated.filter((b, i) => names[i] === readerName(book));
+      const cyrillic = generated.find((b) => b.language_code === 'ru' && Buffer.byteLength(readerName(b)) < 100 &&
+        sharing(b).length === 1);
+      // Long titles that differ only past the cut share one name, on the
+      // reader too, so both get the mark.
+      const twins = sharing(generated.find((b) => sharing(b).length > 1 && !b.is_archived));
+      const long = addBook(fake, { title: 'Повесть о том, как поссорился Иван Иванович с Иваном Никифоровичем' });
+      const marks = addBook(fake, { title: 'Who Is to Blame? A Novel: Part One' });
+      const anonymous = addBook(fake, { title: 'An Anonymous Tale', persons: [] });
+      marked.push(cyrillic, ...twins, long, marks, anonymous);
+      for (const book of [cyrillic, twins[0], long, marks, anonymous]) sd.write(readerPath(book), 'a copy');
+      assert.ok(Buffer.byteLength(readerName(long)) <= 100 && Buffer.byteLength(readerName(long)) > 90);
+      assert.match(readerName(marks), /_ A Novel_ Part One\.epub$/);
+      assert.equal(readerName(anonymous), '- An Anonymous Tale.epub');
+      // The reader refuses this name, so the card uses its own.
+      dots = addBook(fake, { title: 'Wait... What' });
+      assert.match(readerName(dots), /Wait\.\.\. What\.epub$/);
+      sd.write(DEVICE.download.dest_dir + '/' + readerName(dots).replace(/\.{2,}/g, '_'), 'a copy');
+      // Neither a partial file nor an unrelated one marks a book.
+      const partial = addBook(fake, { title: 'Only Half There' });
+      sd.write(readerPath(partial) + '.part', 'half');
+      sd.write('/Litres/Unrelated - Notes.epub', 'x');
+      sd.mkdir('/Litres/' + readerName(addBook(fake, { title: 'A Folder' })));
+    },
+  });
+});
+
+test('without a /Litres folder no book is marked and the library loads', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const all = allRows(card);
+    assert.equal(all.length, expectedBooks(card.fake.state).length);
+    assert.ok(all.every((r) => !r.onReader));
+    assert.equal(card.sd.exists('/Litres'), false);
+  });
+});
+
+// --- Search -----------------------------------------------------------------------
+
+test('the search finds books by part of the author\'s name or the title, and sends nothing', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const requests = card.fake.requests.length;
+    const calls = card.calls.length;
+    const books = expectedBooks(card.fake.state);
+    search(card, 'DOSTOEV');
+    const dostoevsky = books.filter((b) => /dostoev/i.test(authorOf(b) + ' ' + b.title));
+    assert.ok(dostoevsky.length > 5);
+    assert.deepEqual(allRows(card).map((r) => r.id), dostoevsky.map((b) => String(b.id)));
+    assert.equal(card.el('litres-books-count').textContent, `${dostoevsky.length} of ${books.length} books match.`);
+    search(card, '  selected writings ');
+    assert.ok(allRows(card).length > 0 && allRows(card).every((r) => r.title.startsWith('Selected Writings')));
+    search(card, '');
+    assert.equal(allRows(card).length, books.length);
+    assert.equal(card.fake.requests.length, requests);
+    assert.equal(card.calls.length, calls);
+  });
+});
+
+test('мертвые finds Мёртвые души, whatever the case', async () => {
+  let souls;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    for (const text of ['мертвые', 'МЁРТВЫЕ', 'Мёртвые Д']) {
+      search(card, text);
+      assert.deepEqual(rows(card).map((r) => r.id), [String(souls.id)], text);
+    }
+  }, { prepare: (fake) => { souls = addBook(fake, { title: 'Мёртвые души' }); } });
+});
+
+test('the search shows 50 matches at a time, and says when nothing matches', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const volumes = expectedBooks(card.fake.state).filter((b) => /volume/i.test(b.title));
+    assert.ok(volumes.length > 100, volumes.length + ' volumes');
+    search(card, 'volume');
+    assert.equal(rows(card).length, 50);
+    assert.ok(!rows(card).some((r) => r.id === String(volumes[50].id)));
+    assert.equal(card.el('litres-books-more').hidden, false);
+    card.el('litres-books-more').onclick();
+    assert.equal(rows(card)[50].id, String(volumes[50].id));
+    assert.equal(rows(card).length, Math.min(100, volumes.length));
+    // A new search starts again at 50.
+    search(card, 'Volume');
+    assert.equal(rows(card).length, 50);
+    search(card, 'no such book anywhere');
+    assert.deepEqual(rows(card), []);
+    assert.equal(card.el('litres-books-count').textContent, 'No book matches your search.');
+    assert.equal(card.el('litres-books-more').hidden, true);
+  });
+});
+
+// --- Sending -----------------------------------------------------------------------
+
+// The first sendable book in "my books" not on the reader, and the others.
+const sendable = (card) => expectedBooks(card.fake.state).filter((b) =>
+  b.art_type !== PDF_BOOK && !b.is_drm && b.release_file_id !== null && b.my_art_status === 1);
+
+test('Send requests one link with the session, then the file without it, into the reader\'s file', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const { fake } = card;
+    const book = sendable(card)[0];
+    assert.equal(card.sd.exists('/Litres'), false);
+    fake.clearRequests();
+    await press(card, 'send', book);
+    assert.deepEqual(card.links().map((r) => [r.path, r.query, r.headers['session-id']]),
+      [[`/foundation/api/arts/files/${book.release_file_id}/link`, { extension: 'epub' }, fake.seededSession]]);
+    assert.equal(card.files().length, 1);
+    assert.equal(card.files()[0].headers['session-id'], undefined);
+    const fileFetches = card.calls.filter((c) => c.fetch && c.dest.startsWith('/Litres/'));
+    assert.deepEqual(fileFetches.map((c) => Object.keys(c.headers)), [[]]);
+    // The reader's own download of the same book from the same fake goes to the
+    // same file.
+    const readerSd = createSdCard({
+      [CONFIG_FILE]: JSON.stringify({ api: fake.baseUrl, client_id: '0' }),
+      [SESSION_FILE]: JSON.stringify({ sid: fake.seededSession }),
+    });
+    const download = await createReader({ manifest: MANIFEST, sd: readerSd, pluginDir: PLUGIN_DIR })
+      .download({ id: String(book.release_file_id), title: book.title, author: authorOf(book) });
+    assert.equal(download.dest, readerPath(book));
+    assert.deepEqual(card.sd.read(download.dest), fake.files.epub(book));
+    assert.equal(card.sd.exists(download.dest + '.part'), false);
+    // The send created the folder.
+    assert.equal(card.sd.isDirectory('/Litres'), true);
+    const row = rowOf(card, book);
+    assert.ok(row.onReader);
+    assert.deepEqual(row.actions, ['send']);
+  });
+});
+
+test('an EPUB book and a book the reader can\'t name are sent too, the latter under the card\'s name', async () => {
+  let dots;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const epubBook = card.fake.state.library.find((b) => b.art_type === EPUB_BOOK);
+    await press(card, 'send', epubBook);
+    assert.deepEqual(card.sd.read(readerPath(epubBook)), card.fake.files.epub(epubBook));
+    await press(card, 'send', dots);
+    const name = 'Wait_ What.epub';
+    assert.ok(readerName(dots).endsWith('Wait... What.epub'));
+    assert.deepEqual(card.sd.read('/Litres/' + readerName(dots).replace('Wait... What.epub', name)), card.fake.files.epub(dots));
+    assert.ok(rowOf(card, dots).onReader);
+    assert.equal(card.links().length, 2);
+  }, { prepare: (fake) => { dots = addBook(fake, { title: 'Wait... What' }); } });
+});
+
+test('Send on a book on the reader asks first: Cancel sends nothing, Send again replaces the file', async () => {
+  let book;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    assert.ok(rowOf(card, book).onReader);
+    assert.equal(await press(card, 'send', book), null);
+    let row = rowOf(card, book);
+    assert.equal(row.text, 'Already on the reader. Sending it again uses another download. Send again Cancel');
+    assert.deepEqual(row.actions, ['again', 'cancel']);
+    press(card, 'cancel', book);
+    row = rowOf(card, book);
+    assert.deepEqual(row.actions, ['send']);
+    assert.ok(row.onReader);
+    assert.deepEqual(card.links(), []);
+    assert.equal(card.sd.readText(readerPath(book)), 'the old copy');
+
+    press(card, 'send', book);
+    await press(card, 'again', book);
+    assert.equal(card.links().length, 1);
+    assert.deepEqual(card.sd.read(readerPath(book)), card.fake.files.epub(book));
+    assert.ok(rowOf(card, book).onReader);
+  }, {
+    prepare: (fake, sd) => {
+      book = expectedBooks(fake.state)[3];
+      sd.write(readerPath(book), 'the old copy');
+    },
+  });
+});
+
+test('sends run one at a time, each link right after the book before it is saved', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const books = sendable(card).slice(0, 3);
+    const first = press(card, 'send', books[0]);
+    press(card, 'send', books[1]);
+    const last = press(card, 'send', books[2]);
+    assert.equal(rowOf(card, books[0]).text, 'Sending to the reader...');
+    assert.equal(rowOf(card, books[1]).text, 'Waiting to send...');
+    assert.deepEqual(rowOf(card, books[1]).actions, []);
+    assert.equal(card.el('litres-books-refresh').hidden, true);
+    assert.equal(first, last);
+    await last;
+    const order = card.calls.filter((c) => (c.relay && c.relay.includes('/arts/files/')) || (c.fetched && c.fetched.startsWith('/Litres/')))
+      .map((c) => c.relay ? 'link ' + c.relay.match(/files\/(\d+)\//)[1] : 'saved ' + c.fetched);
+    assert.deepEqual(order, books.flatMap((b) => ['link ' + b.release_file_id, 'saved ' + readerPath(b)]));
+    assert.ok(books.every((b) => rowOf(card, b).onReader));
+    assert.equal(card.el('litres-books-refresh').hidden, false);
+  });
+});
+
+test('when a book\'s downloads are used up, the card says so, keeps the file and the session, and goes on', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const [book, next] = sendable(card);
+    await press(card, 'send', book);
+    const copy = card.sd.read(readerPath(book));
+    press(card, 'send', book);
+    const queued = press(card, 'again', book);
+    press(card, 'send', next);
+    await queued;
+    const row = rowOf(card, book);
+    assert.match(row.text, /^On the reader\. Sending failed: the book's downloads on Litres are used up\. Send$/);
+    assert.deepEqual(row.actions, ['send']);
+    assert.deepEqual(card.sd.read(readerPath(book)), copy);
+    assert.equal(card.session(), JSON.stringify({ sid: card.fake.seededSession }));
+    assert.match(card.account(), /Signed in as/);
+    // The next send still ran.
+    assert.deepEqual(card.sd.read(readerPath(next)), card.fake.files.epub(next));
+    assert.deepEqual(card.links().map((r) => r.path.match(/files\/(\d+)\//)[1]),
+      [book, book, next].map((b) => String(b.release_file_id)));
+  }, { fakeOptions: { generatedBooks: 250, downloadLimit: 1 } });
+});
+
+test('another refused link says Litres refused it, with the status', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    await press(card, 'send', book);
+    assert.match(rowOf(card, book).text, /^Sending failed: Litres refused the download \(HTTP 401\)\. Send$/);
+    assert.equal(card.sd.exists(readerPath(book)), false);
+    assert.match(card.account(), /Signed in as/);
+  }, {
+    api: (fake) => fake.baseUrl + '/proxy',
+    prepare: (fake) => proxy(fake, (ctx) => (ctx.path.includes('/arts/files/')
+      ? raw({ status: 401, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 401, error: { type: 'Unauthorized', code: 'USER_ART_NOT_FOUND' } }) })
+      : null)),
+  });
+});
+
+test('a failed transfer says the send failed and keeps the old copy', async () => {
+  let book;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    // The file's host answers 500.
+    card.fake.router.add('GET', '/test/broken', () => raw({ status: 500, body: 'broken' }));
+    const fetchToSd = card.plugin.api.fetchToSd;
+    card.plugin.api.fetchToSd = (url, dest, headers) =>
+      fetchToSd(dest.startsWith('/Litres/') ? card.fake.baseUrl + '/test/broken' : url, dest, headers);
+    press(card, 'send', book);
+    await press(card, 'again', book);
+    const row = rowOf(card, book);
+    assert.equal(row.text, 'On the reader. Sending failed: the file could not be saved. A copy already on the reader stays as it was. Send');
+    assert.equal(card.sd.readText(readerPath(book)), 'the old copy');
+    assert.equal(card.sd.exists(readerPath(book) + '.part'), false);
+    assert.equal(card.links().length, 1);
+  }, {
+    prepare: (fake, sd) => {
+      book = expectedBooks(fake.state)[0];
+      sd.write(readerPath(book), 'the old copy');
+    },
+  });
+});
+
+test('once the card leaves the page, the books still waiting get no link', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const books = sendable(card).slice(0, 3);
+    const queue = press(card, 'send', books[0]);
+    press(card, 'send', books[1]);
+    press(card, 'send', books[2]);
+    card.container.isConnected = false;
+    await queue;
+    assert.equal(card.links().length, 1);
+    // The transfer already running finishes.
+    assert.deepEqual(card.sd.read(readerPath(books[0])), card.fake.files.epub(books[0]));
+  });
+});
+
+test('a book the card can\'t send never gets a link, even when asked', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const unsendable = expectedBooks(card.fake.state).filter((b) => b.art_type === PDF_BOOK || b.is_drm ||
+      b.release_file_id === null || b.my_art_status !== 1);
+    assert.equal(unsendable.length, 4);
+    for (const book of unsendable) {
+      const id = String(book.id);
+      const button = { getAttribute: (name) => ({ 'data-action': 'send', 'data-id': id })[name] };
+      await card.el('litres-books-list').onclick({ target: { closest: () => button } });
+    }
+    assert.deepEqual(card.links(), []);
+  });
+});
+
+// --- The library's lifetime --------------------------------------------------------
+
+test('signing out drops the library, and signing in again offers it anew', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    assert.ok(rows(card).length > 0);
+    await card.el('litres-signout').onclick();
+    assert.equal(card.library(), '');
+    // Sign in again on the card.
+    const done = card.el('litres-signin').onclick();
+    const code = await (async () => {
+      for (;;) {
+        const pending = card.fake.oauth.pending().at(-1);
+        if (pending) return pending.userCode;
+        await new Promise((resolve) => setTimeout(resolve, 2));
+      }
+    })();
+    card.fake.oauth.approve(code);
+    await done;
+    assert.match(card.account(), /Signed in as/);
+    assert.match(card.library(), /<button id="litres-books-load">Show my books<\/button>/);
+  }, { fakeOptions: { generatedBooks: 250, deviceInterval: 0 } });
+});
+
+test('saving another API address drops the library', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    card.el('litres-api').value = 'http://127.0.0.1:9/foundation/api';
+    await card.el('litres-save').onclick();
+    assert.equal(card.library(), '');
+    assert.match(card.account(), /Not signed in to Litres\./);
+  });
+});
+
+test('signing out while sends wait stops them', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const books = sendable(card).slice(0, 3);
+    const queue = press(card, 'send', books[0]);
+    press(card, 'send', books[1]);
+    const signOut = card.el('litres-signout').onclick();
+    await Promise.all([queue, signOut]);
+    assert.equal(card.links().length, 1);
+    assert.equal(card.library(), '');
+  });
+});
+
+test('while the card can\'t check the session, it offers no library', async () => {
+  await withLibrary(async (card) => {
+    assert.match(card.account(), /Could not check your Litres session/);
+    assert.equal(card.library(), '');
+  }, { prepare: (fake) => fake.close() });
+});

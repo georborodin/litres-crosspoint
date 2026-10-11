@@ -1,8 +1,9 @@
-// Litres card for the CrossPoint web UI: device-code sign-in, sign-out and
-// the API address setting. The reader's side of the plugin is device.json.
-// Both sides read the settings from config.json in the plugin folder and the
-// session from /.crosspoint/litres-session.json, so signing in or out on
-// either side applies to both.
+// Litres card for the CrossPoint web UI: device-code sign-in, sign-out, the
+// API address setting, and the user's whole library of text books, to search
+// and to send books from to the reader. The reader's side of the plugin is
+// device.json. Both sides read the settings from config.json in the plugin
+// folder and the session from /.crosspoint/litres-session.json, so signing in
+// or out on either side applies to both.
 (() => {
   'use strict';
 
@@ -11,6 +12,25 @@
   const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
   const MAY_STAY_ACTIVE = 'The session may stay active on Litres until you revoke it from your Litres account.';
+
+  // The library: "my books", then the archive, which "my books" leaves out.
+  // 100 is the largest page Litres serves; a list stops after MAX_PAGES pages
+  // even if its server never ends it.
+  const LISTS = [
+    { path: '/users/me/arts', archived: false },
+    { path: '/users/me/arts/archive', archived: true },
+  ];
+  const PAGE_SIZE = 100;
+  const MAX_PAGES = 100;
+  // The reader's download folder and file name (device.json, download.dest_dir
+  // and download.filename), so a book sent from here is the same file.
+  const DEST_DIR = '/Litres';
+  const FILENAME = '{author} - {title}.epub';
+  // The art_type values the file link gives as EPUB: Litres' own format, and
+  // EPUB books.
+  const EPUB_TYPES = [0, 24];
+  // Search results shown at a time.
+  const SHOWN = 50;
 
   function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -46,6 +66,12 @@
     return doc && doc.error && typeof doc.error.type === 'string' ? doc.error.type : '';
   }
 
+  // error.code of a Litres error response, or ''.
+  function errorCode(res) {
+    const doc = parse(res);
+    return doc && doc.error && typeof doc.error.code === 'string' ? doc.error.code : '';
+  }
+
   function header(res, name) {
     const found = (res.headers || []).find((pair) => String(pair[0]).toLowerCase() === name);
     return found ? found[1] : null;
@@ -67,15 +93,136 @@
     return text;
   }
 
+  // --- File names, as the reader gives them ---------------------------------
+
+  const ILLEGAL = '/\\:*?"<>|';
+  const utf8Length = (text) => new TextEncoder().encode(text).length;
+
+  // The firmware's StringUtils::sanitizeFilenameRange: characters a file name
+  // can't hold become '_', control characters go, leading spaces and dots are
+  // skipped, trailing ones trimmed, and the name stops at a whole character
+  // within maxBytes.
+  function sanitizeRange(name, maxBytes) {
+    let result = '';
+    let bytes = 0;
+    for (const ch of name.replace(/^[ .]+/, '')) {
+      const cp = ch.codePointAt(0);
+      if (ILLEGAL.includes(ch)) {
+        if (bytes + 1 > maxBytes) break;
+        result += '_';
+        bytes += 1;
+      } else if (cp >= 128 || (cp >= 32 && cp < 127)) {
+        const size = utf8Length(ch);
+        if (bytes + size > maxBytes) break;
+        result += ch;
+        bytes += size;
+      }
+    }
+    result = result.replace(/[ .]+$/, '');
+    return result || 'book';
+  }
+
+  // StringUtils::sanitizeFilenamePreservingExtension with its 100 bytes.
+  function sanitizeFilename(name, maxBytes = 100) {
+    const dot = name.lastIndexOf('.');
+    const extension = dot < 0 ? '' : name.slice(dot);
+    const conventional = dot > 0 && extension.length >= 2 && extension.length <= 16 &&
+      /^\.[A-Za-z0-9]+$/.test(extension);
+    if (!conventional || extension.length >= maxBytes) return sanitizeRange(name, maxBytes);
+    return sanitizeRange(name.slice(0, dot), maxBytes - extension.length) + extension;
+  }
+
+  // The book's file in DEST_DIR. FILENAME is rendered the way the firmware
+  // renders a list item's fields, one after another, so text one field
+  // inserts is left alone by its own replacement but not by the later ones.
+  // The firmware refuses a name holding '..', after the reader's link has
+  // already used a download, so such a name gets '_' for each run of dots:
+  // only the card can send that book.
+  function bookFile(fields) {
+    let name = FILENAME;
+    for (const key of ['id', 'title', 'author', 'url']) name = name.split('{' + key + '}').join(fields[key] || '');
+    return sanitizeFilename(name).replace(/\.{2,}/g, '_');
+  }
+
+  // --- Books -------------------------------------------------------------------
+
+  // Search text and what it is matched against: lowercase, with yo as ye.
+  const fold = (text) => String(text).toLowerCase().replace(/\u0451/g, '\u0435');
+
+  const hasFile = (item) => (typeof item.release_file_id === 'number' && Number.isFinite(item.release_file_id)) ||
+    (typeof item.release_file_id === 'string' && item.release_file_id !== '');
+
+  // Why the card can't send a book, or '' when it can. The first check that
+  // fails gives the reason.
+  function cantSend(item) {
+    if (!EPUB_TYPES.includes(item.art_type)) return 'Not available as EPUB';
+    if (item.is_drm === true) return 'DRM-protected';
+    if (!hasFile(item)) return 'No file yet';
+    if (item.my_art_status !== 1) return 'Not your own book';
+    return '';
+  }
+
+  // A list item as the card keeps it. `state` is '' or one of 'confirm',
+  // 'queued', 'sending', 'sent' and 'failed', with `message` for the last.
+  function toBook(item, archived) {
+    const person = Array.isArray(item.persons) ? item.persons[0] : null;
+    const author = person && typeof person.full_name === 'string' ? person.full_name : '';
+    const title = typeof item.title === 'string' ? item.title : '';
+    const fileId = hasFile(item) ? String(item.release_file_id) : '';
+    return {
+      id: String(item.id),
+      title,
+      author,
+      archived,
+      fileId,
+      reason: cantSend(item),
+      file: bookFile({ id: fileId, title, author }),
+      text: fold(title) + '\n' + fold(author),
+      state: '',
+      message: '',
+    };
+  }
+
+  // The `after` cursor in a page's next_page link, or ''. The link is a path
+  // relative to /foundation; taking only its cursor keeps the card off that
+  // layout.
+  function nextCursor(payload) {
+    const link = payload.pagination && payload.pagination.next_page;
+    if (typeof link !== 'string' || !link) return '';
+    try {
+      return new URL(link, 'https://next-page.invalid').searchParams.get('after') || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  const countText = (n) => n + (n === 1 ? ' book' : ' books');
+
   CrossPoint.registerPlugin(async (container, api) => {
     const configFile = api.dir + '/config.json';
+    // Where the device puts each page of a list for the card to read back.
+    const pageFile = api.dir + '/library-page.json';
     let settings = Object.assign({}, DEFAULTS);
     // Bumped to stop a sign-in in progress: its loop checks it before each poll.
     let attempt = 0;
+    // The loaded library, {books, byId, files} with the names of the files in
+    // DEST_DIR, or null. Bumping libraryRun stops a load or a send queue that
+    // belongs to a library dropped since.
+    let library = null;
+    let libraryRun = 0;
+    // The session Litres confirmed, which the library's requests carry.
+    let session = '';
+    // Book ids waiting to be sent, in order, and the promise of the queue
+    // being worked through.
+    const queue = [];
+    let draining = null;
+    let query = '';
+    let shown = SHOWN;
 
     container.innerHTML = [
       '<h2>Litres</h2>',
       '<div id="litres-account"></div>',
+      '<div id="litres-library"></div>',
       '<h3>API address</h3>',
       '<p>Where the plugin sends its Litres requests, on this page and on the reader. Changing it signs you out.</p>',
       '<p><input id="litres-api" type="url" size="40" spellcheck="false"></p>',
@@ -83,8 +230,13 @@
       '<p id="litres-settings-msg"></p>',
     ].join('');
     const el = (id) => document.getElementById(id);
+    const showLibraryHtml = (html) => {
+      el('litres-library').innerHTML = html;
+    };
+    // Any other account state than signed in hides the library and drops it.
     const showAccountHtml = (html) => {
       el('litres-account').innerHTML = html;
+      dropLibrary();
     };
     const writeJson = (path, value) => api.writeFile(path, b64(JSON.stringify(value)));
 
@@ -123,6 +275,7 @@
       showAccountHtml('<p>Signed in as <strong>' + escapeHtml(name) + '</strong>.</p>' +
         '<p><button id="litres-signout">Sign out</button></p>');
       el('litres-signout').onclick = () => signOut(sid);
+      offerLibrary(sid);
     }
 
     // Signed in as far as the SD card knows, but Litres couldn't confirm it.
@@ -255,6 +408,270 @@
         return;
       }
       showSignedOut(ended ? 'Signed out.' : 'Signed out on this reader. ' + MAY_STAY_ACTIVE);
+    }
+
+    // --- The library --------------------------------------------------------
+
+    function dropLibrary() {
+      libraryRun++;
+      library = null;
+      queue.length = 0;
+      draining = null;
+      showLibraryHtml('');
+    }
+
+    // Nothing loads until asked: a large library takes many device requests.
+    function offerLibrary(sid) {
+      session = sid;
+      showLibraryHtml('<h3>Your books</h3>' +
+        '<p>Every text book in your Litres library, to search and to send to this reader.</p>' +
+        '<p><button id="litres-books-load">Show my books</button></p>');
+      el('litres-books-load').onclick = loadLibrary;
+    }
+
+    // A page of a list. The device fetches it into the page file with the
+    // session, since a page is far over the relay's 32 KB, and the card reads
+    // it back. Its payload, or null when the page failed.
+    async function fetchPage(url) {
+      try {
+        await api.fetchToSd(url, pageFile, { 'Session-Id': session });
+      } catch (e) {
+        return null;
+      }
+      const doc = await readJsonFile(pageFile);
+      const payload = doc && doc.payload;
+      return payload && Array.isArray(payload.data) ? payload : null;
+    }
+
+    // The page file goes as soon as loading ends, so the user's library
+    // doesn't stay on the SD card.
+    async function deletePageFile() {
+      try {
+        await fetch('/delete', { method: 'POST', headers: FORM, body: 'path=' + encodeURIComponent(pageFile) });
+      } catch (e) {
+        // The next load replaces the file, and removing the plugin removes it.
+      }
+    }
+
+    // One list, page by page, into `books`: until a page has no next page or
+    // no books, a cursor repeats, or MAX_PAGES. False when a page failed.
+    async function loadList(list, run, books, byId) {
+      let after = '';
+      const cursors = new Set();
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const params = '?art_groups=1&limit=' + PAGE_SIZE + (after ? '&after=' + encodeURIComponent(after) : '');
+        const payload = await fetchPage(settings.api + list.path + params);
+        if (run !== libraryRun) return true;
+        if (!payload) return false;
+        for (const item of payload.data) {
+          if (!item || (typeof item.id !== 'number' && typeof item.id !== 'string') || byId.has(String(item.id))) continue;
+          const book = toBook(item, list.archived);
+          byId.set(book.id, book);
+          books.push(book);
+        }
+        el('litres-books-status').textContent = 'Loading your books: ' + books.length + ' so far...';
+        after = nextCursor(payload);
+        if (!payload.data.length || !after || cursors.has(after)) return true;
+        cursors.add(after);
+      }
+      return true;
+    }
+
+    // The names of the files in DEST_DIR, listed once per load. A missing
+    // folder lists as empty.
+    async function readerFiles() {
+      try {
+        const res = await fetch('/api/files?path=' + encodeURIComponent(DEST_DIR));
+        const entries = res.ok ? await res.json() : [];
+        return new Set((Array.isArray(entries) ? entries : [])
+          .filter((entry) => entry && !entry.isDirectory && typeof entry.name === 'string')
+          .map((entry) => entry.name));
+      } catch (e) {
+        return new Set();
+      }
+    }
+
+    async function loadLibrary() {
+      dropLibrary();
+      const run = libraryRun;
+      showLibraryHtml('<h3>Your books</h3><p id="litres-books-status">Loading your books...</p>');
+      const books = [];
+      const byId = new Map();
+      let loaded = true;
+      try {
+        for (const list of LISTS) {
+          loaded = await loadList(list, run, books, byId);
+          if (!loaded || run !== libraryRun) break;
+        }
+      } finally {
+        await deletePageFile();
+      }
+      if (run !== libraryRun) return;
+      if (!loaded) return libraryFailed(run);
+      const files = await readerFiles();
+      if (run !== libraryRun) return;
+      library = { books, byId, files };
+      showLibrary();
+    }
+
+    // A failed page doesn't say why, so Litres is asked whether the session
+    // still holds.
+    async function libraryFailed(run) {
+      let res;
+      try {
+        res = await api.relay('GET', settings.api + '/users/me', { 'Session-Id': session }, '');
+      } catch (e) {
+        res = null;
+      }
+      if (run !== libraryRun) return;
+      if (res && (res.status === 401 || res.status === 403)) return showSignedOut();
+      showLibraryHtml('<h3>Your books</h3><p>Your books could not be loaded from Litres.</p>' +
+        '<p><button id="litres-books-load">Try again</button></p>');
+      el('litres-books-load').onclick = loadLibrary;
+    }
+
+    function showLibrary() {
+      if (!library.books.length) {
+        showLibraryHtml('<h3>Your books</h3><p>Your Litres library has no text books yet.</p>' +
+          '<p><button id="litres-books-refresh">Refresh</button></p>');
+        el('litres-books-refresh').onclick = loadLibrary;
+        return;
+      }
+      query = '';
+      shown = SHOWN;
+      showLibraryHtml('<h3>Your books</h3>' +
+        '<p>Each send uses one of the book\'s downloads on Litres.</p>' +
+        '<p><input id="litres-books-search" type="search" size="40" placeholder="Search by title or author"></p>' +
+        '<p id="litres-books-count"></p>' +
+        '<div id="litres-books-list"></div>' +
+        '<p><button id="litres-books-more">Show more</button> <button id="litres-books-refresh">Refresh</button></p>');
+      el('litres-books-search').value = '';
+      el('litres-books-search').oninput = () => {
+        query = el('litres-books-search').value;
+        shown = SHOWN;
+        renderBooks();
+      };
+      el('litres-books-more').onclick = () => {
+        shown += SHOWN;
+        renderBooks();
+      };
+      el('litres-books-refresh').onclick = loadLibrary;
+      el('litres-books-list').onclick = onListClick;
+      renderBooks();
+    }
+
+    function rowHtml(book) {
+      const id = escapeHtml(book.id);
+      const button = (action, label) => '<button data-action="' + action + '" data-id="' + id + '">' + label + '</button>';
+      const mark = library.files.has(book.file) ? '<strong>On the reader.</strong> ' : '';
+      let status;
+      if (book.reason) status = mark + '<em>' + escapeHtml(book.reason) + '</em>';
+      else if (book.state === 'confirm') {
+        status = 'Already on the reader. Sending it again uses another download. ' +
+          button('again', 'Send again') + ' ' + button('cancel', 'Cancel');
+      } else if (book.state === 'queued') status = 'Waiting to send...';
+      else if (book.state === 'sending') status = 'Sending to the reader...';
+      else status = mark + (book.state === 'failed' ? escapeHtml(book.message) + ' ' : '') + button('send', 'Send');
+      return '<p data-book="' + id + '"><strong>' + escapeHtml(book.title || 'Untitled') + '</strong>' +
+        (book.author ? ' \u2014 ' + escapeHtml(book.author) : '') +
+        (book.archived ? ' <em>(archived)</em>' : '') + '<br>' + status + '</p>';
+    }
+
+    // The books matching the search, SHOWN more at a time. Searching sends
+    // no request.
+    function renderBooks() {
+      if (!library || container.isConnected === false) return;
+      const text = fold(query.trim());
+      const found = text ? library.books.filter((book) => book.text.includes(text)) : library.books;
+      const total = countText(library.books.length);
+      el('litres-books-count').textContent = !text ? total + '.'
+        : found.length ? found.length + ' of ' + total + ' match.' : 'No book matches your search.';
+      el('litres-books-list').innerHTML = found.slice(0, shown).map(rowHtml).join('');
+      el('litres-books-more').hidden = found.length <= shown;
+      el('litres-books-refresh').hidden = !!draining;
+    }
+
+    // One handler for the rows' buttons, which say what to do in data-action
+    // and for which book in data-id.
+    function onListClick(event) {
+      const target = event && event.target;
+      const button = target && typeof target.closest === 'function' ? target.closest('button[data-action]') : null;
+      const book = button && library ? library.byId.get(button.getAttribute('data-id')) : null;
+      if (!book) return null;
+      const action = button.getAttribute('data-action');
+      if (action === 'send') return send(book, false);
+      if (action === 'again') return send(book, true);
+      if (action === 'cancel' && book.state === 'confirm') {
+        book.state = '';
+        renderBooks();
+      }
+      return null;
+    }
+
+    // Queues a book, after asking first when it is on the reader already.
+    // Returns the promise of the queue being worked through.
+    function send(book, again) {
+      if (book.reason || ['queued', 'sending'].includes(book.state)) return draining;
+      if (!again && library.files.has(book.file)) {
+        book.state = 'confirm';
+        renderBooks();
+        return null;
+      }
+      book.state = 'queued';
+      queue.push(book.id);
+      if (!draining) draining = drain(libraryRun);
+      renderBooks();
+      return draining;
+    }
+
+    // Sends the queued books one at a time. Leaving the page, or dropping the
+    // library, stops the books still waiting.
+    async function drain(run) {
+      while (queue.length && run === libraryRun && container.isConnected !== false) {
+        const book = library.byId.get(queue.shift());
+        book.state = 'sending';
+        renderBooks();
+        await sendBook(book, run);
+        if (run === libraryRun) renderBooks();
+      }
+      if (run === libraryRun) {
+        draining = null;
+        renderBooks();
+      }
+    }
+
+    // One link, requested right before its file since links expire, then the
+    // file itself without the session, which never reaches the file's host.
+    // The device replaces a copy already there only once the new file is
+    // complete.
+    async function sendBook(book, run) {
+      const failed = (why) => {
+        book.state = 'failed';
+        book.message = 'Sending failed: ' + why;
+      };
+      let res;
+      try {
+        res = await api.relay('GET', settings.api + '/arts/files/' + encodeURIComponent(book.fileId) +
+          '/link?extension=epub', { 'Session-Id': session }, '');
+      } catch (e) {
+        return failed('Litres could not be reached.');
+      }
+      // A refused link keeps the session, as on the reader.
+      if (res.status !== 200) {
+        if (errorCode(res) === 'DOWNLOAD_LIMIT_EXCEEDED') return failed('the book\'s downloads on Litres are used up.');
+        return failed('Litres refused the download (HTTP ' + res.status + ').');
+      }
+      const data = dataOf(res);
+      const link = data && typeof data.link === 'string' ? data.link : '';
+      if (!link) return failed('Litres sent no link to the file.');
+      try {
+        await api.fetchToSd(link, DEST_DIR + '/' + book.file, {});
+      } catch (e) {
+        return failed('the file could not be saved. A copy already on the reader stays as it was.');
+      }
+      if (run !== libraryRun) return;
+      library.files.add(book.file);
+      book.state = 'sent';
     }
 
     // --- Settings -----------------------------------------------------------
