@@ -71,13 +71,13 @@ export function createRouter() {
         const payload = result && result[STATUS] ? result.payload : result;
         return json(status, successBody(status, payload === undefined ? {} : payload));
       } catch (err) {
-        if (err instanceof ApiError) return json(err.status, errorBody(err));
+        if (err instanceof ApiError) return json(err.status, errorBody(err), err.headers);
         throw err;
       }
     },
   };
 }
 
-function json(status, body) {
-  return { status, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+function json(status, body, headers = {}) {
+  return { status, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) };
 }

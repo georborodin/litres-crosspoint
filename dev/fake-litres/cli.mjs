@@ -3,6 +3,7 @@
 import os from 'node:os';
 import { parseArgs } from 'node:util';
 
+import { CONNECT_PATH } from './routes/oauth.mjs';
 import { BASE_PATH, DEFAULT_SEED, createFakeLitres } from './server.mjs';
 
 const { values } = parseArgs({
@@ -31,7 +32,10 @@ await fake.listen(port, '0.0.0.0');
 const addresses = lanAddresses();
 console.log('Fake Litres API (seed "' + values.seed + '")');
 if (addresses.length === 0) console.log('  No LAN address found; only ' + fake.baseUrl + ' works.');
-for (const address of addresses) console.log('  http://' + address + ':' + fake.port + BASE_PATH);
+for (const address of addresses) {
+  console.log('  API:           http://' + address + ':' + fake.port + BASE_PATH);
+  console.log('  Approval page: http://' + address + ':' + fake.port + CONNECT_PATH);
+}
 console.log('Seeded session id: ' + fake.seededSession);
 console.log('Press Ctrl+C to stop.');
 
