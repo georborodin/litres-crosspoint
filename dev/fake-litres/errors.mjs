@@ -28,6 +28,14 @@ export function fieldRequired(field) {
   });
 }
 
+// An `after` or `before` cursor the endpoint can't read, or both at once.
+export function malformedCursor() {
+  return new ApiError(422, 'ParamValidationError', {
+    title: 'Validation error because of request parameters',
+    detail: 'Malformed cursor information',
+  });
+}
+
 // OAuth errors carry a `detail` and no `title`.
 export function invalidClientId(clientId) {
   return new ApiError(401, 'InvalidClientIdError', { detail: 'Invalid client id: ' + clientId });

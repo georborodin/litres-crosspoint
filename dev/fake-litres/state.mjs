@@ -103,7 +103,213 @@ function createUser(prng) {
   };
 }
 
+// art_type values.
+export const TEXT_BOOK = 0;
+export const AUDIOBOOK = 1;
+
+// Public-domain Russian classics with the year each was written, for the
+// seeded library. English titles keep them readable in the reader's built-in
+// font. Titles and authors are real; everything else about a book is invented.
+const TEXT_BOOKS = [
+  ['War and Peace', 'Leo Tolstoy', 1869],
+  ['Anna Karenina', 'Leo Tolstoy', 1878],
+  ['The Death of Ivan Ilyich', 'Leo Tolstoy', 1886],
+  ['Crime and Punishment', 'Fyodor Dostoevsky', 1866],
+  ['The Idiot', 'Fyodor Dostoevsky', 1869],
+  ['The Brothers Karamazov', 'Fyodor Dostoevsky', 1880],
+  ['Notes from Underground', 'Fyodor Dostoevsky', 1864],
+  ['Demons', 'Fyodor Dostoevsky', 1872],
+  ['Eugene Onegin', 'Alexander Pushkin', 1833],
+  ['The Captain\'s Daughter', 'Alexander Pushkin', 1836],
+  ['The Queen of Spades', 'Alexander Pushkin', 1834],
+  ['Dead Souls', 'Nikolai Gogol', 1842],
+  ['The Overcoat', 'Nikolai Gogol', 1842],
+  ['Taras Bulba', 'Nikolai Gogol', 1835],
+  ['A Hero of Our Time', 'Mikhail Lermontov', 1840],
+  ['Fathers and Sons', 'Ivan Turgenev', 1862],
+  ['A Nest of the Gentry', 'Ivan Turgenev', 1859],
+  ['Oblomov', 'Ivan Goncharov', 1859],
+  ['Woe from Wit', 'Alexander Griboyedov', 1825],
+  ['The Cherry Orchard', 'Anton Chekhov', 1904],
+  ['The Seagull', 'Anton Chekhov', 1896],
+  ['Ward No. 6', 'Anton Chekhov', 1892],
+  ['What Is to Be Done?', 'Nikolai Chernyshevsky', 1863],
+  ['The Golovlyov Family', 'Mikhail Saltykov-Shchedrin', 1880],
+];
+const AUDIOBOOKS = [
+  ['The Inspector General', 'Nikolai Gogol', 1836],
+  ['Boris Godunov', 'Alexander Pushkin', 1825],
+  ['Uncle Vanya', 'Anton Chekhov', 1898],
+  ['Poor Folk', 'Fyodor Dostoevsky', 1846],
+];
+// Invented narrators for the audiobooks.
+const NARRATORS = ['Pavel Golosov', 'Irina Chtetsova', 'Oleg Diktorov'];
+
+const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+function shuffle(prng, list) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = prng.int(0, i);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function uuid(prng) {
+  const hex = Array.from({ length: 16 }, () => prng.int(0, 255).toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+const timestamp = (date) => date.toISOString().slice(0, 19);
+
+// The seeded user's books, most recently acquired first, as GET
+// /users/me/arts returns them under payload.data. The keys and value types
+// follow production's response, as the contract check sees it. Where
+// production answered null or an empty list, the fake does too: there was no
+// type to copy.
+function createLibrary(prng) {
+  const order = shuffle(prng, TEXT_BOOKS).map((book) => [...book, TEXT_BOOK]);
+  // Audiobooks land among the 16 most recent books, so a list that forgot the
+  // text-only filter would show them on the reader's one page.
+  for (const book of shuffle(prng, AUDIOBOOKS)) order.splice(prng.int(0, 15), 0, [...book, AUDIOBOOK]);
+
+  const people = new Map();
+  const person = (fullName, role) => {
+    if (!people.has(fullName)) people.set(fullName, { id: prng.int(1000000, 9999999), uuid: uuid(prng) });
+    const { id, uuid: personUuid } = people.get(fullName);
+    return { id, uuid: personUuid, full_name: fullName, full_rodit: fullName, url: '/author/' + slug(fullName) + '/', role };
+  };
+  const ids = new Set();
+  const newId = () => {
+    let id;
+    do id = prng.int(10000000, 99999999); while (ids.has(id));
+    ids.add(id);
+    return id;
+  };
+  let acquired = Date.UTC(2026, 8, 30, 12);
+
+  return order.map(([title, author, year, artType]) => {
+    const id = newId();
+    // Some text books have a synced audio version, which the user needn't own.
+    const synced = artType === TEXT_BOOK && prng.int(0, 3) === 0 ? newId() : null;
+    acquired -= prng.int(1, 20) * 24 * 60 * 60 * 1000;
+    const updated = new Date(acquired - prng.int(1, 400) * 24 * 60 * 60 * 1000);
+    const persons = [person(author, 'author')];
+    if (artType === AUDIOBOOK) persons.push(person(prng.pick(NARRATORS), 'reader'));
+    const votes = Array.from({ length: 5 }, () => prng.int(0, 400));
+    const total = votes.reduce((a, b) => a + b, 0);
+    return {
+      id,
+      uuid: uuid(prng),
+      cover_url: '/pub/c/cover/' + id + '.jpg',
+      url: '/book/' + slug(author) + '/' + slug(title) + '-' + id + '/',
+      title,
+      cover_ratio: 1.5,
+      is_draft: false,
+      art_type: artType,
+      prices: {
+        final_price: 0,
+        inapp_price: null,
+        inapp_base_price: null,
+        full_price: 0,
+        discount_price: null,
+        litcoin_count: 0,
+        inapp_name: null,
+        inapp_base_name: null,
+        currency: 'RUB',
+        discount_percent: null,
+        cost_with_bonus: 0,
+        bonus_money: 0,
+        account_money: 0,
+        can_be_paid_by_account_money: false,
+        promotions: null,
+      },
+      is_auto_speech_gift: false,
+      subtitle: '',
+      min_age: prng.pick([0, 12, 16]),
+      is_adult_content: false,
+      adult_content_type: 'none',
+      cover_height: 1500,
+      cover_width: 1000,
+      foreign_publisher_id: null,
+      language_code: 'en',
+      symbols_count: prng.int(20000, 3000000),
+      expected_symbols_count: null,
+      podcast_serial_number: null,
+      last_updated_at: timestamp(updated),
+      last_released_at: timestamp(updated),
+      read_percent: prng.pick([0, 0, 12, 47, 100]),
+      is_finished: true,
+      is_free: false,
+      is_promo: false,
+      is_advertising: false,
+      advertising_marking: null,
+      event_data: null,
+      my_art_status: 1,
+      is_subscription_art: false,
+      is_available_with_subscription: false,
+      is_available_with_litres_subscription: false,
+      availability_with_partner_subscriptions: [],
+      art_subscription_status_for_user: 'no_subscription',
+      is_abonement_art: false,
+      is_available_with_abonement: false,
+      is_subscription_token_art: false,
+      is_available_with_subscription_token: false,
+      can_be_preordered: false,
+      is_preorder_notified_for_user: false,
+      is_exclusive_abonement: false,
+      is_drm: false,
+      in_gifts: 0,
+      is_fourth_art_gift: false,
+      podcast_left_to_buy: null,
+      availability: 1,
+      available_from: timestamp(updated),
+      library_information: null,
+      persons,
+      is_liked: false,
+      rating: {
+        user_rating: null,
+        rated_1_count: votes[0],
+        rated_2_count: votes[1],
+        rated_3_count: votes[2],
+        rated_4_count: votes[3],
+        rated_5_count: votes[4],
+        rated_avg: total ? Math.round((votes.reduce((sum, n, i) => sum + n * (i + 1), 0) / total) * 10) / 10 : 0,
+        rated_total_count: total,
+      },
+      linked_arts: [],
+      series: [],
+      date_written_at: year + '-01-01',
+      release_file_id: prng.int(100000000, 999999999),
+      preview_file_id: null,
+      labels: { is_bestseller: false, is_litres_exclusive: false, is_new: false, is_sales_hit: false, is_audio_series: false },
+      in_folders: null,
+      is_archived: false,
+      interacted_at: null,
+      read_at: null,
+      purchased_at: null,
+      is_hidden: false,
+      synchronized_arts: synced ? [{ id: synced }] : [],
+      synchronizations: synced ? [{ id: prng.int(100000, 999999), text_art_id: id, audio_art_id: synced }] : [],
+      alternative_version: synced ? { id: synced, link_type: 'SYNCED' } : null,
+      alternative_versions: synced ? [{ id: synced, link_type: 'SYNCED', art_type: AUDIOBOOK }] : [],
+      in_user_cart_status: 'not_in_cart',
+      is_draft_full_free: false,
+      webtoon_chapters_count: null,
+      webtoon_last_read_chapter_id: null,
+      webtoon_last_read_chapter_number: null,
+      last_read_chapter_id: null,
+      last_read_chapter_number: null,
+      current_chapters_count: null,
+      is_audio_serial_completed: false,
+    };
+  });
+}
+
+// `library` belongs to the seeded user; every other user owns no books.
 export function createState(seed) {
   const user = createUser(createPrng(seed));
-  return { seed, users: [user], user };
+  const library = createLibrary(createPrng('library:' + seed));
+  return { seed, users: [user], user, library };
 }
