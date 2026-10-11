@@ -6,9 +6,9 @@
 
 ## 2. Setup
 
-- [ ] 2.1 Add `dev/simulator/lib.mjs`. It holds the cache layout (`$LITRES_SIM_DIR`, or `~/.cache/litres-sd-plugin/simulator`), the simulator pin, the PlatformIO version, and the prerequisite check for git, curl, `uv` and SDL2. Verify with tests that the cache path honours `LITRES_SIM_DIR`, and that a missing tool is reported with how to install it.
-- [ ] 2.2 Generate `platformio.local.ini` from the pinned simulator's sample for the host OS: the local simulator path, the hook path, and `-include sys/time.h`. Fail if the sample no longer has the expected lines. Verify with tests on sample text.
-- [ ] 2.3 Add `dev/simulator/software-renderer.patch` and `npm run simulator:setup` (`dev/simulator/setup.mjs`). The setup:
+- [x] 2.1 Add `dev/simulator/lib.mjs`. It holds the cache layout (`$LITRES_SIM_DIR`, or `~/.cache/litres-sd-plugin/simulator`), the simulator pin, the PlatformIO version, and the prerequisite check for git, curl, `uv` and SDL2. Verify with tests that the cache path honours `LITRES_SIM_DIR`, and that a missing tool is reported with how to install it.
+- [x] 2.2 Generate `platformio.local.ini` from the pinned simulator's sample for the host OS: the local simulator path, the hook path, and `-include sys/time.h`. Fail if the sample no longer has the expected lines. Verify with tests on sample text.
+- [x] 2.3 Add `dev/simulator/software-renderer.patch` and `npm run simulator:setup` (`dev/simulator/setup.mjs`). The setup:
   - checks the prerequisites;
   - fetches the pinned firmware with `freeink-sdk`, and the pinned simulator, at depth 1;
   - writes `platformio.local.ini`;
@@ -16,7 +16,7 @@
   - builds.
 
   Verify by running it on an empty cache and then again with nothing changed: the second run reuses the sources and rebuilds quickly. Confirm the repository is unchanged both times.
-- [ ] 2.4 Start the "Running in the simulator" section of `docs/development.md` with the prerequisites, the setup command, the cache, and the pinned simulator commit. Verify with a test that the section names the pinned simulator commit.
+- [x] 2.4 Start the "Running in the simulator" section of `docs/development.md` with the prerequisites, the setup command, the cache, and the pinned simulator commit. Verify with a test that the section names the pinned simulator commit.
 
 ## 3. Interactive runs
 
