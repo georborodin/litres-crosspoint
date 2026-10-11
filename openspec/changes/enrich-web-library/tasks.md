@@ -109,11 +109,11 @@ Each task follows "Questions for production" in `design.md`. The developer looks
 
 ## 6. Simulator check
 
-- [ ] 6.1 Give `dev/simulator/browser.mjs` `choose(id, value)`, and add the checks of design §9 to the "web UI library" step in `dev/simulator/check.mjs`. Verify:
+- [x] 6.1 Give `dev/simulator/browser.mjs` `choose(id, value)`, and add the checks of design §9 to the "web UI library" step in `dev/simulator/check.mjs`. Verify:
   - `npm run simulator:check` passes;
   - it fails naming "web UI library" for a plugin copy (`--plugin`) whose `plugin.js` is 0.4.0's;
   - `--reader-only` still runs without Chrome.
-- [ ] 6.2 Update "Running in the simulator" in `docs/development.md`: the step table and the new screenshots. Verify the documented commands as written.
+- [x] 6.2 Update "Running in the simulator" in `docs/development.md`: the step table and the new screenshots. Verify the documented commands as written.
 
 ## 7. Integration
 
