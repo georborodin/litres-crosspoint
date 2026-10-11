@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
-import { AUDIOBOOK, TEXT_BOOK } from '../dev/fake-litres/state.mjs';
+import {
+  ARCHIVED,
+  AUDIOBOOK,
+  FINISHED,
+  NOT_STARTED,
+  READING,
+  TEXT_BOOK,
+  readingState,
+} from '../dev/fake-litres/state.mjs';
 
 async function withFake(fn, options) {
   const fake = createFakeLitres(options);
@@ -65,6 +73,44 @@ test('the seeded library holds more than 16 text books and some audiobooks', () 
   assert.ok(inSeries.length > 0);
   assert.deepEqual(inSeries.map((b) => b.series[0].art_order), inSeries.map((_, i) => i + 1));
   assert.ok(inSeries.every((b) => b.series[0].arts_count === inSeries.length));
+});
+
+test('the same seed gives the same reading states and times', () => {
+  const a = createFakeLitres({ seed: 'same' }).state;
+  const b = createFakeLitres({ seed: 'same' }).state;
+  assert.deepEqual(a.readingStates, b.readingStates);
+  // Another seed gives other books other states.
+  const other = createFakeLitres({ seed: 'other' }).state;
+  const states = (s) => new Map(s.library.map((book) => [book.title, readingState(s, book).state]));
+  assert.notDeepEqual(states(other), states(a));
+});
+
+test('the seeded books are read, finished, archived or not started, with an audiobook in each state', () => {
+  const { state } = createFakeLitres();
+  const { library } = state;
+  assert.equal(state.readingStates.size, library.length, 'every seeded book has a reading state');
+  const inState = (s) => library.filter((book) => readingState(state, book).state === s);
+  for (const s of [NOT_STARTED, READING, FINISHED, ARCHIVED]) {
+    assert.ok(inState(s).some((b) => b.art_type === AUDIOBOOK), 'an audiobook is ' + s);
+    assert.ok(inState(s).filter((b) => b.art_type === TEXT_BOOK).length >= 3, 'text books are ' + s);
+  }
+  const notArchived = library.filter((b) => b.art_type === TEXT_BOOK && readingState(state, b).state !== ARCHIVED);
+  assert.ok(notArchived.length > 16, notArchived.length + ' text books out of the archive');
+
+  // Read and finished books have a last-read time, archived ones an archive
+  // time, all different; books not started have neither.
+  const times = library.map((b) => readingState(state, b).at).filter((at) => at !== null);
+  assert.equal(times.length, library.length - inState(NOT_STARTED).length);
+  assert.ok(times.every((at) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(at)), times.join(' '));
+  assert.equal(new Set(times).size, times.length);
+
+  // The item fields agree with the state.
+  for (const book of library) {
+    const s = readingState(state, book).state;
+    assert.equal(book.is_archived, s === ARCHIVED, book.title);
+    if (s === READING) assert.ok(book.read_percent > 0 && book.read_percent < 100, book.title);
+    else assert.equal(book.read_percent, s === FINISHED ? 100 : 0, book.title);
+  }
 });
 
 // --- GET /users/me/arts --------------------------------------------------------------
