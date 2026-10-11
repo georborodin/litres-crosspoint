@@ -29,6 +29,16 @@ export function rawRequest(method, url, headers = {}, body = '') {
   });
 }
 
+const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
+
+// Tests stay offline: the emulated device reaches loopback, plus any host a
+// test lists in allowHosts.
+export function checkHost(url, allowHosts = []) {
+  const { hostname } = new URL(url);
+  if (LOOPBACK.test(hostname) || allowHosts.includes(hostname)) return;
+  throw new Error('device API refused non-loopback host ' + hostname + ' (allow it with allowHosts)');
+}
+
 export function header(pairs, name) {
   const found = pairs.find(([key]) => key === name);
   return found ? found[1] : undefined;

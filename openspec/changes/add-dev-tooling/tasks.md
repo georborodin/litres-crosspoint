@@ -24,11 +24,11 @@
 
 ## 4. `device.json` checker
 
-- [ ] 4.1 Implement template substitution in the firmware's order (`{token}`, `{cfg.KEY}` for keys present in the config, `{page}`, `{limit}`, `{query}`, `{query_raw}`, item fields, `{device_code}`, `{md5}`, `{dest}`) and report any placeholder left after rendering; verify with a test per variable and a test where a missing `{cfg.KEY}` stays literal and is reported.
-- [ ] 4.2 Implement dotted-path resolution with numeric array indexes, and list parsing (page size clamped to 1–16, items without a title dropped, the extra row signalling a next page); verify with tests on fixture responses.
-- [ ] 4.3 Implement the size limits (manifest 8 KB, token file 2 KB, auth and download-hop responses 48 KB, browse responses 1 MB); verify with a test per limit.
-- [ ] 4.4 Implement running a manifest against the fake (auth request and poll, browse and each list, download hop, rendered and sanitized file name); verify with a fixture manifest that exercises each step.
-- [ ] 4.5 Record the pinned firmware commit in the checker, and write the "Checking device.json" section of `docs/development.md`, including how to re-verify against newer firmware; verify the section names the pinned commit.
+- [x] 4.1 Implement template substitution in the firmware's order (`{token}`, `{cfg.KEY}` for keys present in the config, `{page}`, `{limit}`, `{query}`, `{query_raw}`, item fields, `{device_code}`, `{md5}`, `{dest}`) and report any placeholder left after rendering; verify with a test per variable and a test where a missing `{cfg.KEY}` stays literal and is reported.
+- [x] 4.2 Implement dotted-path resolution with numeric array indexes, and list parsing (page size clamped to 1–16, items without a title dropped, the extra row signalling a next page); verify with tests on fixture responses.
+- [x] 4.3 Implement the size limits (manifest 8 KB, token file 2 KB, auth and download-hop responses 48 KB, browse responses 1 MB); verify with a test per limit.
+- [x] 4.4 Implement running a manifest against the fake (auth request and poll, browse and each list, download hop, rendered and sanitized file name); verify with a fixture manifest that exercises each step.
+- [x] 4.5 Record the pinned firmware commit in the checker, and write the "Checking device.json" section of `docs/development.md`, including how to re-verify against newer firmware; verify the section names the pinned commit.
 
 ## 5. Contract check
 

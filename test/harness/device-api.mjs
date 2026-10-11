@@ -10,10 +10,8 @@ import {
   RELAY_BODY_LIMIT,
   isPluginPath,
 } from './firmware.mjs';
-import { header, rawRequest } from './http.mjs';
+import { checkHost, header, rawRequest } from './http.mjs';
 import { createSdCard } from './sdcard.mjs';
-
-const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
 
 // Errors the host raises for a non-2xx device answer (`_readResponse`).
 function hostError(path, status, error) {
@@ -35,15 +33,9 @@ function origin(url) {
 export function createDeviceApi({ name = 'litres', dir, sd = createSdCard(), allowHosts = [] } = {}) {
   const pluginDir = dir || '/.crosspoint/plugins/' + name;
 
-  function checkHost(url) {
-    const { hostname } = new URL(url);
-    if (LOOPBACK.test(hostname) || allowHosts.includes(hostname)) return;
-    throw new Error('device API refused non-loopback host ' + hostname + ' (allow it with allowHosts)');
-  }
-
   // POST /api/relay: one request, no redirects, a 32 KB body cap.
   async function relay(method, url, headers, body) {
-    checkHost(url);
+    checkHost(url, allowHosts);
     let res;
     try {
       res = await rawRequest(method || 'GET', url, headers || {}, body || '');
@@ -74,7 +66,7 @@ export function createDeviceApi({ name = 'litres', dir, sd = createSdCard(), all
     let current = url;
     let res;
     for (let redirects = 0; ; redirects++) {
-      checkHost(current);
+      checkHost(current, allowHosts);
       // The plugin's headers stay with the starting origin.
       const sent = origin(current) === startOrigin ? { ...(headers || {}) } : {};
       if (offset > 0) sent.Range = 'bytes=' + offset + '-';

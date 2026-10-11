@@ -116,3 +116,89 @@ test('the plugin shows who is signed in', async () => {
 
 Here `whoami` is a fixture that reads its config from the SD card, calls `GET /users/me`
 through `api.relay`, and writes the name into `#who`.
+
+## Checking device.json
+
+The reader interprets `device.json` itself, and a mistake in it shows up only as an
+empty list or a generic error on the device, with details on the serial log alone.
+`test/harness/device-json.mjs` interprets a manifest the way the firmware does, runs its
+requests against the fake API, and collects what the reader would get wrong in
+`reader.issues`.
+
+It is modelled on [crosspoint-reader](https://github.com/crosspoint-reader/crosspoint-reader)
+at commit `26ccbe2816dd8a9b2b4f5c89ffaac6f1afbdaedd`, recorded as `FIRMWARE_COMMIT` in
+`test/harness/firmware.mjs`.
+
+What it models:
+
+- Template variables, in the firmware's order: `{token}`, `{cfg.KEY}` (only keys present
+  in the config file), `{page}` (from 1), `{limit}` (`page_size + 1`), `{query}`
+  (percent-encoded), `{query_raw}`, the item fields `{id}`, `{title}`, `{author}` and
+  `{url}`, then `{device_code}` in the poll URL and body, and `{md5}` and `{dest}` in the
+  sidecar.
+- Dotted JSON paths, where numeric segments index arrays, and JSON lists: `page_size`
+  clamped to 1–16 (default 8), items without a title dropped, and one row past
+  `page_size` meaning a next page exists.
+- Size limits: `device.json` 8 KB, token and config files 2 KB, sign-in and `url_path`
+  responses 48 KB, browse responses 1 MB.
+- Device-code sign-in, the browse lists, search, paging, and single-file downloads with
+  the optional `url_path` hop, the sanitized file name and the sidecar.
+
+It doesn't model XML browse, bundle downloads, the password grant or events, and refuses
+a manifest that uses the first three.
+
+`reader.issues` lists placeholders left after rendering (the reader would send them
+literally), files and responses over their limits, JSON paths that resolve to nothing,
+and file names or paths the reader would refuse.
+
+```js
+import { readFileSync } from 'node:fs';
+
+import { createReader } from './harness/device-json.mjs';
+
+const reader = createReader({
+  manifest: readFileSync('litres/device.json', 'utf8'),
+  sd,                                                        // holds the token and config files
+  origins: { 'https://api.litres.ru': new URL(fake.baseUrl).origin },  // send production URLs to the fake
+});
+await reader.browse();               // {state: 'signed-out'}, {state: 'lists', lists}, ...
+await reader.signIn();               // {userCode, verifyUrl, deviceCode, interval, expires}
+await reader.poll();                 // {pending: 'authorization_pending'}, then {token}
+const page = await reader.browse({ list: 0, page: 1 });    // {state: 'browsing', items, hasMore}
+await reader.browse({ query: 'Onegin' });                  // search results
+await reader.download(page.items[0]);  // {url, headers, dest, filename, sidecar}
+assert.deepEqual(reader.issues, []);
+```
+
+`test/device-json.test.mjs` runs a fixture manifest (`test/fixtures/device-json/`)
+through every step.
+
+### Re-checking against newer firmware
+
+The pin moves by hand. To compare the pinned commit with a newer one:
+
+```bash
+git clone --recurse-submodules https://github.com/crosspoint-reader/crosspoint-reader.git /tmp/crosspoint
+cd /tmp/crosspoint
+git diff 26ccbe2 origin/develop -- \
+  src/activities/plugins/PluginCatalogActivity.cpp \
+  src/util/PluginHttp.cpp \
+  src/util/StringUtils.cpp \
+  src/network/ProtectedPaths.h \
+  src/network/CrossPointWebServer.cpp \
+  src/network/html/shared/PluginHost.js.inc \
+  freeink-sdk
+```
+
+A change to `freeink-sdk` shows up as a new submodule commit. Diff these two files between
+the old and the new submodule commits:
+
+```bash
+git -C freeink-sdk diff <old> <new> -- \
+  libs/network/CatalogList/src/JsonListParser.cpp \
+  libs/network/SecureNet/include/ResumableFetch.h
+```
+
+Carry any behaviour change over to `test/harness/`, update `FIRMWARE_COMMIT` and the
+commit named in this section, and run `npm test`. A test fails if this section and
+`FIRMWARE_COMMIT` name different commits.
