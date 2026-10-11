@@ -187,9 +187,10 @@
       try {
         res = await api.relay('POST', settings.api + '/oauth/authorize-device', FORM, 'client_id=' + clientId);
       } catch (e) {
-        return showSignedOut('Sign-in failed: Litres could not be reached.');
+        res = null;
       }
       if (mine !== attempt) return;
+      if (!res) return showSignedOut('Sign-in failed: Litres could not be reached.');
       const code = res.status === 200 ? dataOf(res) : null;
       if (!code || !code.device_code || !code.user_code) {
         return showSignedOut('Sign-in failed: Litres refused the request (HTTP ' + res.status + ').');

@@ -157,7 +157,7 @@ test('a code nobody has approved yet is pending', async () => {
     const { device_code: code } = await newCode(fake);
     const res = await poll(fake, code);
     assert.equal(res.status, 403);
-    assert.deepEqual(res.body, { status: 403, error: { type: 'AuthorizationPendingError', detail: 'Authorization pending' } });
+    assert.deepEqual(res.body, { status: 403, error: { type: 'AuthorizationPendingError', detail: 'Waiting for the user to approve the code' } });
   });
 });
 
