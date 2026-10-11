@@ -14,6 +14,9 @@ import { readSid, sidFilePath } from '../dev/contract-check/sid-file.mjs';
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
+// What a run sends when no request is named.
+const DEFAULT_RUN = REQUESTS.filter((r) => !r.sideEffects);
+
 const shape = (status, body) => extractShape(status, typeof body === 'string' ? body : JSON.stringify(body));
 const paths = (s) => Object.fromEntries([...s.paths].map(([p, t]) => [p, [...t].sort().join('|')]));
 
@@ -198,6 +201,13 @@ test('the registry covers the requests the plugin relies on, all without side ef
     ['users.me', 'GET', '/users/me', true, false],
     ['users.me.arts', 'GET', '/users/me/arts?art_groups=1&limit=16', true, false],
     ['users.me.arts.signed-out', 'GET', '/users/me/arts?art_groups=1&limit=16', false, false],
+    ['users.me.arts.in-progress', 'GET', '/users/me/arts/in-progress?art_groups=1&limit=16', true, false],
+    ['users.me.arts.in-progress.signed-out', 'GET', '/users/me/arts/in-progress?art_groups=1&limit=16', false, false],
+    ['users.me.arts.finished', 'GET', '/users/me/arts/finished?art_groups=1&limit=16', true, false],
+    ['users.me.arts.finished.signed-out', 'GET', '/users/me/arts/finished?art_groups=1&limit=16', false, false],
+    ['users.me.arts.archive', 'GET', '/users/me/arts/archive?art_groups=1&limit=16', true, false],
+    ['users.me.arts.archive.signed-out', 'GET', '/users/me/arts/archive?art_groups=1&limit=16', false, false],
+    ['arts.files.link.unknown-file', 'GET', '/arts/files/2147483647/link?extension=epub', false, false],
     ['auth.logout.signed-out', 'POST', '/auth/logout', false, false],
     ['oauth.authorize-device.unknown-client', 'POST', '/oauth/authorize-device', false, false],
   ]);
@@ -262,7 +272,7 @@ test('a default run sends only side-effect-free requests; a named one is sent on
     const sidFile = writeSid(tempDir(), target.seededSession);
     const options = { target: target.baseUrl, sidFile, env: {}, registry, createFake: () => touch(createFakeLitres()) };
     assert.equal(await runContractCheck({ ...options, out: () => {} }), 0);
-    assert.deepEqual(target.requests.map((r) => r.method), ['GET', 'GET', 'GET', 'GET', 'POST', 'POST']);
+    assert.deepEqual(target.requests.map((r) => r.method), DEFAULT_RUN.map((r) => r.method));
 
     target.clearRequests();
     const lines = [];
@@ -312,7 +322,7 @@ test('the output holds no response values and no session ids', async () => {
     assert.equal(status, 0, output);
     assert.match(output, /only in production, for information: payload\.data\.note \(string\)/);
     for (const value of known) assert.ok(!output.includes(value), 'output contains ' + value);
-    assert.match(output, /6 requests: 6 match, 0 fail/);
+    assert.match(output, new RegExp(`${DEFAULT_RUN.length} requests: ${DEFAULT_RUN.length} match, 0 fail`));
     assert.equal(target.requests[1].headers['session-id'], target.seededSession);
     // Sign-out reached the stand-in without a session, so nothing was ended.
     const logouts = target.requests.filter((r) => r.path.endsWith('/auth/logout'));
@@ -336,7 +346,7 @@ test('a mismatch exits non-zero and names paths and types only', async () => {
     assert.equal(status, 1);
     assert.match(output, /only in the fake: payload\.data\.login \(string\)/);
     assert.match(output, /types differ: payload\.data\.id \(production string, fake number\)/);
-    assert.match(output, /6 requests: 5 match, 1 fail/);
+    assert.match(output, new RegExp(`${DEFAULT_RUN.length} requests: ${DEFAULT_RUN.length - 1} match, 1 fail`));
     assert.ok(!output.includes('id-as-text-12345'));
   } finally {
     await target.close();

@@ -16,7 +16,7 @@
 ## 3. Contract check
 
 - [x] 3.1 Report key paths below a list that production returned empty as not compared, in `dev/contract-check/shape.mjs` and `run.mjs`, per design §6. They don't fail the request, and the report gives them one line with their count. Verify with tests that such a request matches and its output gives the count, and that a fake-only path anywhere else still fails. Update the existing empty-list test.
-- [ ] 3.2 Register the six list requests and `arts.files.link.unknown-file` in `dev/contract-check/registry.mjs`, all side-effect-free. Verify with the registry test and with the fake-against-fake test that every one of them matches.
+- [x] 3.2 Register the six list requests and `arts.files.link.unknown-file` in `dev/contract-check/registry.mjs`, all side-effect-free. Verify with the registry test and with the fake-against-fake test that every one of them matches.
 - [ ] 3.3 Add `resolve` and `follow` to registry entries and `run.mjs`, and register `arts.files.link.signed-out` (no side effects) and `arts.files.link` (side effects), per design §6. Verify with tests against two fakes:
   - a default run sends `arts.files.link.signed-out`, and neither fake counts a download;
   - naming `arts.files.link` counts exactly one download on each fake, fetches each file without `Session-Id`, and reports both files as EPUBs;

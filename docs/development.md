@@ -514,8 +514,15 @@ to the fake:
 |---|---|
 | `users.me.signed-out` | `GET /users/me` without `Session-Id` |
 | `users.me` | `GET /users/me` with your session (the fake gets its seeded session) |
-| `users.me.arts` | `GET /users/me/arts?art_groups=1&limit=16`, the reader's book list, with your session |
+| `users.me.arts` | `GET /users/me/arts?art_groups=1&limit=16`, the reader's Recent list, with your session |
 | `users.me.arts.signed-out` | the same without `Session-Id` |
+| `users.me.arts.in-progress` | `GET /users/me/arts/in-progress?art_groups=1&limit=16`, the reader's Reading now list, with your session |
+| `users.me.arts.in-progress.signed-out` | the same without `Session-Id` |
+| `users.me.arts.finished` | `GET /users/me/arts/finished?art_groups=1&limit=16`, the reader's Finished list, with your session |
+| `users.me.arts.finished.signed-out` | the same without `Session-Id` |
+| `users.me.arts.archive` | `GET /users/me/arts/archive?art_groups=1&limit=16`, the reader's Archive list, with your session |
+| `users.me.arts.archive.signed-out` | the same without `Session-Id` |
+| `arts.files.link.unknown-file` | `GET /arts/files/2147483647/link?extension=epub`, the reader's file-link request for a file id neither server has, without `Session-Id` |
 | `auth.logout.signed-out` | `POST /auth/logout` without `Session-Id` |
 | `oauth.authorize-device.unknown-client` | `POST /oauth/authorize-device` with `client_id=1`, a client neither server registers |
 
