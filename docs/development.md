@@ -398,10 +398,13 @@ picks another port. In the window:
 
 To open the plugin, press Down, Down and Return on the home screen to open **Plugins**,
 then Return to open **Litres**. The simulated reader may first ask for a Wi-Fi network;
-Return picks the simulated one. Press Return for **Sign in**, and the terminal prints the
-code with its approval link. Press Enter in the terminal to approve it, or open the link and
-approve on the fake's page. `npm run simulator -- --approve` approves every code
-without asking.
+Return picks the simulated one. Signed out, the plugin shows a code at once, and the
+terminal prints it with its approval link. Press Enter in the terminal to approve it, or
+open the link and approve on the fake's page. `npm run simulator -- --approve` approves
+every code without asking.
+
+Signed in, the plugin shows the four lists. Return opens one and Escape goes back to the
+lists. Return on a book downloads it.
 
 For the web UI, open **File Transfer** on the home screen (Down three times, then
 Return), then **Create Hotspot** (Down, Down, Return). Then open
@@ -409,9 +412,10 @@ Return), then **Create Hotspot** (Down, Down, Return). Then open
 page. Set `CROSSPOINT_SIM_HTTP_PORT` to move the web UI off port 8080; its WebSocket then
 uses the port after it.
 
-The fake's SD card is `sd/fake/fs_` in the cache. A sign-in survives restarts, because
-the command hands the stored session to each new fake. Each run reinstalls the plugin's
-files, so an edit under `litres/` shows up the next time you start the simulator.
+The fake's SD card is `sd/fake/fs_` in the cache, and downloaded books land in
+`sd/fake/fs_/Litres`. A sign-in survives restarts, because the command hands the stored
+session to each new fake. Each run reinstalls the plugin's files, so an edit under
+`litres/` shows up the next time you start the simulator.
 
 ### Against production
 
@@ -424,7 +428,8 @@ LITRES_CLIENT_ID=<test client id> npm run simulator -- --production
 `--client-id <id>` works too. The id goes only into the production SD card's
 `config.json` in the cache, never into the repository. The plugin's own `config.json`
 keeps the placeholder `0`. Sign in as above, approving the code on Litres from your
-phone.
+phone. Opening the lists costs nothing, but each book you select uses one of its
+downloads on Litres. Books land in `sd/production/fs_/Litres`.
 
 The production card keeps its own session, apart from the fake's. It is a live session
 for your Litres account. When you're done, sign out on the plugin's card in the
@@ -441,22 +446,30 @@ npm run simulator:check
 
 runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it
 starts. It presses the keys itself and drives the plugin's card in headless Chrome. It
-takes about a minute and goes through sign-in on both sides:
+takes about a minute and a half, and goes through sign-in on both sides, the four lists
+and a download:
 
 | Step | Passes when |
 |---|---|
-| reader sign-in | the reader requests a code, and once the check approves it, stores a session the fake issued and requests the book list with it |
+| reader sign-in | opening the plugin signed out requests a code with no key press for Sign in. Once the check approves it, the reader stores a session the fake issued and shows the lists without a request, and opening Recent requests it with the new session |
+| reader lists | opening each list in turn, with Back to the lists in between, requests all four with the session, and no file link |
+| reader download | selecting the first book in Recent requests exactly one file link, with the session. The file request carries no `Session-Id`, and the book's file in `fs_/Litres` holds the bytes the fake served |
 | web UI sign-out | the card shows the reader's sign-in, and Sign out ends the session on the fake and empties the session file |
-| reader after the web UI sign-out | the reopened reader requests neither the book list nor a code on its own |
-| web UI sign-in | the card shows the code the fake issued, and once it is approved, stores the new session |
-| reader opens to the book list | the reopened reader requests the book list with the card's session |
+| reader after the web UI sign-out | opening the plugin requests a new code and no list. The check doesn't approve that code |
+| web UI sign-in | the card shows the code the fake issued, and once the check approves it, stores the new session. The check approves the card's code, the newest, not the one the reader left |
+| reader opens to the lists | opening the plugin requests no code, and opening Recent requests it with the card's session |
 
-The check looks at the fake's request log and the session file, not at pixels. Each run
-saves the simulator's screenshots (BMP) and logs, and the card's screenshots (PNG), in a
-new folder under `checks/` in the cache, and prints its path. It exits with status 0
+The check looks at the fake's request log, the session file and the downloaded file, not
+at pixels. The file's name comes from the fake's first Recent book through the
+`device.json` checker's `sanitizeFilename`, so the check and the checker agree on names.
+Each run saves the simulator's screenshots (BMP) and logs, and the card's screenshots
+(PNG), in a new folder under `checks/` in the cache, and prints its path. The screenshots
+include the lists, a list, and the finished download. The run's SD card is the `sd` folder
+next to them, with the downloaded book in `sd/fs_/Litres`. The check exits with status 0
 only when every step passes. Otherwise it names the first step that failed.
 
-- `--reader-only` runs the reader steps alone, without a browser.
+- `--reader-only` runs the reader steps alone, without a browser: reader sign-in, reader
+  lists, reader download, and the reader opening to the lists.
 - `--plugin <dir>` checks another copy of the plugin's files instead of `litres/`.
 - `$CHROME` points at the browser when it isn't in the usual place.
 - The check's web UI uses port 18080, so an interactive simulator on 8080 can keep running.
@@ -468,7 +481,8 @@ because a key came too early; its screenshots and log show where it stopped.
 ### What the simulator doesn't show
 
 - Its HTTP requests go through your computer's `curl`. Unlike the reader, `curl` follows
-  redirects and adds a form content type to a body sent without one. No response headers
+  redirects on API requests too, not only on a book's file, and adds a form content type
+  to a body sent without one. No response headers
   come back, so the card never sees `Retry-After`. The `device.json` checker models the
   reader's own behaviour in these cases.
 - It keeps one request header per name, so it doesn't reproduce the reader's duplicate
