@@ -14,11 +14,19 @@ The check SHALL cover the requests the reader sends for its Reading now, Finishe
 - **THEN** it compares the two error responses for each list
 
 ### Requirement: Coverage of the file-link endpoint without side effects
-The check SHALL send the reader's file-link request for a file id that neither server has, without a session, and compare the error responses, so that every default run checks the endpoint without using up a download.
+The check SHALL send the reader's file-link request without a session, once for a file id that neither server has and once for the first book in each server's Recent list, and compare the error responses. Without a session no download can be counted, so every default run checks the endpoint without using one up.
 
 #### Scenario: Unknown file
 - **WHEN** the check sends the file-link request for the unknown file id to both servers
 - **THEN** it compares the two error responses
+
+#### Scenario: A real book without a session
+- **WHEN** the check sends the file-link request without a session for the first book in each server's Recent list
+- **THEN** it compares the two error responses
+
+#### Scenario: Recent list empty in production
+- **WHEN** the developer's Recent list is empty
+- **THEN** the request for a real book is reported as not compared, and doesn't fail the run
 
 ### Requirement: File link for one of the developer's books
 The check SHALL register the reader's file-link request for a real book as a request with side effects. When it is named, the check SHALL take a book from each server's Recent list, request its EPUB link once from that server, fetch the file the way the reader does, and pass only when the link responses match and both files are EPUBs.
