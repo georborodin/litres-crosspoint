@@ -1,0 +1,81 @@
+# simulator-check Specification
+
+## Purpose
+
+Runs the plugin on the CrossPoint simulator, built from the firmware the repository's checks are pinned to: by hand in a window, against the fake API or production, and as a scripted headless check of the device scenarios.
+
+## Requirements
+
+### Requirement: Simulator built from pinned sources
+A setup command SHALL build the CrossPoint simulator from the firmware commit the `device.json` checker is pinned to and from a pinned simulator commit. It SHALL keep the sources and the build outside the repository, and apply the fixes those pinned sources need to build and to run headless.
+
+#### Scenario: First setup
+- **WHEN** a developer runs the setup on a machine with the prerequisites
+- **THEN** the simulator is built from the pinned commits in a directory outside the repository, and the repository is unchanged
+
+#### Scenario: Setup again
+- **WHEN** the setup runs again and the pins haven't changed
+- **THEN** it reuses the sources it already has and only rebuilds what changed
+
+#### Scenario: Missing prerequisite
+- **WHEN** a tool the setup needs is missing, such as SDL2 or `uv`
+- **THEN** the setup stops before fetching or building anything and names the missing tool and how to install it
+
+### Requirement: Current plugin on the simulated SD card
+Every simulator run SHALL install the plugin's current files from the repository on its simulated SD card, together with settings for the API it targets, and SHALL keep the session file the card already holds.
+
+#### Scenario: Plugin edited between runs
+- **WHEN** a developer edits a file under `litres/` and starts the simulator again
+- **THEN** the simulated reader and web UI use the edited file
+
+#### Scenario: Signed in from an earlier run
+- **WHEN** a run ends signed in and a later run targets the same API
+- **THEN** the later run starts signed in
+
+### Requirement: Interactive run against the fake API
+A command SHALL open the simulator in a window against a fake API it starts. It SHALL print each sign-in code the fake issues, with the approval link, and approve the newest code when the developer asks for it in the terminal or has asked for automatic approval.
+
+#### Scenario: Sign in by hand
+- **WHEN** the developer starts sign-in in the simulator and then asks the command to approve
+- **THEN** the simulated reader signs in and lists the seeded user's books
+
+#### Scenario: Automatic approval
+- **WHEN** the command was started with automatic approval and the developer starts sign-in
+- **THEN** the code is approved without further input
+
+### Requirement: Interactive run against production
+With a client id the developer supplies, the command SHALL point the plugin at production instead of a fake. It SHALL write the client id only to the simulated SD card outside the repository, and keep that card's session apart from the fake's.
+
+#### Scenario: Production with a test client
+- **WHEN** the developer asks for production and supplies a client id
+- **THEN** the simulated SD card's settings hold production's API and that client id, and nothing in the repository changes
+
+#### Scenario: Production without a client id
+- **WHEN** the developer asks for production without a client id
+- **THEN** the command refuses before starting the simulator and says how to supply one
+
+#### Scenario: Separate sessions
+- **WHEN** the developer signs in against production and later runs against the fake
+- **THEN** the run against the fake starts from its own session, not from the production one
+
+### Requirement: Scripted device check
+A check command SHALL run the simulator without a window against a fake API it starts, and drive the device scenarios of sign-in: reader sign-in, the recent-books list, sign-out and sign-in on the web UI card in a headless browser, and the reader after each. It SHALL save screenshots and exit non-zero, naming the step, if any step fails.
+
+#### Scenario: Every step passes
+- **WHEN** the developer runs the check on a machine set up for the simulator
+- **THEN** it reports each step as passing, lists the screenshots it saved, and exits with status 0
+
+#### Scenario: A step fails
+- **WHEN** a step doesn't produce its expected result, such as the reader never requesting the book list after sign-in
+- **THEN** the check names that step and exits with a non-zero status
+
+#### Scenario: No browser
+- **WHEN** no supported browser is found for the web UI steps
+- **THEN** the check says so before starting, unless the developer asked to run the reader steps only
+
+### Requirement: Kept out of the test suite
+The simulator commands SHALL NOT run as part of `npm test`, which stays offline and needs no native build.
+
+#### Scenario: Running the tests
+- **WHEN** a developer runs `npm test` without having set up the simulator
+- **THEN** the tests pass, and nothing is fetched or built
