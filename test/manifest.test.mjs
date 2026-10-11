@@ -36,3 +36,24 @@ test('litres/README.md names the reader\'s lists, the download folder and file n
   assert.match(readme, /PDF books/);
   assert.match(readme, /DRM-protected books/);
 });
+
+// The README describes the library on the web UI card: how to open it, where
+// sent books go, what each send costs, and the reasons a book can't be sent,
+// as the card words them.
+test('litres/README.md explains the library on the web UI card', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const device = JSON.parse(await readFile(new URL('litres/device.json', root), 'utf8'));
+  const plugin = await readFile(new URL('litres/plugin.js', root), 'utf8');
+  const start = readme.indexOf('## Your whole library in the web UI');
+  assert.ok(start > 0, 'the README has a section on the library in the web UI');
+  const section = readme.slice(start, readme.indexOf('\n## ', start + 1));
+  assert.ok(section.includes('**Show my books**'));
+  assert.ok(plugin.includes('>Show my books</button>'), 'the card has the button the README names');
+  assert.ok(section.includes('`' + device.download.dest_dir + '`'), 'the section names ' + device.download.dest_dir);
+  assert.match(section, /\*\*Each send uses one of the book's downloads on Litres\*\*/);
+  for (const reason of ['Not available as EPUB', 'DRM-protected', 'No file yet', 'Not your own book']) {
+    assert.ok(section.includes('**' + reason + '**'), 'the README names the reason ' + reason);
+    assert.ok(plugin.includes("'" + reason + "'"), 'the card shows the reason ' + reason);
+  }
+  assert.match(section, /\*\*Browse Files\*\* right away/);
+});
