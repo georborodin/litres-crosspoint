@@ -189,14 +189,18 @@ Sends SHALL run one at a time, in the order the user asked for them. Leaving the
 - **THEN** no file link is requested for the books still waiting
 
 ### Requirement: Failed sends
-When Litres refuses the file link, for example because the book's downloads are used up, or when the file can't be fetched, the card SHALL say that sending the book failed, keep any copy already on the SD card, keep the user signed in, and go on with the next send.
+When fetching the file from the link fails, the card SHALL fetch it once more from the same link before giving up, so that a one-off failure uses no further download. When Litres refuses the file link, for example because the book's downloads are used up, or when the file can't be fetched on the second try either, the card SHALL say that sending the book failed, keep any copy already on the SD card, keep the user signed in, and go on with the next send.
 
 #### Scenario: Downloads used up
 - **WHEN** Litres refuses the link because the book's downloads are used up
 - **THEN** the card says so, and the session file still holds the session
 
+#### Scenario: File fails once
+- **WHEN** Litres returns a link, fetching the file from it fails, and the next try succeeds
+- **THEN** the book lands in `/Litres`, and only one file link was requested
+
 #### Scenario: File can't be fetched
-- **WHEN** Litres returns a link but fetching the file from it fails
+- **WHEN** Litres returns a link but fetching the file from it fails on both tries
 - **THEN** the card says sending failed, and a copy of the book already in `/Litres` is unchanged
 
 #### Scenario: Next send
