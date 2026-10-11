@@ -1,0 +1,34 @@
+{
+  "title": "Litres",
+  "config": { "file": "config.json" },
+  "token": { "file": "/.crosspoint/litres-session.json", "path": "sid" },
+  "browse": {
+    "url": "{cfg.api}/users/me/arts?art_groups=1&limit=16",
+    "headers": { "Session-Id": "{token}" },
+    "items": "payload.data",
+    "page_size": 16,
+    "fields": { "title": "title", "author": "persons.0.full_name", "id": "id" }
+  },
+  "auth": {
+    "type": "device_code",
+    "request": {
+      "method": "POST",
+      "url": "{cfg.api}/oauth/authorize-device",
+      "headers": { "Content-Type": "application/x-www-form-urlencoded" },
+      "body": "client_id={cfg.client_id}"
+    },
+    "poll": {
+      "method": "POST",
+      "url": "{cfg.api}/oauth/token",
+      "headers": { "Content-Type": "application/x-www-form-urlencoded" },
+      "body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code={device_code}&client_id={cfg.client_id}"
+    },
+    "code_path": "payload.data.user_code",
+    "verify_url_path": "payload.data.verification_uri_complete",
+    "device_code_path": "payload.data.device_code",
+    "interval_path": "payload.data.interval",
+    "expires_path": "payload.data.expires_in",
+    "token_path": "payload.data.sid",
+    "error_path": "error.type"
+  }
+}
