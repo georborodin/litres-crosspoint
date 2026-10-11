@@ -27,12 +27,13 @@
   - with 250 generated books on both fakes, the next page is compared;
   - a "production" library with one text book reports `users.me.arts.library.next-page` as not compared, and the run doesn't fail;
   - no cursor appears in the output.
-- [ ] 3.2 With the developer's session, run `NODE_USE_ENV_PROXY=1 npm run contract-check`. The developer runs it, since it reads their session.
+- [x] 3.2 With the developer's session, run `NODE_USE_ENV_PROXY=1 npm run contract-check`. The developer runs it, since it reads their session.
   - Confirm that production accepts `limit=100` on both lists. If it doesn't, use the largest size it accepts, and update design §2 and §10 to match.
   - Align the fake with every difference reported, including key paths that only production's larger pages show.
   - If a status or an error type changes, update this change's deltas to match.
 
   Record the outcome here. Done when the run passes.
+  - Outcome on 2026-10-11: the developer ran the default check against production with their session, and all 17 requests matched. Production accepted `limit=100` on both lists, and the next page of "my books" was compared. The developer's archive is empty, so the archive page's items weren't compared; "my books" covers the same item shape. Production's 404 for an unknown file carries `error.resource_type` (string) and `error.resource_id` (number), reported as only in production; the fake now has both. No status or error type changed, so the deltas stay as they are.
 - [x] 3.3 Add the three requests to the request table in "Contract check" in `docs/development.md`. Verify with the test that checks the table lists exactly the registered names.
 
 ## 4. The `plugin.js` harness
