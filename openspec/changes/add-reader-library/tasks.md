@@ -23,12 +23,15 @@
   - a library with no suitable book fails with "no suitable book" and requests no link;
   - an empty Recent list in "production" makes `arts.files.link.signed-out` not compared;
   - the output holds no file id, link or file bytes.
-- [ ] 3.4 With the developer's session (the user runs it, since it reads their session), run `NODE_USE_ENV_PROXY=1 npm run contract-check`:
+- [x] 3.4 With the developer's session (the user runs it, since it reads their session), run `NODE_USE_ENV_PROXY=1 npm run contract-check`:
   - Confirm that production answers the unknown file id with 404, and pick another id if not.
   - Align the fake with every difference reported, per list where production's items differ. If a status or error type changes, update this change's `fake-litres-api` delta to match.
   - Then, once the user agrees to spend one download of their first suitable book, run `NODE_USE_ENV_PROXY=1 npm run contract-check -- arts.files.link`. Record whether the link responses matched, whether the file is an EPUB, and how many redirects the file request followed.
 
   Done when both runs pass.
+
+  - Outcome on 2026-10-11: the developer ran the default check against production with their session, and all 14 requests matched. Production answered the unknown file id `2147483647` with 404, as the fake does, so the id stays. No request failed, so there was no difference to align, and no status or error type changed.
+  - With the developer's agreement to spend one download, `arts.files.link` matched too. The link responses had the same 6 key paths, with nothing only in production, and the file came back 200 after 0 redirects as an EPUB on both servers. Production's file link serves the EPUB directly, so the fake keeps serving its file without a redirect.
 - [x] 3.5 Update "Contract check" in `docs/development.md`: the request table, how to run `arts.files.link` and what it costs (one download of the book it picks), and the not-compared rule for empty lists. Verify with the test that the table lists exactly the registered names.
 
 ## 4. The `device.json` checker
