@@ -1,0 +1,183 @@
+# Design
+
+## Context
+
+- `add-web-library` gave the card its library. On request, it loads "my books" and the archive at 100 per page through `api.fetchToSd` into `library-page.json`, and deletes that file afterwards. Rows are rendered with `innerHTML`, with fixed element ids and one click handler on the list. Search runs in memory and shows 50 rows at a time. The harness's fake document gives elements `onclick`, `onchange` and `oninput`, but no `addEventListener`.
+- The web UI at the pinned firmware (`26ccbe2`) mounts each card in a plain `<div>` on the Settings page, which the reader serves over plain HTTP. It sends no Content-Security-Policy, in a header or a `<meta>`, so a card can show images from any host. An HTTP page can load HTTPS images.
+- What list items carry, as the fake mirrors production's key paths:
+  - `cover_url`, a path such as `/pub/c/cover/{id}.jpg` in the fake, with `cover_width`, `cover_height` and `cover_ratio`;
+  - `read_percent`, a number, and `is_finished`, which the fake sets to true on every book;
+  - `read_at`, `interacted_at` and `purchased_at`, null on every book in the fake, because production answered null for the developer's books and gave no type to copy;
+  - `series`, a list of `{name, art_order, ...}`, and `date_written_at`;
+  - no annotation, genres or file sizes.
+- The developer's library may have no book in a series, in which case the contract check never compared `series[]` (see "Contract check" in `docs/development.md`).
+- Litres' Reading now and Finished lists, `/users/me/arts/in-progress` and `/users/me/arts/finished`, order their books most recently read first. The reader shows the first 16 of each. In the fake, an archived book is in neither.
+- The fake serves paths outside `/foundation/api`, such as its book files, through its `pages` router.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Shelves that hold the same books as Litres' lists of the same names, so the card and the reader agree.
+- No new work for the device per book: covers go from Litres straight to the browser, and details cost two requests when the user asks.
+- No request to Litres from tests or the simulator check, covers included.
+
+**Non-Goals:**
+
+- Covers or details on the reader.
+- Where Litres last had the user in a book, with its device and time. That is `show-litres-position`, which builds on the row this change adds to.
+- Keeping the shelf, sort or search between visits or across Refresh.
+- Litres' own sort and filter parameters. The whole library is in memory already.
+- Showing books that are only on Litres' reading lists, such as ones read through a subscription.
+
+## Decisions
+
+### 1. Where reading state comes from, settled in task 1.1
+
+The shelves, the progress on each row and the Recently read order all come from one step in `plugin.js`. It gives each book its progress, whether it is finished, and its place in Recently read. Two sources can feed it. Task 1.1 picks one against production, and nothing else in this design depends on the pick.
+
+| | A. Item fields | B. Litres' lists |
+|---|---|---|
+| Finished | the field production uses on list items | the book is in `/users/me/arts/finished` |
+| Reading now | the field production uses, or not finished with `read_percent` above 0 | the book is in `/users/me/arts/in-progress` |
+| Recently read | the item's last-read time, newest first | each list's own order |
+| Progress | `read_percent` | `read_percent` |
+| Extra requests | none | both lists, after "my books" and the archive |
+
+- **A** only when the developer's library shows, in task 1.1, a field that marks finished books and one that gives the last-read time. The books those fields pick out must be the ones in Litres' two lists, compared by count per list. That keeps the shelves equal to the lists, as `web-library` requires.
+- **B** otherwise. The two lists load like the first two: `art_groups=1&limit=100`, `after` cursors, the stopping rules, the page file, and the failure handling of `add-web-library`. Their books only mark books already in the library, by `id`. A book in neither "my books" nor the archive is skipped. While they load, the card says "Loading what you've read...".
+- **Why not decide now.** The fake copied production's nulls for the time fields. Its `is_finished` is true for every book, which reads like "the work is complete" rather than "the user finished it". Only production can say.
+- **Why not always B.** It costs one device request per 100 books in those lists, about two seconds each: in `add-web-library`'s simulator run, three pages took about 7 seconds. That isn't worth paying when the items already say.
+- `read_percent` gives the progress either way. Task 1.1 confirms that it is the user's progress, as the fake has it.
+
+### 2. Shelves
+
+- A `<select id="litres-books-shelf">` next to the search box offers All, Reading now, Not started, Finished and Archive. Each option carries its count, such as "Reading now (3)". All is chosen when the library loads.
+- Each book's shelf is worked out once per load: an archived book goes to Archive; otherwise a finished one to Finished; otherwise one being read to Reading now; and the rest to Not started. So the counts of the four add up to All.
+- **Archive first.** "My books" leaves archived books out, and the reader's Archive list holds them, so an archived book stays with the archive whatever its reading state.
+- A shelf without books says "No books on this shelf."
+- **Why a select.** It needs one fixed id, its `onchange` already works in the harness, and it takes little room on a phone. Five buttons would need five ids and wrap on a narrow screen. The simulator's browser driver gains `choose(id, value)`, which sets the value and fires `change`.
+
+### 3. Sorting
+
+- A `<select id="litres-books-sort">` offers Recently acquired, Recently read, Title and Author. Recently acquired is chosen when the library loads.
+- **Recently acquired** is the library's order.
+- **Recently read** puts the Reading now books first, the most recently read first, then the Finished books the same way, then the rest in the library's order. With source B, "most recently read first" is each list's order. With A, it is the last-read time, which gives the same order.
+- **Title and Author** compare the folded text (lowercase, `ё` as `е`) with `Intl.Collator('ru', { sensitivity: 'base', numeric: true })`, so "Volume 2" comes before "Volume 10". Author compares the first listed person's `full_name`, then the title. Books without an author go last under Author, and untitled ones last under Title.
+- Equal keys fall back to the library's order, so no sort reshuffles a run of equal books.
+- Each order is worked out once per load and kept. The shelf and the search then filter the sorted list. A few thousand books sort in milliseconds.
+- **Why not by surname.** Litres gives a single `full_name`, normally first name first, and splitting it isn't reliable ("Артур Конан Дойл"). Sorting by author is for gathering an author's books together, and the full name does that.
+
+### 4. Covers
+
+- **The address**, from the item's `cover_url`:
+  - an absolute `http` or `https` URL is used as it is;
+  - a path is resolved against a cover origin: the one `COVER_HOSTS` in `plugin.js` gives for the API address's origin, or else the API address's own origin;
+  - anything else, or no `cover_url`, gives no image.
+- **`COVER_HOSTS`** maps production's API origin to the host task 1.2 finds serving production's cover paths. If production's covers come from `api.litres.ru` itself, or `cover_url` is absolute, the table stays empty. Any other API address, such as the fake's, gets covers from its own origin, so tests and simulator runs never reach Litres.
+- **Size.** The fake's covers are 1000 × 1500. If task 1.2 finds a smaller size at an address derived from `cover_url`, which Litres' web site uses, the card loads the smallest one at least twice the thumbnail's size. Otherwise it loads the full one.
+- **The image** is `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` with a fixed width, on the rows the card renders only. `alt=""` marks it as decorative, and lazy loading leaves the covers below the screen until the user scrolls to them.
+- **Failure.** One `error` listener on `#litres-books-list`, in the capture phase, hides an image that fails to load. Image errors don't bubble, the rows are re-rendered on every change, and an inline `onerror` would stop working if CrossPoint ever adds a CSP. The harness's fake elements gain `addEventListener`, and tests a way to fire an event at them.
+- **Why the browser loads them.** Through the device, each cover would be a device request, written to the SD card and read back. The browser loads them in parallel straight from the cover host, which is public: covers need no session, and none is sent. The cost is that without internet access, such as on the reader's own hotspot, there are no covers. The README says so.
+
+### 5. The row
+
+```
+[cover]  War and Peace — Leo Tolstoy (archived)
+         Russian Classics, book 3 · 43% read
+         On the reader. [Send] [Details]
+```
+
+- The new second line holds the series and the progress, each only when the book has it, joined by " · ". It is left out when the book has neither.
+- **Progress** is "Finished" for a finished book. Otherwise it is "N% read" when `read_percent` is above 0, with N rounded down and kept between 1 and 99, so an unfinished book never says 100%.
+- **Series** is the first entry's `name`, with ", book N" when its `art_order` is a positive whole number.
+- `show-litres-position` adds Litres' reading position to this line on request.
+
+### 6. Details
+
+- Every row gets **Details**, after Send or the reason the book can't be sent. Pressing it opens a panel under the row, which says "Loading details..." and then shows:
+  - the annotation, in paragraphs;
+  - "Genres: " and the genre names, joined by ", ";
+  - "Written: 1869", the year from the item's `date_written_at`;
+  - "EPUB file: 1.4 MB", or "No EPUB file".
+
+  The button becomes **Hide details**.
+- **The requests**, with the session, one after the other:
+  1. `GET {api}/arts/{id}`, for the annotation and genres;
+  2. `GET {api}/arts/{id}/files/grouped`, for the size of the EPUB file.
+
+  These are the requests task 1.3 expects Litres' web site to send for a book's page. Task 1.3 confirms the paths and keys, and the deltas follow what it finds. Neither request issues a file link.
+- **Through the SD card**, as the library's pages: `api.fetchToSd` into `book-details.json` in the plugin folder, read back with `/download`, and deleted with `/delete` once both answers are read or one has failed. An annotation has no length limit, and the relay fails above 32 KB. A file of its own keeps details clear of a library load's page file.
+- **Kept on the book.** Hiding and showing the details again sends nothing. Dropping the library drops them.
+- **Failure.** Any failure shows "Couldn't load the details from Litres." with **Try again** in the panel. Unlike a library load, it doesn't check the session: the next load or send does that.
+- **The annotation as text.** Litres gives HTML. The card turns it into text: closing `p`, `div` and `li` tags and `br` become paragraph breaks, and every other tag is dropped. Character references become their characters, numeric ones and a short list of named ones, and runs of white space collapse. The text is then escaped like any other, and each paragraph wrapped in `<p>`. Litres' markup never reaches `innerHTML`, so a conversion that gets something wrong can show a stray character but never add an element.
+  - Alternative considered: `DOMParser`, which converts more faithfully. Rejected: the harness has none, and the plain conversion is enough for annotations.
+- **The size** is in KB below 1 MB, and in MB with one decimal from there.
+- Details requests reach the device like any other, so they may wait while a send fetches its file.
+
+### 7. Fake API
+
+- **Reading state**, per task 1.1: the fields production uses are filled from the reading states the fake already keeps, and `is_finished` gets production's meaning. One seeded finished book gets a `read_percent` below 100, as a book the user marked finished before the end. The reader's `device.json` reads none of these fields.
+- **Covers.** The fake serves the cover path production uses, per task 1.2, through `pages`. Each cover is an SVG with the book's title and author on a colour drawn from its id, served as `image/svg+xml`. SVG needs nothing beyond Node, and the title in the picture shows in screenshots which row has which cover. Production may serve JPEG, and the card doesn't look at the type. If production's `cover_url` is absolute, the fake builds it from the request's `Host` header, as it does file links.
+- **New generated kinds**, after the five first kinds `add-web-library` added:
+  - a book without a cover, carrying what task 1.2 finds production gives one;
+  - a book whose `cover_url` the fake doesn't serve;
+  - a book in a second invented series, with `art_order` null.
+
+  All three can be sent, so the tests that count four books the card can't send stay as they are.
+- **Details and files**, in a new route module. Both are built from the library item. The details add an invented annotation of a few sentences about the test library in `<p>` markup, and genres from a short invented list. The files list gives the EPUB's size as the length of `epub(book)`, the bytes the fake serves through a link. A test can then compare the size the card shows with the file a send saves. An unknown id gets production's error, per task 1.3.
+
+### 8. Contract check
+
+| Name | Request | Side effects |
+|---|---|---|
+| `arts.cover` | the cover of the first book in Recent that has one, at the card's address, without a session or other header | no |
+| `arts.details` | `GET /arts/{id}` for the first book in Recent, with a session | no |
+| `arts.files.grouped` | `GET /arts/{id}/files/grouped` for the same book, with a session | no |
+| `users.me.arts.in-progress.library`, `users.me.arts.finished.library` | only with source B: both lists at 100 per page, with a session | no |
+
+- **The cover.** A registry entry gains an `image` field: `resolve` picks the book, and `image(book, baseUrl)` gives the absolute cover address. The runner fetches it without the plugin's headers and looks at the start of the body for a JPEG, PNG, WebP, GIF or SVG image. Its output holds the statuses and whether each answer was an image.
+- **One rule for addresses.** The registry carries its own copy of `COVER_HOSTS` and of the rule that builds the address, and a test checks both against `plugin.js`, the way the sanitizer is checked against the `device.json` checker.
+- With no suitable book in production's Recent list, each request is reported as not compared.
+- With source B, task 1.1 adds a `contract-check` requirement for the two list requests.
+
+### 9. Harness and simulator check
+
+- **Harness.** Fake elements gain `addEventListener(type, listener, capture)`, and tests a helper that fires an event with a given target at the listeners.
+- **Simulator**, in the "web UI library" step:
+  - the rows' images all have addresses on the fake's origin, and their covers load (`naturalWidth` above 0);
+  - the cover the fake doesn't serve ends hidden, and the fake's log shows the cover requests without `Session-Id` or `Referer`;
+  - each shelf shows the fake's count of its books;
+  - sorting by Title puts the expected book first;
+  - Details on a book the card can send sends one details request and one files request and no link, and shows the size of the fake's EPUB;
+  - screenshots of the covers, a shelf and a book's details.
+
+### 10. README and version
+
+- "Your whole library in the web UI" gains the shelves and what each holds, the sort orders, the row's covers, series and progress, and the details. It says that the browser loads covers from Litres itself, so they need its internet access, which it may not have on the reader's own hotspot. It also says that the details use none of the book's downloads.
+- `manifest.json` moves to the next minor version, 0.5.0 if nothing has shipped in between.
+
+## Questions for production (task 1)
+
+The developer answers these from their own production responses, sharing only field names, value types, counts, and what production shows for them. Each answer goes into the decision named.
+
+- **1.1, reading state** (decision 1, decision 7, the `fake-litres-api` delta). What `is_finished` means. Whether `read_percent` is the user's progress. Which list-item field, if any, marks a book the user finished, and which gives when they last read it. Whether the books those fields pick out match the Reading now and Finished lists, by count. Whether those lists hold archived books. That settles source A or B.
+- **1.2, covers** (decision 4, decision 7). Whether `cover_url` is a path or an absolute URL, and which host serves it. Whether that host serves a cover to a page on another origin with no referrer. What a book without a cover has. Whether a smaller size exists at an address derived from `cover_url`. And whether `series[]` carries `name` and `art_order`, null for a series without numbers.
+- **1.3, details** (decision 6, decision 7, the deltas). Which requests Litres' web site sends for a book's page and its files, where the annotation, the genre names and the EPUB file's size are, and what an unknown id gets. Neither request may issue a file link.
+
+## Risks / Trade-offs
+
+- [List items say nothing about finishing or when a book was read] → Source B loads Litres' two lists (decision 1).
+- [Source B makes loading slower] → One device request per 100 books in Reading now and Finished, and the card shows that it is loading them. Most people have few books in Reading now.
+- [The cover host refuses a page on another origin, or a request without a referrer] → Task 1.2 checks this. If it refuses, covers are left out of this change rather than sending the reader's address as the referrer.
+- [Full-size covers are heavy on a phone] → Only the rows shown carry images, and lazy loading defers those below the screen. A smaller size is used when task 1.2 finds one.
+- [No covers without internet access] → Every other part of the row is unaffected, and the README says so.
+- [The cover host learns which books are on screen, from the browser's address] → It is Litres, which knows the library already. The requests carry no session and no referrer.
+- [Markup in annotations] → Shown as text only (decision 6).
+- [The details requests aren't confirmed yet] → Task 1.3 confirms them, and the contract check covers them from then on.
+- [Recently read by list order is not strictly by time across the two lists] → A book finished yesterday comes after a book still being read since last year. The README describes the order. Within each shelf it is by time.
+- [Sorting by author uses first names] → Books of one author still sit together, and search finds an author by any part of the name.
+
+## Migration Plan
+
+On the reader, only `plugin.js` changes. `device.json`, the settings and the session file stay as they are, and nothing new is left on the SD card. Rolling back means reinstalling 0.4.0. The fake and contract-check changes are for development only.
