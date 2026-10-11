@@ -73,7 +73,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - a book only in Litres' Reading now or Finished list, added to the fake's list for the test, isn't shown;
   - no `library-page.json` is left on the SD card;
   - no file link is requested.
-- [ ] 5.2 Show each book's cover, per design §4: the address rule and `COVER_HOSTS`, the image's attributes, no image without a usable `cover_url`, and the capture listener that hides a failed one. Verify with tests:
+- [x] 5.2 Show each book's cover, per design §4: the address rule and `COVER_HOSTS`, the image's attributes, no image without a usable `cover_url`, and the capture listener that hides a failed one. Verify with tests:
   - a row's image has the address resolved against the fake's origin, `loading="lazy"`, `referrerpolicy="no-referrer"` and `alt=""`;
   - with the API address set to production's, a path resolves against the host task 1.2 found, and an absolute `cover_url` is used as it is;
   - a book without a cover, and one whose `cover_url` isn't `http` or `https`, gets no image;
