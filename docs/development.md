@@ -546,8 +546,8 @@ npm run simulator:check
 runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it
 starts. It presses the keys itself and drives the plugin's card in headless Chrome. It
 takes about two minutes, and goes through sign-in on both sides, the four lists, a download,
-and the library on the card with a send from it. Its fake has 150 generated books, so the
-card's "my books" spans two pages:
+and the library on the card, with its covers, shelves and details, and a send from it. Its
+fake has 150 generated books, so the card's "my books" spans two pages:
 
 | Step | Passes when |
 |---|---|
@@ -557,7 +557,7 @@ card's "my books" spans two pages:
 | web UI sign-out | the card shows the reader's sign-in, and Sign out ends the session on the fake and empties the session file |
 | reader after the web UI sign-out | opening the plugin requests a new code and no list. The check doesn't approve that code |
 | web UI sign-in | the card shows the code the fake issued, and once the check approves it, stores the new session. The check approves the card's code, the newest, not the one the reader left |
-| web UI library | Show my books requests both lists at 100 per page with the session, and follows every next page. The card's count equals the fake's text books in both lists, and a search for the last archived book finds it. The book from "reader download" is marked as on the reader, the four kinds the card can't send offer no Send, no file link is requested, and the SD card holds no page file afterwards |
+| web UI library | Show my books requests "my books", the archive, Reading now and Finished at 100 per page with the session, and follows every next page. The card's count equals the fake's text books in "my books" and the archive, and a search for the last archived book finds it. The book from "reader download" is marked as on the reader, the four kinds the card can't send offer no Send, no file link is requested, and the SD card holds no page file afterwards. Each row shown has its cover from the fake, loaded, but for the book without one and the book whose cover the fake doesn't serve, which ends hidden. No cover request carries a `Session-Id` or a `Referer`. Each shelf shows the fake's count of its books, and sorting by Title puts the first title first. Details on a book the card can send requests the book and its files once each with the session and no file link, shows the size of the fake's EPUB, and leaves no details file |
 | web UI send | Send on a book that isn't on the reader requests one file link, with the session. The file request carries no `Session-Id`, the book's file in `fs_/Litres` holds the bytes the fake served, and its row is marked. Then Send on the book from "reader download" asks first, and Cancel requests no link |
 | reader opens to the lists | opening the plugin requests no code, and opening Recent requests it with the card's session |
 
@@ -568,7 +568,8 @@ The card's rows are found through its own search box, as a user would.
 Each run saves the simulator's screenshots (BMP) and logs, and the card's screenshots
 (PNG), in a new folder under `checks/` in the cache, and prints its path. The screenshots
 include the lists, a list, the finished download, and on the card the library, a search,
-a sent book and the question before sending a book again. The run's SD card is the `sd`
+the covers, the Reading now shelf, a book's details, a sent book and the question before
+sending a book again. The run's SD card is the `sd`
 folder next to them, with the downloaded and the sent book in `sd/fs_/Litres`. The check exits with status 0
 only when every step passes. Otherwise it names the first step that failed.
 
@@ -588,6 +589,13 @@ fails. So the check loads the page once more when the card isn't ready after 10 
 rendered with the fake's address and its session checked, and says so. The check's
 simulator sends every request but those to the fake to a closed proxy, so the check never
 reaches Litres.
+
+Later in a step, the web server can also lose a request's query or form fields when the
+request arrives just as the simulator restarts its WebSocket server, which it does after
+each relay and each fetch. The device then answers as if the card had asked for nothing,
+or for the root folder: the card can't check its session after signing in, a page of the
+library fails to load, or no book shows as on the reader. The simulator's log shows the
+request with nothing done for it. Running the check again usually passes.
 
 ### What the simulator doesn't show
 
