@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-10-11
+goal: "Backlog, unscheduled. Depends on: add-sign-in and RFC 8628 error codes in
+  Litres' token responses. The reader ends sign-in as soon as the user denies
+  it."
