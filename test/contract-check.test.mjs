@@ -1,0 +1,299 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after } from 'node:test';
+
+import { createFakeLitres } from '../dev/fake-litres/server.mjs';
+import { raw } from '../dev/fake-litres/router.mjs';
+import { REQUESTS, selectRequests } from '../dev/contract-check/registry.mjs';
+import { PRODUCTION, runContractCheck } from '../dev/contract-check/run.mjs';
+import { compareShapes, extractShape } from '../dev/contract-check/shape.mjs';
+import { readSid, sidFilePath } from '../dev/contract-check/sid-file.mjs';
+
+const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+
+const shape = (status, body) => extractShape(status, typeof body === 'string' ? body : JSON.stringify(body));
+const paths = (s) => Object.fromEntries([...s.paths].map(([p, t]) => [p, [...t].sort().join('|')]));
+
+const tempDirs = [];
+after(() => {
+  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contract-check-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function writeSid(dir, sid, mode = 0o600, name = 'sid') {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, sid + '\n');
+  fs.chmodSync(file, mode);
+  return file;
+}
+
+// --- Shapes ------------------------------------------------------------------
+
+test('a shape is the status plus key paths with types, values dropped', () => {
+  const s = shape(200, { status: 200, error: null, payload: { data: { id: 7, name: 'Vera', ok: true } } });
+  assert.equal(s.status, 200);
+  assert.deepEqual(paths(s), {
+    '': 'object', status: 'number', error: 'null', payload: 'object', 'payload.data': 'object',
+    'payload.data.id': 'number', 'payload.data.name': 'string', 'payload.data.ok': 'boolean',
+  });
+});
+
+test('arrays collapse to [] with their element shapes merged', () => {
+  const s = shape(200, { list: [{ a: 1 }, { a: 'x', b: null }, 5] });
+  assert.deepEqual(paths(s), {
+    '': 'object', list: 'array', 'list[]': 'number|object', 'list[].a': 'number|string', 'list[].b': 'null',
+  });
+});
+
+test('data-like object keys collapse to *', () => {
+  const s = shape(200, { byId: { 123: { t: 'a' }, 456: { t: 'b' } }, 'deadbeefdeadbeef00': 1 });
+  assert.deepEqual(Object.keys(paths(s)).sort(), ['', '*', 'byId', 'byId.*', 'byId.*.t']);
+});
+
+test('empty and non-JSON bodies have a body type', () => {
+  assert.deepEqual(paths(shape(404, '')), { '': 'empty' });
+  assert.deepEqual(paths(shape(502, '<html>')), { '': 'text' });
+});
+
+test('matching shapes match, whatever the values', () => {
+  const diff = compareShapes(shape(200, { a: 1, b: 'x' }), shape(200, { a: 2, b: 'y' }));
+  assert.equal(diff.match, true);
+  assert.equal(diff.compared, 3);
+});
+
+test('a key path only the fake has fails, naming it', () => {
+  const diff = compareShapes(shape(200, { a: 1 }), shape(200, { a: 1, extra: { deep: 's' } }));
+  assert.equal(diff.match, false);
+  assert.deepEqual(diff.fakeOnly.map((f) => f.path), ['extra', 'extra.deep']);
+});
+
+test('a type mismatch fails, naming the path and both types', () => {
+  const diff = compareShapes(shape(200, { id: 7 }), shape(200, { id: '7' }));
+  assert.equal(diff.match, false);
+  assert.deepEqual(diff.conflicts, [{ path: 'id', production: ['number'], fake: ['string'] }]);
+});
+
+test('null on either side is compatible, including what is below it', () => {
+  assert.equal(compareShapes(shape(200, { a: null }), shape(200, { a: 'x' })).match, true);
+  assert.equal(compareShapes(shape(200, { a: 'x' }), shape(200, { a: null })).match, true);
+  const diff = compareShapes(shape(200, { avatar: null }), shape(200, { avatar: { url: 'u', w: 1 } }));
+  assert.equal(diff.match, true);
+  assert.deepEqual(diff.fakeOnly, []);
+  assert.deepEqual(compareShapes(shape(200, { avatar: { url: 'u' } }), shape(200, { avatar: null })).productionOnly, []);
+});
+
+test('key paths only production has are listed for information and pass', () => {
+  const diff = compareShapes(shape(200, { a: 1, more: { b: true } }), shape(200, { a: 1 }));
+  assert.equal(diff.match, true);
+  assert.deepEqual(diff.productionOnly, [{ path: 'more', types: ['object'] }, { path: 'more.b', types: ['boolean'] }]);
+});
+
+test('different statuses fail, naming both', () => {
+  const diff = compareShapes(shape(403, { status: 403 }), shape(200, { status: 200 }));
+  assert.equal(diff.match, false);
+  assert.deepEqual(diff.status, { production: 403, fake: 200 });
+});
+
+test('a fake-only path under a list production returned empty says so', () => {
+  const diff = compareShapes(shape(200, { items: [] }), shape(200, { items: [{ id: 1 }] }));
+  assert.equal(diff.match, false);
+  assert.ok(diff.fakeOnly.every((f) => f.emptyList));
+});
+
+// --- Session file --------------------------------------------------------------
+
+test('the session file defaults to ~/.config/litres-sd-plugins/sid', () => {
+  const home = tempDir();
+  fs.mkdirSync(path.join(home, '.config', 'litres-sd-plugins'), { recursive: true });
+  const file = writeSid(path.join(home, '.config', 'litres-sd-plugins'), 'default-sid');
+  assert.equal(sidFilePath({ env: {}, home }), file);
+  assert.equal(readSid(sidFilePath({ env: {}, home }), { repoRoot }), 'default-sid');
+});
+
+test('--sid-file overrides LITRES_SID_FILE, which overrides the default', () => {
+  const home = tempDir();
+  assert.equal(sidFilePath({ option: '/x/option', env: { LITRES_SID_FILE: '/x/env' }, home }), '/x/option');
+  assert.equal(sidFilePath({ env: { LITRES_SID_FILE: '/x/env' }, home }), '/x/env');
+});
+
+test('a session file inside the repository is refused', () => {
+  assert.throws(() => readSid(path.join(repoRoot, 'package.json'), { repoRoot }), /must live outside the repository/);
+  assert.throws(() => readSid(path.join(repoRoot, 'no-such-sid'), { repoRoot }), /must live outside the repository/);
+  const link = path.join(tempDir(), 'sid');
+  fs.symlinkSync(path.join(repoRoot, 'package.json'), link);
+  assert.throws(() => readSid(link, { repoRoot }), /must live outside the repository/);
+});
+
+test('a missing session file gets instructions for creating it', () => {
+  const file = path.join(tempDir(), 'sid');
+  assert.throws(() => readSid(file, { repoRoot }), (err) => {
+    assert.match(err.message, /No Litres session file/);
+    assert.match(err.message, /mkdir -p/);
+    assert.match(err.message, /chmod 600/);
+    return true;
+  });
+});
+
+test('a session file its group or others can access is refused', () => {
+  const dir = tempDir();
+  for (const mode of [0o640, 0o620, 0o604, 0o602, 0o644, 0o666]) {
+    const file = writeSid(dir, 'sid', mode, 'sid-' + mode.toString(8));
+    assert.throws(() => readSid(file, { repoRoot }), /chmod 600/, mode.toString(8));
+  }
+  assert.equal(readSid(writeSid(dir, 'ok', 0o600, 'sid-600'), { repoRoot }), 'ok');
+  assert.equal(readSid(writeSid(dir, 'ok', 0o400, 'sid-400'), { repoRoot }), 'ok');
+});
+
+test('the session file is read only when a selected request needs a session', async () => {
+  const target = createFakeLitres();
+  await target.listen(0);
+  try {
+    const lines = [];
+    const missing = path.join(tempDir(), 'sid');
+    const status = await runContractCheck({
+      target: target.baseUrl, sidFile: missing, names: ['users.me.signed-out'], env: {}, out: (l) => lines.push(l),
+    });
+    assert.equal(status, 0, lines.join('\n'));
+    const permissive = writeSid(tempDir(), target.seededSession, 0o644);
+    assert.equal(await runContractCheck({
+      target: target.baseUrl, sidFile: permissive, names: ['users.me.signed-out'], env: {}, out: () => {},
+    }), 0);
+    assert.equal(await runContractCheck({ target: target.baseUrl, sidFile: missing, env: {}, out: () => {} }), 2);
+  } finally {
+    await target.close();
+  }
+});
+
+// --- Registry ------------------------------------------------------------------
+
+test('the registry covers GET /users/me without and with a session', () => {
+  assert.deepEqual(REQUESTS.map((r) => [r.name, r.method, r.path, r.session, r.sideEffects]), [
+    ['users.me.signed-out', 'GET', '/users/me', false, false],
+    ['users.me', 'GET', '/users/me', true, false],
+  ]);
+  assert.match(selectRequests(REQUESTS, ['nope']).error, /Unknown request: nope/);
+});
+
+test('a default run sends only side-effect-free requests; a named one is sent once', async () => {
+  const touch = (fake) => {
+    fake.router.add('POST', '/test/touch', () => ({ touched: true }));
+    return fake;
+  };
+  const registry = [
+    ...REQUESTS,
+    { name: 'test.touch', method: 'POST', path: '/test/touch', session: false, sideEffects: true },
+  ];
+  const target = touch(createFakeLitres({ seed: 'standin' }));
+  await target.listen(0);
+  try {
+    const sidFile = writeSid(tempDir(), target.seededSession);
+    const options = { target: target.baseUrl, sidFile, env: {}, registry, createFake: () => touch(createFakeLitres()) };
+    assert.equal(await runContractCheck({ ...options, out: () => {} }), 0);
+    assert.deepEqual(target.requests.map((r) => r.method), ['GET', 'GET']);
+
+    target.clearRequests();
+    const lines = [];
+    assert.equal(await runContractCheck({ ...options, names: ['test.touch'], out: (l) => lines.push(l) }), 0);
+    assert.deepEqual(target.requests.map((r) => r.method + ' ' + r.path), ['POST /foundation/api/test/touch']);
+    assert.match(lines.join('\n'), /test\.touch .*match.*has side effects; sent once because you named it/);
+  } finally {
+    await target.close();
+  }
+});
+
+// --- The command ------------------------------------------------------------------
+
+// Every string and number in a value, for searching the output.
+function leaves(value, out = []) {
+  if (value === null || value === undefined) return out;
+  if (typeof value === 'object') for (const v of Object.values(value)) leaves(v, out);
+  else out.push(String(value));
+  return out;
+}
+
+test('the output holds no response values and no session ids', async () => {
+  // A second fake stands in for production, with known values.
+  const target = createFakeLitres({ seed: 'production-standin' });
+  await target.listen(0);
+  const local = createFakeLitres();
+  try {
+    target.state.user.phone = '+7 000 000-00-00';
+    const known = [...leaves(target.state.user), ...leaves(local.state.user), target.seededSession, local.seededSession];
+    const sidFile = writeSid(tempDir(), target.seededSession);
+    const lines = [];
+    const status = await runContractCheck({
+      target: target.baseUrl, sidFile, env: {}, out: (l) => lines.push(l), createFake: () => local,
+    });
+    const output = lines.join('\n');
+    assert.equal(status, 0, output);
+    assert.match(output, /only in production, for information: payload\.data\.phone \(string\)/);
+    for (const value of known) assert.ok(!output.includes(value), 'output contains ' + value);
+    assert.equal(target.requests[1].headers['session-id'], target.seededSession);
+  } finally {
+    await target.close();
+  }
+});
+
+test('a mismatch exits non-zero and names paths and types only', async () => {
+  const target = createFakeLitres({ seed: 'production-standin' });
+  await target.listen(0);
+  try {
+    delete target.state.user.login;
+    target.state.user.id = 'id-as-text-12345';
+    const sidFile = writeSid(tempDir(), target.seededSession);
+    const lines = [];
+    const status = await runContractCheck({ target: target.baseUrl, sidFile, env: {}, out: (l) => lines.push(l) });
+    const output = lines.join('\n');
+    assert.equal(status, 1);
+    assert.match(output, /only in the fake: payload\.data\.login \(string\)/);
+    assert.match(output, /types differ: payload\.data\.id \(production string, fake number\)/);
+    assert.match(output, /2 requests: 1 match, 1 fail/);
+    assert.ok(!output.includes('id-as-text-12345'));
+  } finally {
+    await target.close();
+  }
+});
+
+test('different statuses and unreachable targets fail', async () => {
+  const target = createFakeLitres();
+  await target.listen(0);
+  const sidFile = writeSid(tempDir(), 'not-a-session');
+  try {
+    const lines = [];
+    assert.equal(await runContractCheck({ target: target.baseUrl, sidFile, env: {}, out: (l) => lines.push(l) }), 1);
+    assert.match(lines.join('\n'), /users\.me +production 403 +fake 200 +FAIL: different statuses/);
+  } finally {
+    await target.close();
+  }
+  const lines = [];
+  assert.equal(await runContractCheck({ target: target.baseUrl, sidFile, env: {}, out: (l) => lines.push(l) }), 1);
+  assert.match(lines.join('\n'), /production error \(ECONNREFUSED\)/);
+});
+
+test('with CI set it exits non-zero before reading the session file or sending anything', async () => {
+  const target = createFakeLitres();
+  await target.listen(0);
+  try {
+    const lines = [];
+    const status = await runContractCheck({
+      target: target.baseUrl, sidFile: path.join(tempDir(), 'missing'), env: { CI: '1' }, out: (l) => lines.push(l),
+      createFake: () => assert.fail('no fake should start'),
+    });
+    assert.notEqual(status, 0);
+    assert.match(lines.join('\n'), /local-only/);
+    assert.equal(target.requests.length, 0);
+  } finally {
+    await target.close();
+  }
+});
+
+test('the target defaults to production', () => {
+  assert.equal(PRODUCTION, 'https://api.litres.ru/foundation/api');
+});

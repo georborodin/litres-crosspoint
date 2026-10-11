@@ -202,3 +202,86 @@ git -C freeink-sdk diff <old> <new> -- \
 Carry any behaviour change over to `test/harness/`, update `FIRMWARE_COMMIT` and the
 commit named in this section, and run `npm test`. A test fails if this section and
 `FIRMWARE_COMMIT` name different commits.
+
+## Contract check
+
+The fake is only useful while it answers like production. The contract check sends the
+requests the plugin relies on to production and to an in-process fake, and compares
+the **shapes** of the two responses: the HTTP status, every key path, and the type of
+value at each path. It never compares, prints or stores values.
+
+It is manual and local-only. It isn't part of `npm test`, and it refuses to run when
+the `CI` environment variable is set.
+
+### Your session file
+
+Requests that need a signed-in user use your own Litres session id, read from
+`~/.config/litres-sd-plugins/sid`. Copy the id from a signed-in litres.ru browser
+session (the `Session-Id` header its API requests carry, visible in the browser's
+developer tools), then store it without echoing it or leaving it in your shell
+history:
+
+```bash
+mkdir -p ~/.config/litres-sd-plugins
+(umask 077; read -rs sid && printf '%s' "$sid" > ~/.config/litres-sd-plugins/sid)
+chmod 600 ~/.config/litres-sd-plugins/sid
+```
+
+`--sid-file <path>` or `LITRES_SID_FILE` picks another file. The check refuses a file
+inside the repository (by its path or where a symlink resolves) and a file its group or
+other users can read or write. It reads the file only when a selected request needs a
+session.
+
+### Running it
+
+```bash
+npm run contract-check
+```
+
+It sends every registered request that has no side effects, once to production and once
+to the fake:
+
+| Request | Sends |
+|---|---|
+| `users.me.signed-out` | `GET /users/me` without `Session-Id` |
+| `users.me` | `GET /users/me` with your session (the fake gets its seeded session) |
+
+The output is one row per request with both statuses and a verdict, then the key paths
+that differ:
+
+```
+Contract check: https://api.litres.ru/foundation/api against the fake API (key paths and types only; no values)
+users.me.signed-out  production 403  fake 403  match (5 key paths compared)
+users.me             production 200  fake 200  FAIL (9 key paths compared)
+    only in the fake: payload.data.login (string)
+    only in production, for information: payload.data.avatar (object)
+2 requests: 1 match, 1 fail
+```
+
+A request fails when the statuses differ, when the fake has a key path production
+lacks, or when a path holds a type in the fake that production never has. A null on
+either side is compatible with any value, and so is everything below it. Paths only
+production has are listed for information, since the plugin can't depend on what the
+fake doesn't serve. Array elements are merged into one `path[]` shape, and object keys
+that look like ids collapse to `*`. The check exits with status 0 only when every
+request matches.
+
+The output contains only request names, statuses, key paths, types and counts. It never
+shows response values, response headers, your session id or signed URLs.
+
+A request with side effects on your account (later changes may register some, like
+creating a file link) runs only when you name it, and then exactly once:
+
+```bash
+npm run contract-check -- <request name>
+```
+
+`--target <base URL>` checks another server instead of production, such as the fake in
+LAN mode. Use a session file holding that server's session, since the session is sent
+to the target:
+
+```bash
+npm run fake -- --port 8787          # in another terminal; note its session id
+(umask 077; read -rs sid && printf '%s' "$sid" > /tmp/fake-sid)
+npm run contract-check -- --target http://127.0.0.1:8787/foundation/api --sid-file /tmp/fake-sid
+```
