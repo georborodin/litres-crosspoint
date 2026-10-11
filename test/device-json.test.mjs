@@ -38,8 +38,21 @@ function sized(doc, size) {
   return JSON.stringify({ ...doc, pad: 'x'.repeat(size - base) });
 }
 
+// The bytes the fixture catalog serves for a file name.
+const fileBytes = (name) => Buffer.from('Fixture file ' + name);
+
+// Serves the fixture's files: GET /test/files/{name}.
+function addFileRoutes(fake) {
+  fake.router.add('GET', '/test/files/:name', (ctx) => raw({
+    headers: { 'content-type': 'application/epub+zip' },
+    body: fileBytes(ctx.params.name),
+  }));
+  return fake;
+}
+
 // Test-only endpoints for the fixture catalog: device-code sign-in, a paged
-// book list with search, file links, and responses of a chosen size.
+// book list with search, file links and the files, and responses of a chosen
+// size or status.
 function addCatalogRoutes(fake) {
   const control = { approved: false };
   fake.router.add('POST', '/test/device/code', () => ({
@@ -71,6 +84,18 @@ function addCatalogRoutes(fake) {
   fake.router.add('GET', '/test/books/:id/link', (ctx) => ({
     data: { url: fake.baseUrl + '/test/files/' + ctx.params.id + '.epub' },
   }), { session: true });
+  addFileRoutes(fake);
+  // A file behind `n` redirects on the same origin, with relative Locations.
+  fake.router.add('GET', '/test/redirect/:n/:name', (ctx) => {
+    const n = Number(ctx.params.n);
+    const next = n > 1 ? '../' + (n - 1) + '/' + ctx.params.name : '../../files/' + ctx.params.name;
+    return raw({ status: 302, headers: { location: next } });
+  });
+  // An answer with a chosen status and an empty or short body.
+  fake.router.add('GET', '/test/status/:code/:name', (ctx) => raw({
+    status: Number(ctx.params.code),
+    body: ctx.params.code === '200' ? '' : 'error page',
+  }));
 
   const json = (body) => raw({ headers: { 'content-type': 'application/json' }, body });
   fake.router.add('POST', '/test/sized-auth/:n', (ctx) => json(sized({
@@ -388,6 +413,7 @@ test('a manifest runs sign-in, every list, search and a download against the fak
     assert.equal(found.request.url, fake.baseUrl + '/test/books?q=to%20be%20done&page=1&limit=3');
     assert.deepEqual(found.items.map((i) => i.id), ['b5']);
 
+    fake.clearRequests();
     const file = await reader.download(found.items[0]);
     assert.equal(file.hop.request.url, fake.baseUrl + '/test/books/b5/link');
     assert.deepEqual(file.hop.request.headers, [['Session-Id', fake.seededSession]]);
@@ -400,6 +426,16 @@ test('a manifest runs sign-in, every list, search and a download against the fak
       path: '/.crosspoint/fixture_' + md5 + '.json',
       body: JSON.stringify({ id: 'b5', dest: file.dest }),
     });
+    // The file and its sidecar are on the card. The file request carried none
+    // of the hop's headers.
+    assert.equal(file.status, 200);
+    assert.equal(file.bytes, fileBytes('b5.epub').length);
+    assert.deepEqual(sd.read(file.dest), fileBytes('b5.epub'));
+    assert.equal(sd.readText(file.sidecar.path), file.sidecar.body);
+    assert.deepEqual(fake.requests.map((r) => [r.path, r.headers['session-id']]), [
+      ['/foundation/api/test/books/b5/link', fake.seededSession],
+      ['/foundation/api/test/files/b5.epub', undefined],
+    ]);
 
     assert.deepEqual(reader.issues, []);
   });
@@ -515,6 +551,108 @@ test('a dest_dir in the config overrides the manifest folder', async () => {
     const reader = createReader({ manifest: CATALOG, sd });
     const file = await reader.download({ id: 'b2', title: 'Eugene Onegin', author: 'Alexander Pushkin', url: '' });
     assert.equal(file.dest, '/Books/Mine/Alexander Pushkin - Eugene Onegin.epub');
+  }, { signedIn: true });
+});
+
+// --- Downloads ------------------------------------------------------------------------
+
+const ONEGIN = { id: 'b2', title: 'Eugene Onegin', author: 'Alexander Pushkin', url: '' };
+const ONEGIN_DEST = '/Books/Litres/Alexander Pushkin - Eugene Onegin.epub';
+
+// The fixture catalog downloading straight from `url`, with its headers.
+const direct = (url) => variant((m) => {
+  m.download.url = url;
+  delete m.download.url_path;
+});
+
+test('a download creates the folder and saves the file at dest with the bytes the server sent', async () => {
+  await withCatalog(async ({ sd }) => {
+    assert.equal(sd.exists('/Books/Litres'), false);
+    const reader = createReader({ manifest: CATALOG, sd });
+    const file = await reader.download(ONEGIN);
+    assert.equal(file.dest, ONEGIN_DEST);
+    assert.deepEqual(sd.read(ONEGIN_DEST), fileBytes('b2.epub'));
+    assert.equal(sd.isDirectory('/Books/Litres'), true);
+    assert.equal(sd.exists(ONEGIN_DEST + '.part'), false);
+    assert.deepEqual(reader.issues, []);
+  }, { signedIn: true });
+});
+
+test('a redirect to another origin is followed without the manifest\'s headers', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    const host = addFileRoutes(createFakeLitres());
+    await host.listen(0);
+    try {
+      fake.router.add('GET', '/test/elsewhere/:name', (ctx) => raw({ status: 302, headers: { location: host.baseUrl + '/test/files/' + ctx.params.name } }));
+      const reader = createReader({ manifest: direct('{cfg.api}/test/elsewhere/{id}.epub'), sd });
+      fake.clearRequests();
+      const file = await reader.download(ONEGIN);
+      assert.equal(file.status, 200);
+      assert.deepEqual(file.headers, [['Session-Id', fake.seededSession]]);
+      assert.deepEqual(sd.read(ONEGIN_DEST), fileBytes('b2.epub'));
+      assert.equal(fake.requests[0].headers['session-id'], fake.seededSession);
+      assert.deepEqual(host.requests.map((r) => [r.path, r.headers['session-id']]), [['/foundation/api/test/files/b2.epub', undefined]]);
+    } finally {
+      await host.close();
+    }
+  }, { signedIn: true });
+});
+
+test('redirects on the starting origin keep the manifest\'s headers, up to five of them', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    fake.clearRequests();
+    const five = await createReader({ manifest: direct('{cfg.api}/test/redirect/5/{id}.epub'), sd }).download(ONEGIN);
+    assert.equal(five.status, 200);
+    assert.deepEqual(sd.read(ONEGIN_DEST), fileBytes('b2.epub'));
+    assert.equal(fake.requests.length, 6);
+    assert.ok(fake.requests.every((r) => r.headers['session-id'] === fake.seededSession));
+  }, { signedIn: true });
+});
+
+test('a chain of more than five redirects fails the download', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    fake.clearRequests();
+    const six = await createReader({ manifest: direct('{cfg.api}/test/redirect/6/{id}.epub'), sd }).download(ONEGIN);
+    assert.equal(six.error, 'download failed');
+    assert.equal(six.status, 302);
+    // The reader stops at the sixth redirect.
+    assert.equal(fake.requests.length, 6);
+    assert.equal(sd.exists(ONEGIN_DEST), false);
+    assert.equal(sd.exists(ONEGIN_DEST + '.part'), false);
+  }, { signedIn: true });
+});
+
+test('a failed or empty answer keeps the file already there and writes no sidecar', async () => {
+  await withCatalog(async ({ sd }) => {
+    for (const [code, status] of [['500', 500], ['404', 404], ['401', 401], ['200', 200]]) {
+      sd.write(ONEGIN_DEST, 'the copy already on the card');
+      const reader = createReader({ manifest: direct('{cfg.api}/test/status/' + code + '/{id}.epub'), sd });
+      const file = await reader.download(ONEGIN);
+      assert.equal(file.error, 'download failed', code);
+      assert.equal(file.status, status);
+      assert.equal(sd.readText(ONEGIN_DEST), 'the copy already on the card');
+      assert.equal(sd.exists(ONEGIN_DEST + '.part'), false);
+      assert.deepEqual([...sd.files.keys()].filter((p) => p.startsWith('/.crosspoint/fixture_')), []);
+    }
+    // A file URL the reader can't fetch at all.
+    const unreachable = createReader({ manifest: direct('http://127.0.0.1:1/{id}.epub'), sd });
+    assert.equal((await unreachable.download(ONEGIN)).status, -1);
+    assert.equal(sd.readText(ONEGIN_DEST), 'the copy already on the card');
+  }, { signedIn: true });
+});
+
+test('the sidecar is written only after the file is in place', async () => {
+  await withCatalog(async ({ sd }) => {
+    const writes = [];
+    const { write } = sd;
+    // rename() writes its target through write(), so this sees both.
+    sd.write = (path, data) => {
+      writes.push(path);
+      return write(path, data);
+    };
+    const file = await createReader({ manifest: CATALOG, sd }).download(ONEGIN);
+    assert.ok(file.sidecar);
+    assert.deepEqual(writes, [ONEGIN_DEST + '.part', ONEGIN_DEST + '.part', ONEGIN_DEST, file.sidecar.path]);
   }, { signedIn: true });
 });
 

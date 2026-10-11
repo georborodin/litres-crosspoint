@@ -13,10 +13,12 @@ import {
   MAX_BROWSE_RESPONSE,
   MAX_MANIFEST_SIZE,
   MAX_PAGE_SIZE,
+  MAX_REDIRECTS,
   MAX_TOKEN_FILE_SIZE,
+  REDIRECT_STATUSES,
   isPluginPath,
 } from './firmware.mjs';
-import { FIRMWARE_USER_AGENT, checkHost, rawRequest } from './http.mjs';
+import { FIRMWARE_USER_AGENT, checkHost, header, rawRequest } from './http.mjs';
 import { createSdCard } from './sdcard.mjs';
 
 export { FIRMWARE_COMMIT } from './firmware.mjs';
@@ -334,13 +336,18 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     return request;
   }
 
+  // A URL as the test's servers see it, after the `origins` rewrite.
+  function served(url) {
+    for (const [from, to] of Object.entries(origins)) {
+      if (url.startsWith(from)) return to + url.slice(from.length);
+    }
+    return url;
+  }
+
   // pluginhttp::request / requestToFile: status -1 for a failed request or a
   // body over the cap.
   async function send(request, cap, where) {
-    let url = request.url;
-    for (const [from, to] of Object.entries(origins)) {
-      if (url.startsWith(from)) url = to + url.slice(from.length);
-    }
+    const url = served(request.url);
     try {
       new URL(url);
     } catch {
@@ -553,9 +560,52 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     return manifest.download.destDir;
   }
 
-  // PluginCatalogActivity::downloadBook up to the file request: the file URL
-  // and headers the reader would fetch, where it would save the file, and the
-  // sidecar it would write.
+  // HttpDownloader::downloadToFile through freeink::fetchResumable: a GET that
+  // follows at most five redirects and sends `headers` only while it stays on
+  // the starting origin. The file is staged in <dest>.part, which replaces
+  // dest only when the answer is 2xx and not empty. Returns {status, bytes}
+  // and, on failure, {error}.
+  async function fetchToFile(url, headers, dest) {
+    const part = dest + '.part';
+    sd.remove(part);
+    sd.write(part, Buffer.alloc(0));
+    // An invalid URL or Location fails like a request that got no answer.
+    const parse = (href, base) => {
+      try {
+        return new URL(href, base);
+      } catch {
+        return null;
+      }
+    };
+    const failed = { status: -1, headers: [], body: Buffer.alloc(0) };
+    let current = parse(served(url));
+    const start = current && current.origin;
+    let res = failed;
+    for (let redirects = 0; current; redirects++) {
+      checkHost(current.href, allowHosts);
+      try {
+        res = await rawRequest('GET', current.href, current.origin === start ? headers : []);
+      } catch {
+        res = failed;
+      }
+      if (!REDIRECT_STATUSES.includes(res.status)) break;
+      const location = header(res.headers, 'location');
+      if (redirects >= MAX_REDIRECTS || !location) break;
+      current = parse(location, current);
+    }
+    const { status, body } = res;
+    if (status < 200 || status >= 300 || body.length === 0) {
+      sd.remove(part);
+      return { error: 'download failed', status, bytes: 0 };
+    }
+    sd.write(part, body);
+    sd.rename(part, dest);
+    return { status, bytes: body.length };
+  }
+
+  // PluginCatalogActivity::downloadBook: the file URL, through the url_path
+  // hop when there is one, then the file itself, saved at dest, then the
+  // sidecar. Returns what the reader fetched and wrote.
   async function download(item) {
     const d = manifest.download;
     loadConfig();
@@ -585,6 +635,8 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     if (!url) return { error: 'download failed', hop };
 
     const folder = downloadDir();
+    // The firmware creates the folder before it checks the file name.
+    if (folder && !sd.exists(folder)) sd.mkdir(folder);
     const rendered = render(d.filename, vars({ item }));
     checkPlaceholders(rendered, 'download.filename');
     const filename = sanitizeFilename(rendered);
@@ -598,6 +650,10 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
       return { error: 'unsafe destination', dest, hop };
     }
 
+    const file = await fetchToFile(url, headers, dest);
+    if (file.error) return { error: file.error, url, headers, dest, filename, hop, status: file.status, bytes: 0 };
+
+    // The sidecar is written once the file is in place.
     let sidecar = null;
     if (d.sidecar.path && d.sidecar.body) {
       const md5 = createHash('md5').update(dest).digest('hex');
@@ -606,11 +662,12 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
       if (isPluginPath(path)) {
         sidecar = { path, body: render(d.sidecar.body, vars({ item, md5, dest })) };
         checkPlaceholders(sidecar.body, 'download.sidecar.body');
+        sd.write(sidecar.path, sidecar.body);
       } else {
         report('path', 'download.sidecar.path', `the reader refuses the sidecar path ${path}`);
       }
     }
-    return { url, headers, dest, filename, sidecar, hop };
+    return { url, headers, dest, filename, sidecar, hop, status: file.status, bytes: file.bytes };
   }
 
   return { manifest, issues, sd, browse, signIn, poll, download };
