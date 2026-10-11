@@ -11,12 +11,30 @@
 // own Litres session.
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
+// One of the reader's book lists (litres/device.json, browse.url and
+// browse.lists), with a session and without one.
+const list = (name, path) => [
+  { name, method: 'GET', path, session: true, sideEffects: false },
+  { name: name + '.signed-out', method: 'GET', path, session: false, sideEffects: false },
+];
+
 export const REQUESTS = [
   { name: 'users.me.signed-out', method: 'GET', path: '/users/me', session: false, sideEffects: false },
   { name: 'users.me', method: 'GET', path: '/users/me', session: true, sideEffects: false },
-  // The reader's catalog request (litres/device.json, browse.url).
-  { name: 'users.me.arts', method: 'GET', path: '/users/me/arts?art_groups=1&limit=16', session: true, sideEffects: false },
-  { name: 'users.me.arts.signed-out', method: 'GET', path: '/users/me/arts?art_groups=1&limit=16', session: false, sideEffects: false },
+  ...list('users.me.arts', '/users/me/arts?art_groups=1&limit=16'),
+  ...list('users.me.arts.in-progress', '/users/me/arts/in-progress?art_groups=1&limit=16'),
+  ...list('users.me.arts.finished', '/users/me/arts/finished?art_groups=1&limit=16'),
+  ...list('users.me.arts.archive', '/users/me/arts/archive?art_groups=1&limit=16'),
+  // The reader's file-link request (litres/device.json, download.url) for a
+  // file id beyond any production has, and without a session, so it can't
+  // count a download even if the id exists.
+  {
+    name: 'arts.files.link.unknown-file',
+    method: 'GET',
+    path: '/arts/files/2147483647/link?extension=epub',
+    session: false,
+    sideEffects: false,
+  },
   { name: 'auth.logout.signed-out', method: 'POST', path: '/auth/logout', session: false, sideEffects: false },
   // A client_id neither server registers, so the device-code error shape is
   // checked before the plugin has a real client.
