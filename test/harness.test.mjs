@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import test from 'node:test';
 
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
@@ -62,6 +63,49 @@ test('relay makes a real request and returns headers as [name, value] pairs', as
     assert.ok(res.headers.every((h) => Array.isArray(h) && h.length === 2));
     assert.deepEqual(res.headers.find(([k]) => k === 'content-type'), ['content-type', 'application/json']);
     assert.equal(fake.requests[0].headers['session-id'], fake.seededSession);
+    assert.equal(fake.requests[0].headers['user-agent'], 'CrossPoint');
+  });
+});
+
+// The head of the next request a raw TCP server receives, as lines.
+async function captureRequestHead(send) {
+  let head;
+  const server = net.createServer((socket) => {
+    let data = '';
+    socket.on('data', (chunk) => {
+      data += chunk;
+      if (!data.includes('\r\n\r\n')) return;
+      head = data.slice(0, data.indexOf('\r\n\r\n')).split('\r\n');
+      socket.end('HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await send('http://127.0.0.1:' + server.address().port);
+  } finally {
+    server.close();
+  }
+  return head;
+}
+
+test('requests go out as the firmware writes them: its User-Agent first, plugin headers after', async () => {
+  const { api } = createDeviceApi();
+  const head = await captureRequestHead((origin) =>
+    api.relay('POST', origin + '/x', { 'User-Agent': 'Plugin/1', 'X-Order': 'a' }, 'k=v'));
+  // Both Node and the firmware add a Connection header of their own.
+  assert.deepEqual(head.slice(1).filter((line) => !line.startsWith('Connection:')), [
+    'Host: ' + head[1].slice('Host: '.length),
+    'User-Agent: CrossPoint',
+    'User-Agent: Plugin/1',
+    'X-Order: a',
+    'Content-Length: 3',
+  ]);
+  assert.equal(head[0], 'POST /x HTTP/1.1');
+  assert.match(head[1], /^Host: 127\.0\.0\.1:\d+$/);
+
+  await withFakes(1, async (fake) => {
+    await api.relay('GET', fake.baseUrl + '/users/me', { 'User-Agent': 'Plugin/1' });
+    // Servers read the first User-Agent.
     assert.equal(fake.requests[0].headers['user-agent'], 'CrossPoint');
   });
 });

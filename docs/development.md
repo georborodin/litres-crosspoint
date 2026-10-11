@@ -135,6 +135,9 @@ firmware at the commit pinned in `test/harness/firmware.mjs`:
     on the device. `crypto` isn't emulated.
   - Both network calls refuse hosts other than loopback, so tests stay offline. Pass
     `device: { allowHosts: ['example.org'] }` to allow one.
+  - Requests go out the way the firmware writes them: `User-Agent: CrossPoint` first,
+    then the plugin's headers in order. A plugin's own `User-Agent` becomes a second
+    header, and servers read the first.
 - The sandbox's `fetch` answers the device's own endpoints from the SD card:
   `/download?path=…`, `/api/files?path=…`, and `/plugin?name=…&file=…` when you pass
   `pluginRoot`. Any other URL fails the test unless you pass a `fetch` fallback.
@@ -201,7 +204,8 @@ a manifest that uses the first three.
 
 `reader.issues` lists placeholders left after rendering (the reader would send them
 literally), files and responses over their limits, JSON paths that resolve to nothing,
-and file names or paths the reader would refuse.
+file names or paths the reader would refuse, and `User-Agent` headers, which the reader
+sends after its own.
 
 ```js
 import { readFileSync } from 'node:fs';

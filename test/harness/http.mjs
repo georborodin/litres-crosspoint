@@ -1,18 +1,26 @@
 import http from 'node:http';
 import https from 'node:https';
 
-// One HTTP exchange with no redirect following. Resolves to
+// The firmware's client always sends its own User-Agent, before any header a
+// plugin or a manifest supplies (SecureHttpClient::writeRequest).
+export const FIRMWARE_USER_AGENT = 'CrossPoint';
+
+// One HTTP exchange with no redirect following. Sends headers the way the
+// firmware's client writes them: Host, `User-Agent: CrossPoint`, then the
+// given headers appended in order, duplicates kept, then Content-Length.
+// `headers` is an object or a list of [name, value] pairs. Resolves to
 // {status, headers: [[lowercase name, value], ...], body: Buffer}; header
 // order and duplicates are kept, as the device reports them.
 export function rawRequest(method, url, headers = {}, body = '') {
   const target = new URL(url);
   const transport = target.protocol === 'https:' ? https : http;
   const payload = Buffer.from(body || '');
+  // Node sends an array of headers as is, without adding Host.
+  const sent = ['Host', target.host, 'User-Agent', FIRMWARE_USER_AGENT];
+  for (const [name, value] of Array.isArray(headers) ? headers : Object.entries(headers)) sent.push(name, String(value));
+  if (payload.length) sent.push('Content-Length', String(payload.length));
   return new Promise((resolve, reject) => {
-    const req = transport.request(target, {
-      method,
-      headers: { 'User-Agent': 'CrossPoint', ...headers, ...(payload.length ? { 'Content-Length': payload.length } : {}) },
-    }, (res) => {
+    const req = transport.request(target, { method, headers: sent }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () => {

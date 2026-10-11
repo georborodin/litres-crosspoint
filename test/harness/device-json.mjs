@@ -16,7 +16,7 @@ import {
   MAX_TOKEN_FILE_SIZE,
   isPluginPath,
 } from './firmware.mjs';
-import { checkHost, rawRequest } from './http.mjs';
+import { FIRMWARE_USER_AGENT, checkHost, rawRequest } from './http.mjs';
 import { createSdCard } from './sdcard.mjs';
 
 export { FIRMWARE_COMMIT } from './firmware.mjs';
@@ -324,7 +324,13 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     };
     checkPlaceholders(request.url, from.url + '.url');
     checkPlaceholders(request.body, from.body + '.body');
-    for (const [name, value] of request.headers) checkPlaceholders(value, `${from.headers}.headers.${name}`);
+    for (const [name, value] of request.headers) {
+      const where = `${from.headers}.headers.${name}`;
+      checkPlaceholders(value, where);
+      if (name.toLowerCase() === 'user-agent') {
+        report('header', where, `the reader sends its own User-Agent: ${FIRMWARE_USER_AGENT} first and servers read that one, so ${where} has no effect`);
+      }
+    }
     return request;
   }
 
@@ -343,7 +349,7 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     checkHost(url, allowHosts);
     let res;
     try {
-      res = await rawRequest(request.method, url, Object.fromEntries(request.headers), request.body);
+      res = await rawRequest(request.method, url, request.headers, request.body);
     } catch {
       return { status: -1, text: '' };
     }
