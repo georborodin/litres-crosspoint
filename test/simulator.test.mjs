@@ -17,9 +17,11 @@ import {
   installPlugin,
   layout,
   missingPrerequisites,
+  runSteps,
   sampleFor,
   simulatorEnvironment,
 } from '../dev/simulator/lib.mjs';
+import { findChrome } from '../dev/simulator/browser.mjs';
 
 const tempDirs = [];
 after(() => {
@@ -119,4 +121,28 @@ test('installing again keeps the session and switches the settings', () => {
   const dir = installPlugin(sd, { api: PRODUCTION_API, clientId: 12345 });
   assert.equal(readFileSync(path.join(sd, SESSION_FILE), 'utf8'), JSON.stringify({ sid: 'kept' }));
   assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')), { api: PRODUCTION_API, client_id: '12345' });
+});
+
+test('steps run in order, and the first failure is named and stops the run', async () => {
+  const ran = [];
+  const lines = [];
+  const step = (name, fail) => ({ name, run: async () => { ran.push(name); if (fail) throw new Error('it broke'); } });
+  assert.equal(await runSteps([step('one'), step('two')], (l) => lines.push(l)), 0);
+  assert.match(lines.join('\n'), /^PASS {2}one \(\d+\.\d s\)\nPASS {2}two/);
+
+  ran.length = 0;
+  lines.length = 0;
+  assert.equal(await runSteps([step('one'), step('two', true), step('three')], (l) => lines.push(l)), 1);
+  assert.deepEqual(ran, ['one', 'two']);
+  assert.equal(lines.at(-1), 'FAIL  two: it broke');
+});
+
+test('the browser is $CHROME when set, or the first Chrome found in the usual places', () => {
+  const only = (...files) => (file) => files.includes(file);
+  assert.equal(findChrome({ CHROME: '/opt/chrome' }, 'darwin', only('/opt/chrome')), '/opt/chrome');
+  assert.equal(findChrome({ CHROME: '/missing' }, 'darwin', only('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')), null);
+  assert.equal(findChrome({}, 'darwin', only('/Applications/Chromium.app/Contents/MacOS/Chromium')),
+    '/Applications/Chromium.app/Contents/MacOS/Chromium');
+  assert.equal(findChrome({}, 'linux', only('/usr/bin/chromium')), '/usr/bin/chromium');
+  assert.equal(findChrome({}, 'win32', only()), null);
 });

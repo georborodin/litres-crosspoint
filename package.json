@@ -12,6 +12,7 @@
     "fake": "node dev/fake-litres/cli.mjs",
     "contract-check": "node dev/contract-check/cli.mjs",
     "simulator:setup": "node dev/simulator/setup.mjs",
-    "simulator": "node dev/simulator/run.mjs"
+    "simulator": "node dev/simulator/run.mjs",
+    "simulator:check": "node dev/simulator/check.mjs"
   }
 }
