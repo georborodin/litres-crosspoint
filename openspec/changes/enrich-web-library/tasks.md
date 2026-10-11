@@ -61,7 +61,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
 
 ## 4. The `plugin.js` harness
 
-- [ ] 4.1 Give the fake document's elements `addEventListener(type, listener, capture)`, and tests a helper that fires an event with a given target at them, in `test/harness/sandbox.mjs`. Verify with a harness test that a capture listener on a container receives an `error` event fired with a child as its target.
+- [x] 4.1 Give the fake document's elements `addEventListener(type, listener, capture)`, and tests a helper that fires an event with a given target at them, in `test/harness/sandbox.mjs`. Verify with a harness test that a capture listener on a container receives an `error` event fired with a child as its target.
 
 ## 5. The card (`plugin.js`)
 

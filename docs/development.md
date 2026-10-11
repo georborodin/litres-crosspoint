@@ -218,6 +218,10 @@ firmware at the commit pinned in `test/harness/firmware.mjs`:
   `CrossPoint.registerPlugin`, the usual browser globals and a fake `document`.
 - The fake document knows only the element ids you list in `ids`. Any other
   `getElementById` fails the test, so list every id the code path touches.
+- Its elements take `addEventListener(type, listener, capture)`. `fireEvent(element, type,
+  { target, bubbles })` from `sandbox.mjs` hands their listeners an event on its way to
+  `target`, such as an image in markup the card rendered. As in the browser, only capture
+  listeners get an event that doesn't bubble, such as an image's `error`.
 - `api` emulates the device API with real HTTP, normally against the in-process fake:
   - `relay` doesn't follow redirects, returns headers as `[name, value]` pairs with
     lowercase names, and throws an `Error` with `status` 502 when the body exceeds
