@@ -69,7 +69,7 @@
 
 ## 7. Simulator check
 
-- [ ] 7.1 Rework `dev/simulator/check.mjs` into the steps of design §8:
+- [x] 7.1 Rework `dev/simulator/check.mjs` into the steps of design §8:
   - reader sign-in, with no key press for Sign in;
   - reader lists, and reader download;
   - web UI sign-out, then the reader after it, which requests a code the check doesn't approve;
