@@ -107,6 +107,19 @@ async function connect(url) {
       if (!(await evaluate(`!!${found}`))) throw new Error(`nothing matches ${selector} to click`);
       await evaluate(`${found}.click()`);
     },
+    // Chooses an option of a select as the user would: the value, then the
+    // change event the page listens for.
+    async choose(id, value) {
+      const chosen = await evaluate(`(() => {
+        const select = ${byId(id)};
+        if (!select) return null;
+        select.value = ${JSON.stringify(value)};
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return select.value;
+      })()`);
+      if (chosen === null) throw new Error(`no select #${id} to choose from`);
+      if (chosen !== value) throw new Error(`#${id} has no option ${value}`);
+    },
     // Types into a field as the keyboard would, replacing what it held, so the
     // page gets its input events.
     async type(id, text) {
