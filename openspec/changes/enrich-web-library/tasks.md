@@ -27,7 +27,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
 
 ## 2. Fake API
 
-- [ ] 2.1 Fill the reading-state fields task 1.1 found, in `dev/fake-litres/state.mjs`, from the reading states the fake keeps, and give `is_finished` production's meaning. Give one seeded finished book a `read_percent` below 100. Verify with tests in `test/fake-litres-books.test.mjs`:
+- [x] 2.1 Fill the reading-state fields task 1.1 found, in `dev/fake-litres/state.mjs`, from the reading states the fake keeps, and give `is_finished` production's meaning. Give one seeded finished book a `read_percent` below 100. Verify with tests in `test/fake-litres-books.test.mjs`:
   - each book in the Reading now list gives 1–99 and isn't marked finished, each book in the Finished list is marked finished as production marks one, and every other book gives 0 and isn't;
   - at least one finished book gives less than 100, replacing the assertion that every finished book gives 100;
   - two fakes with the same seed give the same values;
