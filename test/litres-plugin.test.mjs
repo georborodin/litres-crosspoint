@@ -502,3 +502,12 @@ test('a link that is not http(s) is not made clickable', async () => {
     prepare: (fake, sd) => hostileDeviceCode(fake, sd, { user_code: 'ABC234', verification_uri_complete: 'javascript:alert(1)' }),
   });
 });
+
+test('when Litres cannot be reached, the card says sign-in failed', async () => {
+  await withCard(async (card) => {
+    await card.fake.close();
+    await card.el('litres-signin').onclick();
+    assert.match(card.account(), /Sign-in failed: Litres could not be reached\./);
+    assert.match(card.account(), /litres-signin/);
+  });
+});

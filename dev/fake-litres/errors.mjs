@@ -32,7 +32,7 @@ export function fieldRequired(field) {
 export function malformedCursor() {
   return new ApiError(422, 'ParamValidationError', {
     title: 'Validation error because of request parameters',
-    detail: 'Malformed cursor information',
+    detail: 'The page cursor is not valid',
   });
 }
 
@@ -46,16 +46,16 @@ export function unauthorizedClient(grantType) {
 }
 
 export function unsupportedGrantType(grantType) {
-  return new ApiError(400, 'UnsupportedGrantError', { title: 'Unsupported grant type', detail: 'Invalid grant_type: ' + grantType });
+  return new ApiError(400, 'UnsupportedGrantError', { title: 'Unsupported grant type', detail: 'The fake serves only the device-code grant, not ' + grantType });
 }
 
 // The device-code token endpoint's answers until it issues a token.
 export function authorizationPending() {
-  return new ApiError(403, 'AuthorizationPendingError', { detail: 'Authorization pending' });
+  return new ApiError(403, 'AuthorizationPendingError', { detail: 'Waiting for the user to approve the code' });
 }
 
 export function accessDenied() {
-  return new ApiError(403, 'AccessDeniedError', { detail: 'The authorization request was denied' });
+  return new ApiError(403, 'AccessDeniedError', { detail: 'The user denied the request' });
 }
 
 export function expiredToken() {
