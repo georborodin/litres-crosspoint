@@ -6,6 +6,7 @@ import test, { after } from 'node:test';
 
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
+import { TEXT_BOOK } from '../dev/fake-litres/state.mjs';
 import { REQUESTS, selectRequests } from '../dev/contract-check/registry.mjs';
 import { PRODUCTION, runContractCheck } from '../dev/contract-check/run.mjs';
 import { compareShapes, extractShape } from '../dev/contract-check/shape.mjs';
@@ -101,10 +102,28 @@ test('different statuses fail, naming both', () => {
   assert.deepEqual(diff.status, { production: 403, fake: 200 });
 });
 
-test('a fake-only path under a list production returned empty says so', () => {
-  const diff = compareShapes(shape(200, { items: [] }), shape(200, { items: [{ id: 1 }] }));
+test('key paths below a list production returned empty are not compared, and pass', () => {
+  const diff = compareShapes(shape(200, { items: [] }), shape(200, { items: [{ id: 1, tags: [{ name: 'x' }] }] }));
+  assert.equal(diff.match, true);
+  assert.deepEqual(diff.fakeOnly, []);
+  assert.deepEqual(diff.notCompared.map((n) => n.path), ['items[]', 'items[].id', 'items[].tags', 'items[].tags[]', 'items[].tags[].name']);
+  // The list itself is compared.
+  assert.equal(diff.compared, 2);
+});
+
+test('a fake-only path outside an empty production list still fails', () => {
+  const diff = compareShapes(
+    shape(200, { items: [], meta: { total: 0 } }),
+    shape(200, { items: [{ id: 1 }], meta: { total: 1, extra: true } }),
+  );
   assert.equal(diff.match, false);
-  assert.ok(diff.fakeOnly.every((f) => f.emptyList));
+  assert.deepEqual(diff.fakeOnly, [{ path: 'meta.extra', types: ['boolean'] }]);
+  assert.deepEqual(diff.notCompared.map((n) => n.path), ['items[]', 'items[].id']);
+  // A list production filled, with an element the fake has more keys in.
+  const filled = compareShapes(shape(200, { items: [{ id: 1 }] }), shape(200, { items: [{ id: 1, extra: 'x' }] }));
+  assert.equal(filled.match, false);
+  assert.deepEqual(filled.fakeOnly.map((f) => f.path), ['items[].extra']);
+  assert.deepEqual(filled.notCompared, []);
 });
 
 // --- Session file --------------------------------------------------------------
@@ -319,6 +338,29 @@ test('a mismatch exits non-zero and names paths and types only', async () => {
     assert.match(output, /types differ: payload\.data\.id \(production string, fake number\)/);
     assert.match(output, /6 requests: 5 match, 1 fail/);
     assert.ok(!output.includes('id-as-text-12345'));
+  } finally {
+    await target.close();
+  }
+});
+
+test('a list production returned empty matches, and the output counts what was not compared', async () => {
+  const target = createFakeLitres({ seed: 'production-standin' });
+  await target.listen(0);
+  try {
+    // A developer whose library is empty.
+    const sidFile = writeSid(tempDir(), target.sessions.issue({ ...target.state.user, id: 1 }));
+    const lines = [];
+    const status = await runContractCheck({ target: target.baseUrl, sidFile, names: ['users.me.arts'], env: {}, out: (l) => lines.push(l) });
+    const output = lines.join('\n');
+    assert.equal(status, 0, output);
+    const counted = /^users\.me\.arts +production 200 +fake 200 +match \(\d+ key paths compared\)\n {4}not compared: (\d+) key paths below lists production returned empty$/m.exec(output);
+    assert.ok(counted, output);
+    // Every key path of the 16 books the fake returned, in one line.
+    const { library } = createFakeLitres().state;
+    const sent = library.filter((b) => b.art_type === TEXT_BOOK && !b.is_archived).slice(0, 16);
+    const books = extractShape(200, JSON.stringify({ data: sent }));
+    assert.equal(Number(counted[1]), [...books.paths.keys()].filter((p) => p.startsWith('data[]')).length);
+    assert.doesNotMatch(output, /only in the fake/);
   } finally {
     await target.close();
   }
