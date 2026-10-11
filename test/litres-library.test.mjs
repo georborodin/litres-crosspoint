@@ -833,6 +833,130 @@ test('a shelf without books says so', async () => {
   });
 });
 
+// --- Sorting ------------------------------------------------------------------------
+
+const idsOf = (books) => books.map((b) => String(b.id));
+const shownIds = (card) => allRows(card).map((r) => r.id);
+
+test('Recently acquired is the library\'s order, and Recently read puts Reading now first, then Finished', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    assert.deepEqual(options(card, 'litres-books-sort'),
+      [['acquired', 'Recently acquired'], ['read', 'Recently read'], ['title', 'Title'], ['author', 'Author']]);
+    assert.equal(card.el('litres-books-sort').value, 'acquired');
+    const { state } = card.fake;
+    const books = expectedBooks(state);
+    assert.deepEqual(shownIds(card), idsOf(books));
+    // Each list's own order: the most recently read first.
+    const at = (book) => readingState(state, book).at;
+    const newestFirst = (wanted) => books.filter((b) => readingState(state, b).state === wanted).sort((a, b) => at(b).localeCompare(at(a)));
+    const reading = newestFirst(READING);
+    const finished = newestFirst(FINISHED);
+    const rest = books.filter((b) => !reading.includes(b) && !finished.includes(b));
+    choose(card, 'litres-books-sort', 'read');
+    assert.deepEqual(shownIds(card), idsOf([...reading, ...finished, ...rest]));
+    choose(card, 'litres-books-sort', 'acquired');
+    assert.deepEqual(shownIds(card), idsOf(books));
+  });
+});
+
+// A library of `books`, [title, author] each, in that order, none of them
+// started. An empty author means none.
+function libraryOf(fake, books) {
+  const template = fake.state.library.find((b) => b.art_type === TEXT_BOOK);
+  const library = books.map(([title, author], i) => ({
+    ...structuredClone(template),
+    id: 7001 + i,
+    release_file_id: 8001 + i,
+    title,
+    persons: author ? [{ ...template.persons[0], full_name: author }] : [],
+    series: [],
+    read_percent: 0,
+  }));
+  fake.state.library.splice(0, fake.state.library.length, ...library);
+  return library;
+}
+
+test('Title sorts numbers by value and ё as е, and Author by name, then title, books without an author last', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const titles = () => allRows(card).map((r) => r.title);
+    choose(card, 'litres-books-sort', 'title');
+    // In Russian order, Cyrillic before Latin; an untitled book last.
+    assert.deepEqual(titles(), ['Абрикос', 'Ежи', 'Елена', 'Ёлка', 'Яблоко', 'Volume 2', 'Volume 10', 'Untitled']);
+    choose(card, 'litres-books-sort', 'author');
+    assert.deepEqual(allRows(card).map((r) => r.author + ': ' + r.title), [
+      'Ёлкин Иван: Яблоко',
+      'Anna Testova: Елена',
+      'Anna Testova: Volume 2',
+      'Anna Testova: Volume 10',
+      'Boris Primerov: Ёлка',
+      'Boris Primerov: Untitled',
+      'vera obraztsova: Ежи',
+      ': Абрикос',
+    ]);
+  }, {
+    fakeOptions: {},
+    prepare: (fake) => libraryOf(fake, [['Volume 10', 'Anna Testova'], ['Ёлка', 'Boris Primerov'], ['Volume 2', 'Anna Testova'],
+      ['Абрикос', ''], ['Ежи', 'vera obraztsova'], ['Елена', 'Anna Testova'], ['', 'Boris Primerov'], ['Яблоко', 'Ёлкин Иван']]),
+  });
+});
+
+test('books with equal keys keep the library\'s order in every sort', async () => {
+  let books;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    for (const sort of ['acquired', 'read', 'title', 'author']) {
+      choose(card, 'litres-books-sort', sort);
+      const twins = shownIds(card).filter((id) => [books[0], books[2], books[3]].some((b) => String(b.id) === id));
+      assert.deepEqual(twins, idsOf([books[0], books[2], books[3]]), sort);
+    }
+  }, {
+    fakeOptions: {},
+    prepare: (fake) => {
+      books = libraryOf(fake, [['Same Title', 'Same Author'], ['Another', 'Someone'], ['Same Title', 'Same Author'],
+        ['SAME TITLE', 'same author']]);
+    },
+  });
+});
+
+test('a search on a shelf shows that shelf\'s matches in the chosen order, and changing the order keeps both', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const collator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
+    const fold = (text) => text.toLowerCase().replace(/ё/g, 'е');
+    const unread = shelvesOf(card.fake.state).unread.filter((b) => /volume/i.test(b.title));
+    assert.ok(unread.length > 50);
+    choose(card, 'litres-books-shelf', 'unread');
+    search(card, 'volume');
+    choose(card, 'litres-books-sort', 'title');
+    const byTitle = [...unread].sort((a, b) => collator.compare(fold(a.title), fold(b.title)));
+    assert.deepEqual(shownIds(card), idsOf(byTitle));
+    assert.equal(card.el('litres-books-count').textContent, `${unread.length} of ${countOf(shelvesOf(card.fake.state).unread.length)} match.`);
+    choose(card, 'litres-books-sort', 'author');
+    const byAuthor = [...unread].sort((a, b) => collator.compare(fold(authorOf(a)), fold(authorOf(b))) ||
+      collator.compare(fold(a.title), fold(b.title)));
+    assert.deepEqual(shownIds(card), idsOf(byAuthor));
+    // The shelf and the search stay as they were.
+    assert.equal(card.el('litres-books-shelf').value, 'unread');
+    assert.equal(card.el('litres-books-search').value, 'volume');
+  });
+});
+
+test('sorting sends no request', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const requests = card.fake.requests.length;
+    const calls = card.calls.length;
+    for (const sort of ['read', 'title', 'author', 'acquired']) {
+      choose(card, 'litres-books-sort', sort);
+      allRows(card);
+    }
+    assert.equal(card.fake.requests.length, requests);
+    assert.equal(card.calls.length, calls);
+  });
+});
+
 // --- Books on the reader -----------------------------------------------------------
 
 test('books whose files are in /Litres under the reader\'s names are marked as on the reader', async () => {
