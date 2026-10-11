@@ -71,7 +71,7 @@ test('unknown routes get a bare 404 with an empty body', async () => {
 test('session ids are 32 lowercase hex characters', async () => {
   await withFake(async (fake) => {
     assert.match(fake.seededSession, /^[0-9a-f]{32}$/);
-    assert.match(fake.sessions.issue({ profile: fake.state.user }), /^[0-9a-f]{32}$/);
+    assert.match(fake.sessions.issue(fake.state.user), /^[0-9a-f]{32}$/);
   });
 });
 
@@ -88,7 +88,7 @@ for (const [name, header] of [
   ['missing', () => ({})],
   ['unknown', () => ({ 'Session-Id': '0123456789abcdef0123456789abcdef' })],
   ['revoked', (fake) => {
-    const id = fake.sessions.issue({ profile: fake.state.user });
+    const id = fake.sessions.issue(fake.state.user);
     fake.sessions.revoke(id);
     return { 'Session-Id': id };
   }],
@@ -123,7 +123,8 @@ test('the same seed gives the same data and seeded session id', async () => {
 
 test('the seeded profile is invented test data', async () => {
   const { user } = createFakeLitres().state;
-  assert.match(user.email, /@example\.invalid$/);
+  assert.match(user.profile.email, /@example\.invalid$/);
+  assert.match(user.profile.avatar_url, /^https:\/\/example\.invalid\//);
   assert.match(user.login, /^test-user-/);
 });
 

@@ -106,7 +106,7 @@ test('the plugin shows who is signed in', async () => {
       device: { sd: createSdCard({ '/.crosspoint/litres.json': JSON.stringify({ api: fake.baseUrl, sid: fake.seededSession }) }) },
     });
     await plugin.render();
-    assert.match(plugin.document.elements.who.textContent, new RegExp(fake.state.user.first_name));
+    assert.match(plugin.document.elements.who.textContent, new RegExp(fake.state.user.profile.first_name));
     assert.equal(fake.requests[0].headers['session-id'], fake.seededSession);
   } finally {
     await fake.close();
@@ -238,6 +238,9 @@ session.
 npm run contract-check
 ```
 
+Behind an HTTP proxy, add `NODE_USE_ENV_PROXY=1`: Node's `fetch` ignores `HTTPS_PROXY`
+otherwise.
+
 It sends every registered request that has no side effects, once to production and once
 to the fake:
 
@@ -247,14 +250,13 @@ to the fake:
 | `users.me` | `GET /users/me` with your session (the fake gets its seeded session) |
 
 The output is one row per request with both statuses and a verdict, then the key paths
-that differ:
+that differ. Say production changed the type of one field:
 
 ```
 Contract check: https://api.litres.ru/foundation/api against the fake API (key paths and types only; no values)
 users.me.signed-out  production 403  fake 403  match (5 key paths compared)
-users.me             production 200  fake 200  FAIL (9 key paths compared)
-    only in the fake: payload.data.login (string)
-    only in production, for information: payload.data.avatar (object)
+users.me             production 200  fake 200  FAIL (95 key paths compared)
+    types differ: payload.data.account.real (production string, fake number)
 2 requests: 1 match, 1 fail
 ```
 
