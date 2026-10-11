@@ -68,7 +68,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
 
 ## 5. The card (`plugin.js`)
 
-- [ ] 5.1 Work out each book's progress, finished state and place in Recently read from the source decision 1 names. With source B, load Litres' Reading now and Finished lists after "my books" and the archive, the same way. Verify with tests against the fake:
+- [x] 5.1 Work out each book's progress, finished state and place in Recently read from the source decision 1 names. With source B, load Litres' Reading now and Finished lists after "my books" and the archive, the same way. Verify with tests against the fake:
   - with source B, Show my books also requests both lists with `art_groups=1`, `limit=100` and the session, and follows each `after` cursor, and a failed page there fails the load as for the other lists;
   - a book only in Litres' Reading now or Finished list, added to the fake's list for the test, isn't shown;
   - no `library-page.json` is left on the SD card;
