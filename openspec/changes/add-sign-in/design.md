@@ -9,7 +9,7 @@
   - `{cfg.KEY}` is substituted only for keys present in the config file. A missing key is sent literally.
   - A browse response of 401 or 403 sends the reader back to the signed-out state.
   - Paging is by `{page}`, and one row past `page_size` means "there is a next page".
-- Litres, as observed in production:
+- Litres, as the plugin relies on it. The contract check confirms these shapes against production (task 3.3). The exception is device-code polling and its success response, which production can't produce until Litres registers the client (`prepare-release`).
   - Device-code sign-in is `POST /oauth/authorize-device`. Polling is `POST /oauth/token` with the device-code grant type.
   - Both endpoints are form-encoded, need no client secret, and answer in the usual `{status, error, payload}` envelope, not plain RFC 8628 JSON.
   - Poll outcomes are told apart by `error.type`. Pending, denied and expired are all 403. Polling faster than the interval gets 429 with `Retry-After`. There is no `slow_down`.
@@ -155,7 +155,7 @@ Alternative considered: storing the access token and sending `Authorization: Bea
 
 - [Litres may stop returning `sid` in the token response, since OAuth clients would normally use the access token.] → Covered by the contract check once the real client exists, in `prepare-release`. The fallback would be exchanging the access token for a session (`POST /auth/sessions`) in `plugin.js`, but `device.json` can't make that hop. Reader sign-in would then need a firmware change, so this is called out in the README's known gaps only if it happens.
 - [The firmware polls exactly at `interval`, while Litres rate-limits one poll per interval per code.] → An occasional 429 reads as pending, and the next poll succeeds. No user-visible effect beyond a few seconds.
-- [A denied code keeps the reader polling until it expires.] → Harmless, and capped at the 15-minute lifetime. The user can back out of the screen.
+- [A denied code keeps the reader polling until it expires.] → Harmless, and capped at the 15-minute lifetime. The README tells users to press Back. The backlog change `end-sign-in-on-denial` ends sign-in at once after Litres adds RFC 8628 error codes to its token responses.
 - [The first listed person might not be the author.] → It is for almost all text books. `device.json` can't filter by role. Accepted.
 - [A plugin update resets the API address to production.] → Documented in the README. A session from the fake is then rejected by production and the reader asks to sign in, which is the safe direction.
 - [The session file is readable by any plugin's page.] → This is true of every plugin's token on CrossPoint. The session can be revoked from the Litres account, and the README says how.
