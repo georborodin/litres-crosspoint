@@ -247,18 +247,32 @@ git diff 26ccbe2 origin/develop -- \
   freeink-sdk
 ```
 
-A change to `freeink-sdk` shows up as a new submodule commit. Diff these two files between
-the old and the new submodule commits:
+A change to `freeink-sdk` shows up as a new submodule commit. Diff these files between the
+old and the new submodule commits:
 
 ```bash
 git -C freeink-sdk diff <old> <new> -- \
   libs/network/CatalogList/src/JsonListParser.cpp \
-  libs/network/SecureNet/include/ResumableFetch.h
+  libs/network/SecureNet/include/ResumableFetch.h \
+  libs/network/SecureNet/include/SecureHttpClient.h
 ```
 
-Carry any behaviour change over to `test/harness/`, update `FIRMWARE_COMMIT` and the
-commit named in this section, and run `npm test`. A test fails if this section and
-`FIRMWARE_COMMIT` name different commits.
+Carry any behaviour change over to `test/harness/`. Update `FIRMWARE_COMMIT` and the
+commits named in this section and in "Running in the simulator", and run `npm test`. A test
+fails if those sections and `FIRMWARE_COMMIT` name different commits.
+
+Then rebuild the simulator for the new pin with `npm run simulator:setup`, and run
+`npm run simulator:check`. Newer firmware may call functions the pinned simulator doesn't
+provide yet, and then the build fails. If it does:
+
+1. Move `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs` to a simulator commit that builds
+   the new firmware.
+2. Update the simulator commit named in "Running in the simulator".
+
+The setup also stops, naming the cause, if `dev/simulator/software-renderer.patch` no
+longer applies, or if the simulator's sample build settings no longer have the lines that
+`simulatorEnvironment()` in `dev/simulator/lib.mjs` rewrites. Adjust whichever one the
+setup names.
 
 ## Running in the simulator
 
