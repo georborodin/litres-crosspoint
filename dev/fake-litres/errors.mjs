@@ -71,3 +71,28 @@ export function invalidAuthCode() {
 export function tooManyRequests(retryAfter) {
   return new ApiError(429, 'TooManyRequests', { title: 'Too many requests', detail: '' }, { 'retry-after': String(retryAfter) });
 }
+
+// File links. An unknown file id gets 404 whether or not a session is sent.
+export function fileNotFound(fileId) {
+  return new ApiError(404, 'ResourceNotFoundByID', {
+    title: 'No such resource',
+    detail: 'The fake has no file with the id ' + fileId,
+    code: 'FILE_NOT_FOUND',
+  });
+}
+
+// The refusals of a known file's link share one type and title, and differ in
+// their code.
+const refuseLink = (detail, code) => new ApiError(401, 'Unauthorized', { title: 'No link to this file', detail, code });
+
+export function anonymousAccessDenied() {
+  return refuseLink('Only a signed-in user can get a link to this file', 'ANONYMOUS_ACCESS_DENIED');
+}
+
+export function userArtNotFound() {
+  return refuseLink('The user does not own the book this file belongs to', 'USER_ART_NOT_FOUND');
+}
+
+export function downloadLimitExceeded() {
+  return refuseLink('The user has used up this book\'s downloads', 'DOWNLOAD_LIMIT_EXCEEDED');
+}
