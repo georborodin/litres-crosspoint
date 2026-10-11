@@ -67,6 +67,15 @@ test('the link points at the address the request came in on', async () => {
   });
 });
 
+test('a book without a file has no link: the file id null is unknown too', async () => {
+  await withFake(async (fake) => {
+    assert.ok(fake.state.library.some((b) => b.release_file_id === null));
+    const res = await link(fake, 'null');
+    assert.equal(res.status, 404);
+    assert.equal(res.body.error.type, 'ResourceNotFoundByID');
+  }, { generatedBooks: 5 });
+});
+
 test('an unknown file id gets 404 ResourceNotFoundByID, with or without a session', async () => {
   await withFake(async (fake) => {
     for (const sid of [fake.seededSession, '']) {

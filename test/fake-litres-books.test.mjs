@@ -5,10 +5,13 @@ import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import {
   ARCHIVED,
   AUDIOBOOK,
+  EPUB_BOOK,
   FINISHED,
   NOT_STARTED,
+  PDF_BOOK,
   READING,
   TEXT_BOOK,
+  TEXT_BOOK_TYPES,
   readingState,
 } from '../dev/fake-litres/state.mjs';
 
@@ -294,3 +297,135 @@ for (const { path, state, what } of LISTS) {
     });
   });
 }
+
+// --- The generated library ------------------------------------------------------
+
+// The books art_groups=1 lists: Litres' own format, PDF books and EPUB books.
+const isText = (book) => TEXT_BOOK_TYPES.includes(book.art_type);
+const SEEDED = createFakeLitres().state.library.length;
+
+test('the same seed and count give the same generated books in the same order', () => {
+  const a = createFakeLitres({ seed: 'same', generatedBooks: 60 }).state;
+  const b = createFakeLitres({ seed: 'same', generatedBooks: 60 }).state;
+  assert.equal(a.library.length, SEEDED + 60);
+  assert.deepEqual(a.library, b.library);
+  assert.deepEqual(a.readingStates, b.readingStates);
+  const other = createFakeLitres({ seed: 'other', generatedBooks: 60 }).state;
+  assert.notDeepEqual(other.library.slice(SEEDED).map((x) => x.id), a.library.slice(SEEDED).map((x) => x.id));
+});
+
+test('without generated books the library is the seeded one alone', () => {
+  for (const seed of ['litres-sd-plugin', 'other']) {
+    const seeded = createFakeLitres({ seed }).state;
+    assert.equal(seeded.library.length, 28);
+    assert.deepEqual(createFakeLitres({ seed, generatedBooks: 0 }).state.library, seeded.library);
+    // With them, the seeded books and their reading states stay as they are.
+    const generated = createFakeLitres({ seed, generatedBooks: 250 }).state;
+    assert.deepEqual(generated.library.slice(0, SEEDED), seeded.library);
+    for (const book of seeded.library) assert.deepEqual(readingState(generated, book), readingState(seeded, book));
+  }
+});
+
+test('the generated books hold each kind the card can\'t send, EPUB books, audiobooks and archived books', () => {
+  const { state } = createFakeLitres({ generatedBooks: 250 });
+  const generated = state.library.slice(SEEDED);
+  const archived = (book) => readingState(state, book).state === ARCHIVED;
+  // An own text book in Litres' own format the card can send, as most are.
+  const sendable = (book) => book.art_type === TEXT_BOOK && book.is_drm === false && book.release_file_id !== null &&
+    book.my_art_status === 1;
+
+  // First one of each kind the card can't send, then an EPUB book. Each
+  // differs from a sendable book in its one field.
+  const [pdf, drm, noFile, notOwn, epubBook] = generated;
+  assert.ok(sendable({ ...pdf, art_type: TEXT_BOOK }) && pdf.art_type === PDF_BOOK);
+  assert.ok(sendable({ ...drm, is_drm: false }) && drm.is_drm === true);
+  assert.ok(sendable({ ...noFile, release_file_id: 1 }) && noFile.release_file_id === null);
+  assert.ok(sendable({ ...notOwn, my_art_status: 1 }) && notOwn.my_art_status === 0);
+  assert.ok(archived(notOwn) && notOwn.is_archived);
+  assert.ok(sendable({ ...epubBook, art_type: TEXT_BOOK }) && epubBook.art_type === EPUB_BOOK);
+
+  const rest = generated.slice(5);
+  assert.ok(rest.filter((b) => sendable(b) && !archived(b)).length > 150);
+  const audio = rest.filter((b) => b.art_type === AUDIOBOOK).length;
+  const inArchive = rest.filter(archived).length;
+  assert.ok(audio >= 10 && audio <= 45, audio + ' audiobooks');
+  assert.ok(inArchive >= 10 && inArchive <= 45, inArchive + ' archived');
+  // None is being read or finished, and the item fields agree.
+  for (const book of generated) {
+    assert.ok([NOT_STARTED, ARCHIVED].includes(readingState(state, book).state), book.title);
+    assert.equal(book.is_archived, archived(book), book.title);
+    assert.equal(book.read_percent, 0, book.title);
+  }
+});
+
+test('the generated books are invented volumes by the seeded authors, shaped like the seeded books', () => {
+  const { state } = createFakeLitres({ generatedBooks: 250 });
+  const seeded = state.library.slice(0, SEEDED);
+  const generated = state.library.slice(SEEDED);
+  const authors = new Set(seeded.map((b) => b.persons[0].full_name));
+  const latin = (text) => /^[\x20-\x7e]+$/.test(text);
+  assert.ok(generated.every((b) => authors.has(b.persons[0].full_name) && b.persons[0].role === 'author'));
+  assert.ok(generated.every((b) => /(Volume|Том) \d+$/.test(b.title)), 'every title is a numbered volume');
+  assert.ok(generated.some((b) => latin(b.title)) && generated.some((b) => /[а-яё]/i.test(b.title)));
+  // Archived ones follow the seeded books in the reader's Archive list, so
+  // they stay in English.
+  assert.ok(generated.filter((b) => b.is_archived).every((b) => latin(b.title)));
+  // Some file names run past the reader's 100 bytes.
+  assert.ok(generated.some((b) => Buffer.byteLength(`${b.persons[0].full_name} - ${b.title}.epub`) > 100));
+  // No two books share an id, a file id, or an author and title.
+  const all = state.library;
+  assert.equal(new Set(all.map((b) => b.id)).size, all.length);
+  assert.equal(new Set(all.filter((b) => b.release_file_id !== null).map((b) => b.release_file_id)).size, all.length - 1);
+  assert.equal(new Set(all.map((b) => b.persons[0].full_name + ' - ' + b.title)).size, all.length);
+  // The same keys as a seeded book of the same kind, so the contract check
+  // sees one item shape.
+  const keys = (book) => Object.keys(book).join(',');
+  for (const book of generated) {
+    const like = seeded.find((b) => (b.art_type === AUDIOBOOK) === (book.art_type === AUDIOBOOK));
+    assert.equal(keys(book), keys(like), book.title);
+    assert.equal(book.persons.length, like.persons.length, book.title);
+  }
+});
+
+test('each list starts with the books it holds without the generated ones, in the same order', async () => {
+  await withFake(async (plain) => {
+    await withFake(async (big) => {
+      for (const path of ['', '/in-progress', '/finished', '/archive']) {
+        for (const query of ['?art_groups=1&limit=100', '?limit=100']) {
+          const ids = async (fake) => (await walk(fake, path, query)).flatMap((p) => p.data.map((b) => b.id));
+          const without = await ids(plain);
+          const withGenerated = await ids(big);
+          assert.deepEqual(withGenerated.slice(0, without.length), without, path + query);
+          // Nothing generated is being read or finished.
+          if (path === '/in-progress' || path === '/finished') assert.deepEqual(withGenerated, without, path + query);
+          else assert.ok(withGenerated.length > without.length, path + query);
+        }
+      }
+    }, { generatedBooks: 250 });
+  });
+});
+
+test('with 250 generated books, my books spans pages of 100 that hold every text book once', async () => {
+  await withFake(async (fake) => {
+    const pages = await walk(fake, '', '?art_groups=1&limit=100');
+    assert.ok(pages.length > 1, pages.length + ' pages');
+    assert.ok(pages.slice(0, -1).every((p) => p.data.length === 100));
+    const ids = pages.flatMap((p) => p.data.map((b) => b.id));
+    assert.equal(new Set(ids).size, ids.length, 'no book is repeated');
+    assert.deepEqual(ids, recent(fake.state).filter(isText).map((b) => b.id));
+  }, { generatedBooks: 250 });
+});
+
+test('art_groups=1 lists PDF and EPUB books with the text books, and no audiobook', async () => {
+  await withFake(async (fake) => {
+    for (const path of ['', '/archive']) {
+      const books = (await walk(fake, path, '?art_groups=1&limit=100')).flatMap((p) => p.data);
+      assert.ok(books.length > 0 && books.every(isText), path);
+    }
+    const mine = (await walk(fake, '', '?art_groups=1&limit=100')).flatMap((p) => p.data);
+    assert.ok(mine.some((b) => b.art_type === PDF_BOOK), 'a PDF book');
+    assert.ok(mine.some((b) => b.art_type === EPUB_BOOK), 'an EPUB book');
+    const audio = (await walk(fake, '', '?art_groups=2&limit=100')).flatMap((p) => p.data);
+    assert.ok(audio.length > 0 && audio.every((b) => b.art_type === AUDIOBOOK));
+  }, { generatedBooks: 250 });
+});

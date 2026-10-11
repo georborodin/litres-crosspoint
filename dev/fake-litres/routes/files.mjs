@@ -24,7 +24,7 @@ export function register(router, { state, sessions, pages, options }) {
   // The checks run in production's order. The session is checked here, since
   // the router's session gate answers 403 where this endpoint answers 401.
   router.add('GET', '/arts/files/:fileId/link', (ctx) => {
-    const book = state.library.find((b) => String(b.release_file_id) === ctx.params.fileId);
+    const book = state.library.find((b) => b.release_file_id !== null && String(b.release_file_id) === ctx.params.fileId);
     if (!book) throw fileNotFound(ctx.params.fileId);
     const user = sessions.lookup(ctx.headers['session-id']);
     if (!user) throw anonymousAccessDenied();
