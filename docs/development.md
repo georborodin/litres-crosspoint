@@ -260,6 +260,47 @@ Carry any behaviour change over to `test/harness/`, update `FIRMWARE_COMMIT` and
 commit named in this section, and run `npm test`. A test fails if this section and
 `FIRMWARE_COMMIT` name different commits.
 
+## Running in the simulator
+
+[crosspoint-simulator](https://github.com/crosspoint-reader/crosspoint-simulator) compiles
+the reader's firmware for your computer and shows the reader's screen in a window. The
+setup builds it from the firmware commit the `device.json` checker models, so the plugin
+runs on the same firmware code it meets on a reader: its `device.json` screens on the
+simulated reader, and its card on the simulated reader's web UI. None of this is part of
+`npm test`.
+
+### Setup
+
+You need git, curl, a C++ compiler, [uv](https://docs.astral.sh/uv/) and SDL2
+(`brew install sdl2` on macOS). It has been tested on macOS only. Linux should work, since
+the setup picks the simulator's Linux build settings there.
+
+```bash
+npm run simulator:setup
+```
+
+fetches the pinned sources and builds the simulator in `~/.cache/litres-sd-plugin/simulator`,
+or in `$LITRES_SIM_DIR` if you set it. The first run takes a few minutes. Later runs reuse
+what is already there, and only rebuild what changed. The setup uses:
+
+- the firmware at `26ccbe2816dd8a9b2b4f5c89ffaac6f1afbdaedd` (`FIRMWARE_COMMIT`), with its
+  `freeink-sdk` submodule;
+- the simulator at `1915ee0a15564c3f49d74fa2334f773f282c5364` (`SIMULATOR_COMMIT` in
+  `dev/simulator/lib.mjs`);
+- PlatformIO 6.2.0 on Python 3.13, run through `uvx`, with its packages in the cache.
+
+It applies two fixes the pinned sources need, without changing the firmware's tracked
+files:
+
+- `platformio.local.ini` in the firmware checkout holds the simulator's sample build
+  settings for your OS, plus `-include sys/time.h`. The simulator's `esp_sntp.h` stand-in
+  lacks that include, and the firmware's `lib/TrustedTime` needs it.
+- `dev/simulator/software-renderer.patch` lets the simulator fall back to SDL's software
+  renderer, so it can run without a window (`SDL_VIDEODRIVER=dummy`) and still save
+  screenshots.
+
+The setup owns its checkouts in the cache: moving a pin discards any edits made there.
+
 ## Contract check
 
 The fake is only useful while it answers like production. The contract check sends the

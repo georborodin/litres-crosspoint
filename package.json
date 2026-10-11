@@ -10,6 +10,7 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\"",
     "fake": "node dev/fake-litres/cli.mjs",
-    "contract-check": "node dev/contract-check/cli.mjs"
+    "contract-check": "node dev/contract-check/cli.mjs",
+    "simulator:setup": "node dev/simulator/setup.mjs"
   }
 }

@@ -1,0 +1,14 @@
+diff --git a/src/HalDisplay.cpp b/src/HalDisplay.cpp
+index d040778..a7dd3c9 100644
+--- a/src/HalDisplay.cpp
++++ b/src/HalDisplay.cpp
+@@ -342,6 +342,9 @@ void HalDisplay::begin() {
+                             SDL_WINDOWPOS_UNDEFINED, winW, winH,
+                             SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI);
+   sdl_renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
++  // Headless runs (SDL_VIDEODRIVER=dummy) have no accelerated renderer.
++  if (!sdl_renderer)
++    sdl_renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+ 
+   // Keep all rendering logic in logical (winW×winH) coordinates; SDL maps to
+   // drawable pixels.
