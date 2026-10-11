@@ -60,7 +60,8 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - an empty "production" Recent list reports the details requests as not compared;
   - the output holds no book id.
 - [x] 3.3 Add the new requests to the table in "Contract check" in `docs/development.md`. Verify with the test that checks the table lists exactly the registered names.
-- [ ] 3.4 With the developer's session, the developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check`. Align the fake with every difference it reports, including key paths only production has, and update this change's deltas if a status or error type changes. Record the outcome here. Done when the run passes.
+- [x] 3.4 With the developer's session, the developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check`. Align the fake with every difference it reports, including key paths only production has, and update this change's deltas if a status or error type changes. Record the outcome here. Done when the run passes.
+  - Outcome on 2026-10-12: the developer ran the default check against production with their session, and all 22 requests matched. Production served both reading lists at 100 per page, and the first Recent book's cover from its cover host as an image. Only `arts.details` listed key paths only production has: the elements of `linked_arts`, `series`, `alternative_versions` and `is_available_with_litres_subscription_plans`. The fake's details now link one invented other edition, with production's keys and `linked_art_group` `re_releases`, and list one subscription plan. Series and alternative versions are on other fake books, where the list requests compare them; the fake's first Recent book has neither. No status or error type changed, so the deltas stay as they are.
 
 ## 4. The `plugin.js` harness
 
@@ -123,13 +124,14 @@ Each task follows "Questions for production" in `design.md`. The developer looks
 - [x] 7.2 Run `npm run simulator:check` and look at its screenshots of the covers, a shelf and a book's details. Then take a screenshot of the card's library at a phone's width, 390 px, and confirm the rows fit without scrolling sideways. Record the outcome here.
   - Outcome on 2026-10-12, firmware `26ccbe2` and simulator `1915ee0`: `npm run simulator:check` passed all nine steps in one run of five, and "web UI library" took about 8.5 s. Each of the other four failed on one request whose query or form fields the simulator's web server lost. Each such request arrived within a few milliseconds of the simulator restarting its WebSocket server after a relay or a fetch, and its log shows the request with nothing done for it. The lost requests were the session check after the card's sign-in, a page of Reading now or of Finished (twice, once in "web UI send"), and the listing of `/Litres`, which it answered with the root. The sign-in step is unchanged by this change; loading the library now makes five fetches instead of three, so it meets the race more often. "Running in the simulator" now describes it.
   - The screenshots of the passing run show the covers with the series and progress lines, the Reading now shelf with its six books, and a book's details with its annotation, genres, year and EPUB size. In the simulator's web UI at 390 px wide, with a book's details open, the page was 390 px wide to scroll and no element of the card's library reached past it: titles wrap beside their covers, and the shelf and sort menus fit on one line.
-- [ ] 7.3 The developer runs `npm run simulator -- --production` with their test client id and loads the library on the card, which uses no download. They confirm that:
+- [x] 7.3 The developer runs `npm run simulator -- --production` with their test client id and loads the library on the card, which uses no download. They confirm that:
   - covers show, from the host task 1.2 found;
   - each shelf's count matches what Litres shows for the list of that name, less archived books;
   - Recently read and the progress on a few books they know look right;
   - a book's details show its annotation, genres and EPUB size, and the simulator's log holds no file-link request.
 
   Remind the developer to sign out on the card afterwards, since the production card keeps a live session. Record the outcome here.
+  - Outcome on 2026-10-12: the developer ran `npm run simulator -- --production` with their test client id, loaded the library on the card, and reported that it works. The simulator's log shows "my books", the archive, Reading now and Finished at 100 per page, one page each, then the details and files of two books, one request each, and no file-link request. The developer was reminded to sign out on the card.
 
 ## Workflow follow-up
 
