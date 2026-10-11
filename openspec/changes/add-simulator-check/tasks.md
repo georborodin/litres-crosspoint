@@ -34,15 +34,15 @@
 
 ## 4. Scripted check
 
-- [ ] 4.1 Add `dev/simulator/browser.mjs`, which drives headless Chrome (found in the usual places, or `$CHROME`) over the DevTools protocol with Node built-ins only. It opens a page, reads and clicks elements by id, and takes screenshots. Verify by driving the Litres card on the simulator's web UI.
-- [ ] 4.2 Add `npm run simulator:check` (`dev/simulator/check.mjs`). It covers:
+- [x] 4.1 Add `dev/simulator/browser.mjs`, which drives headless Chrome (found in the usual places, or `$CHROME`) over the DevTools protocol with Node built-ins only. It opens a page, reads and clicks elements by id, and takes screenshots. Verify by driving the Litres card on the simulator's web UI.
+- [x] 4.2 Add `npm run simulator:check` (`dev/simulator/check.mjs`). It covers:
   - five phases: reader sign-in, web sign-out, the reader signed out, web sign-in, and the reader listing books;
   - assertions on the fake's request log and on the session file;
   - screenshots in `checks/<time>/`;
-  - `--reader-only`;
+  - `--reader-only`, and `--plugin <dir>` to check another copy of the plugin;
   - a non-zero exit that names the failing step.
 
-  Verify that it passes, that it fails and names the step when the card's settings point at a dead address, and that `--reader-only` runs without Chrome.
+  Verify that it passes, that it fails and names the step for a plugin copy whose `device.json` can't store the session, and that `--reader-only` runs without Chrome.
 - [ ] 4.3 Add the check to the docs section: what each phase verifies, where the screenshots go, and the simulator's fidelity gaps. Verify the documented command as written.
 
 ## 5. Integration

@@ -99,11 +99,11 @@ export const PRODUCTION_API = 'https://api.litres.ru/foundation/api';
 export const PLUGIN_DIR = path.join('fs_', '.crosspoint', 'plugins', 'litres');
 export const SESSION_FILE = path.join('fs_', '.crosspoint', 'litres-session.json');
 
-// Installs the plugin's current files on the simulated SD card at `sdRoot`
-// (the folder the simulator runs in), with config.json for `api` and
-// `clientId`. The session file isn't touched.
-export function installPlugin(sdRoot, { api, clientId }, repoRoot = REPO_ROOT) {
-  const source = path.join(repoRoot, 'litres');
+// Installs the plugin's files from `source` (the repository's litres/ by
+// default) on the simulated SD card at `sdRoot`, the folder the simulator
+// runs in, with config.json for `api` and `clientId`. The session file
+// isn't touched.
+export function installPlugin(sdRoot, { api, clientId }, source = path.join(REPO_ROOT, 'litres')) {
   const target = path.join(sdRoot, PLUGIN_DIR);
   mkdirSync(target, { recursive: true });
   for (const entry of readdirSync(source, { withFileTypes: true })) {
@@ -111,4 +111,20 @@ export function installPlugin(sdRoot, { api, clientId }, repoRoot = REPO_ROOT) {
   }
   writeFileSync(path.join(target, 'config.json'), JSON.stringify({ api, client_id: String(clientId) }) + '\n');
   return target;
+}
+
+// Runs the steps in order and stops at the first that throws. Returns the
+// exit status: 0 when every step passed, 1 otherwise.
+export async function runSteps(steps, out = console.log) {
+  for (const { name, run } of steps) {
+    const start = Date.now();
+    try {
+      await run();
+    } catch (err) {
+      out(`FAIL  ${name}: ${err.message}`);
+      return 1;
+    }
+    out(`PASS  ${name} (${((Date.now() - start) / 1000).toFixed(1)} s)`);
+  }
+  return 0;
 }
