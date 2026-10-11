@@ -40,7 +40,7 @@
 
 ## 6. Plugin documentation
 
-- [ ] 6.1 Add `litres/README.md` covering what the plugin does in this release, signing in on the reader (QR) or in the web UI, signing out and revoking the device from the Litres account, the API address setting and that updates reset it, the placeholder client meaning that sign-in against production doesn't work yet, and that the plugin is unofficial. Verify that every file and path it names exists in `litres/`.
+- [ ] 6.1 Add `litres/README.md` covering what the plugin does in this release, signing in on the reader (QR) or in the web UI, pressing Back on the reader after denying a request on Litres (it otherwise waits until the code expires), signing out and revoking the device from the Litres account, the API address setting and that updates reset it, the placeholder client meaning that sign-in against production doesn't work yet, and that the plugin is unofficial. Verify that every file and path it names exists in `litres/`.
 - [ ] 6.2 Bump `litres/manifest.json` to `0.2.0`. Verify with `npm test` (the manifest contract test).
 
 ## 7. Integration
