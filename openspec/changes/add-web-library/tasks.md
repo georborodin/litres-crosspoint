@@ -22,7 +22,7 @@
 
 ## 3. Contract check
 
-- [ ] 3.1 Hand `resolve.pick` the whole payload, and register `users.me.arts.library`, `users.me.arts.archive.library` and `users.me.arts.library.next-page` in `dev/contract-check/registry.mjs`, all side-effect-free, per design §10. Verify with tests against two fakes:
+- [x] 3.1 Hand `resolve.pick` the whole payload, and register `users.me.arts.library`, `users.me.arts.archive.library` and `users.me.arts.library.next-page` in `dev/contract-check/registry.mjs`, all side-effect-free, per design §10. Verify with tests against two fakes:
   - all three requests match;
   - with 250 generated books on both fakes, the next page is compared;
   - a "production" library with one text book reports `users.me.arts.library.next-page` as not compared, and the run doesn't fail;
@@ -33,7 +33,7 @@
   - If a status or an error type changes, update this change's deltas to match.
 
   Record the outcome here. Done when the run passes.
-- [ ] 3.3 Add the three requests to the request table in "Contract check" in `docs/development.md`. Verify with the test that checks the table lists exactly the registered names.
+- [x] 3.3 Add the three requests to the request table in "Contract check" in `docs/development.md`. Verify with the test that checks the table lists exactly the registered names.
 
 ## 4. The `plugin.js` harness
 

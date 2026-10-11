@@ -580,6 +580,9 @@ to the fake:
 | `users.me.arts.finished.signed-out` | the same without `Session-Id` |
 | `users.me.arts.archive` | `GET /users/me/arts/archive?art_groups=1&limit=16`, the reader's Archive list, with your session |
 | `users.me.arts.archive.signed-out` | the same without `Session-Id` |
+| `users.me.arts.library` | `GET /users/me/arts?art_groups=1&limit=100`, a page of the web UI card's library, with your session |
+| `users.me.arts.archive.library` | `GET /users/me/arts/archive?art_groups=1&limit=100`, a page of the card's library from the archive, with your session |
+| `users.me.arts.library.next-page` | the card's "my books" page from the `after` cursor of each server's own first page, with your session |
 | `arts.files.link.unknown-file` | `GET /arts/files/2147483647/link?extension=epub`, the reader's file-link request for a file id neither server has, without `Session-Id` |
 | `arts.files.link.signed-out` | the reader's file-link request for the first book in each server's Recent list, without `Session-Id` |
 | `arts.files.link` | the reader's file-link request for one of your books, with your session, then the file; only when you name it (see below) |
@@ -594,6 +597,12 @@ client.
 books with your session and takes the first one; the fake does the same with its own
 books. The link request itself goes without a session, so no download is counted. When
 your Recent list is empty, the request is reported as not compared, and doesn't fail the
+run.
+
+`users.me.arts.library.next-page` needs a cursor, so the check first asks each server for
+"my books" one text book at a time (`limit=1`), and takes the `after` cursor from that
+page's next page, as the card does. When your "my books" holds one text book or none,
+there is no next page, and the request is reported as not compared without failing the
 run.
 
 The output is one row per request with both statuses and a verdict, then the key paths
@@ -614,11 +623,15 @@ users.me.arts.finished.signed-out      production 403  fake 403  match (5 key pa
 users.me.arts.archive                  production 200  fake 200  match (8 key paths compared)
     not compared: 135 key paths below lists production returned empty
 users.me.arts.archive.signed-out       production 403  fake 403  match (5 key paths compared)
+users.me.arts.library                  production 200  fake 200  match (143 key paths compared)
+users.me.arts.archive.library          production 200  fake 200  match (8 key paths compared)
+    not compared: 135 key paths below lists production returned empty
+users.me.arts.library.next-page        production 200  fake 200  match (143 key paths compared)
 arts.files.link.unknown-file           production 404  fake 404  match (7 key paths compared)
 arts.files.link.signed-out             production 401  fake 401  match (7 key paths compared)
 auth.logout.signed-out                 production 403  fake 403  match (5 key paths compared)
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
-14 requests: 13 match, 1 fail
+17 requests: 16 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
@@ -635,7 +648,7 @@ item shape, so a list that is empty in your account is covered by the others.
 
 The check exits with status 0 only when no request fails. The output contains only
 request names, statuses, key paths, types and counts. It never shows response values,
-response headers, your session id, file ids or signed URLs.
+response headers, your session id, file ids, cursors or signed URLs.
 
 ### Checking a download
 
