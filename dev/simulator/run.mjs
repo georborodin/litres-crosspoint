@@ -1,9 +1,10 @@
-// npm run simulator -- [--approve] [--port <n>]
+// npm run simulator -- [--approve] [--port <n>] [--generated-books <n>]
 // npm run simulator -- --production [--client-id <id>]
 // Opens the simulator in a window with the plugin's current files on its SD
-// card: against a fake API it starts (the default), or against production
-// with a client id you supply (--client-id or LITRES_CLIENT_ID). See
-// docs/development.md, "Running in the simulator".
+// card: against a fake API it starts (the default), optionally with n
+// generated books in its library, or against production with a client id you
+// supply (--client-id or LITRES_CLIENT_ID). See docs/development.md, "Running
+// in the simulator".
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,12 +21,23 @@ const { values } = parseArgs({
     'client-id': { type: 'string' },
     approve: { type: 'boolean', default: false },
     port: { type: 'string', default: '8787' },
+    'generated-books': { type: 'string' },
   },
 });
 
 const paths = layout(cacheDir());
 if (!existsSync(paths.binary)) {
   console.error('The simulator isn\'t built yet. Run: npm run simulator:setup');
+  process.exit(2);
+}
+
+const generatedBooks = Number(values['generated-books'] || 0);
+if (!Number.isInteger(generatedBooks) || generatedBooks < 0) {
+  console.error('--generated-books must be a whole number from 0 up');
+  process.exit(2);
+}
+if (values.production && values['generated-books'] !== undefined) {
+  console.error('--generated-books is for the fake API; production has your own library.');
   process.exit(2);
 }
 
@@ -40,7 +52,7 @@ if (values.production) {
   }
   target = { name: 'production', api: PRODUCTION_API, clientId };
 } else {
-  fake = createFakeLitres();
+  fake = createFakeLitres({ generatedBooks });
   const port = Number(values.port);
   await fake.listen(port, '127.0.0.1');
   target = { name: 'fake', api: fake.baseUrl, clientId: PLACEHOLDER_CLIENT_ID };
@@ -64,7 +76,8 @@ const simulator = spawn(paths.binary, [], { cwd: sd, stdio: ['ignore', log, log]
 closeSync(log);
 
 const webPort = process.env.CROSSPOINT_SIM_HTTP_PORT || '8080';
-console.log(`Simulator running against ${target.name === 'fake' ? 'the fake API at ' + target.api : 'production'}.`);
+console.log(`Simulator running against ${target.name === 'fake' ? 'the fake API at ' + target.api : 'production'}` +
+  (generatedBooks ? `, with ${generatedBooks} generated books` : '') + '.');
 console.log('  Keys: arrows move, Return selects, Escape goes back.');
 console.log('  The plugin: Down, Down, Return for Plugins, then Return for Litres.');
 console.log(`  Web UI: open File Transfer > Create Hotspot, then http://127.0.0.1:${webPort}/settings`);

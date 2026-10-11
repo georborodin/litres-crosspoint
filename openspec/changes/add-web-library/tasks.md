@@ -102,7 +102,7 @@
 
 ## 7. Simulator check
 
-- [ ] 7.1 Add `--generated-books <n>` to `npm run simulator` and pass it to the fake. Verify by running `npm run simulator -- --generated-books 250`, opening the card in a browser, loading the library and finding the generated books in it.
+- [x] 7.1 Add `--generated-books <n>` to `npm run simulator` and pass it to the fake. Verify by running `npm run simulator -- --generated-books 250`, opening the card in a browser, loading the library and finding the generated books in it.
 - [ ] 7.2 Add the steps "web UI library" and "web UI send" to `dev/simulator/check.mjs` after "web UI sign-in", against a fake with 150 generated books, per design §12. Give `dev/simulator/browser.mjs` a click by CSS selector and typing into a field. Verify:
   - the check passes;
   - it fails naming "web UI library" for a plugin copy (`--plugin`) whose `plugin.js` is 0.3.0's;
