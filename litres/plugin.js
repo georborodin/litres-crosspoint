@@ -254,6 +254,25 @@
 
   const countText = (n) => n + (n === 1 ? ' book' : ' books');
 
+  // The shelves the card offers, All first. Every book is on All and on one
+  // of the others.
+  const SHELVES = [
+    ['all', 'All'],
+    ['reading', 'Reading now'],
+    ['unread', 'Not started'],
+    ['finished', 'Finished'],
+    ['archive', 'Archive'],
+  ];
+
+  // A book's shelf: an archived book stays with the archive, as on the
+  // reader, whatever its reading state. Otherwise Litres' Finished list puts
+  // it on Finished, and its Reading now list on Reading now.
+  function shelfOf(book) {
+    if (book.archived) return 'archive';
+    if (book.finishedRank >= 0) return 'finished';
+    return book.readingRank >= 0 ? 'reading' : 'unread';
+  }
+
   // How far the user has read a book: "Finished" for one in Litres' Finished
   // list, a whole percent from 1 to 99 for any other they have started, or ''.
   function progressText(book) {
@@ -282,6 +301,7 @@
     const queue = [];
     let draining = null;
     let query = '';
+    let shelf = 'all';
     let shown = SHOWN;
 
     container.innerHTML = [
@@ -643,6 +663,7 @@
       if (!loaded) return libraryFailed(run);
       const files = await readerFiles();
       if (run !== libraryRun) return;
+      for (const book of books) book.shelf = shelfOf(book);
       library = { books, byId, files };
       showLibrary();
     }
@@ -671,16 +692,26 @@
         return;
       }
       query = '';
+      shelf = 'all';
       shown = SHOWN;
+      const count = (id) => (id === 'all' ? library.books : library.books.filter((book) => book.shelf === id)).length;
+      const shelves = SHELVES.map(([id, label]) => '<option value="' + id + '">' + label + ' (' + count(id) + ')</option>');
       showLibraryHtml('<h3>Your books</h3>' +
         '<p>Each send uses one of the book\'s downloads on Litres.</p>' +
         '<p><input id="litres-books-search" type="search" size="40" placeholder="Search by title or author"></p>' +
+        '<p><label>Shelf: <select id="litres-books-shelf">' + shelves.join('') + '</select></label></p>' +
         '<p id="litres-books-count"></p>' +
         '<div id="litres-books-list"></div>' +
         '<p><button id="litres-books-more">Show more</button> <button id="litres-books-refresh">Refresh</button></p>');
       el('litres-books-search').value = '';
       el('litres-books-search').oninput = () => {
         query = el('litres-books-search').value;
+        shown = SHOWN;
+        renderBooks();
+      };
+      el('litres-books-shelf').value = shelf;
+      el('litres-books-shelf').onchange = () => {
+        shelf = el('litres-books-shelf').value;
         shown = SHOWN;
         renderBooks();
       };
@@ -731,14 +762,15 @@
         '<span data-status>' + status + '</span></div></div>';
     }
 
-    // The books matching the search, SHOWN more at a time. Searching sends
-    // no request.
+    // The books on the chosen shelf that match the search, SHOWN more at a
+    // time. Choosing a shelf and searching send no request.
     function renderBooks() {
       if (!library || container.isConnected === false) return;
       const text = fold(query.trim());
-      const found = text ? library.books.filter((book) => book.text.includes(text)) : library.books;
-      const total = countText(library.books.length);
-      el('litres-books-count').textContent = !text ? total + '.'
+      const onShelf = shelf === 'all' ? library.books : library.books.filter((book) => book.shelf === shelf);
+      const found = text ? onShelf.filter((book) => book.text.includes(text)) : onShelf;
+      const total = countText(onShelf.length);
+      el('litres-books-count').textContent = !onShelf.length ? 'No books on this shelf.' : !text ? total + '.'
         : found.length ? found.length + ' of ' + total + ' match.' : 'No book matches your search.';
       el('litres-books-list').innerHTML = found.slice(0, shown).map(rowHtml).join('');
       el('litres-books-more').hidden = found.length <= shown;

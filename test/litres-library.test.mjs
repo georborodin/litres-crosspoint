@@ -27,7 +27,7 @@ const IDS = [
   'litres-account', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
   'litres-signin', 'litres-signout', 'litres-cancel', 'litres-retry',
   'litres-library', 'litres-books-load', 'litres-books-status', 'litres-books-search', 'litres-books-count',
-  'litres-books-list', 'litres-books-more', 'litres-books-refresh',
+  'litres-books-list', 'litres-books-more', 'litres-books-refresh', 'litres-books-shelf', 'litres-books-sort',
 ];
 const COST = "Each send uses one of the book's downloads on Litres.";
 const PRODUCTION = 'https://api.litres.ru/foundation/api';
@@ -718,6 +718,117 @@ test('a row names its book\'s series, with the number when Litres gives one', as
         read_percent: 0,
         series: [{ ...entry, name: 'First Series', art_order: 2 }, { ...entry, name: 'Second', art_order: 5 }],
       });
+    },
+  });
+});
+
+// --- Shelves ------------------------------------------------------------------------
+
+// The options of a select on the card, as [value, label].
+function options(card, id) {
+  const select = new RegExp(`<select id="${id}">(.*?)</select>`).exec(card.library())[1];
+  return [...select.matchAll(/<option value="([^"]*)">(.*?)<\/option>/g)].map(([, value, label]) => [value, decode(label)]);
+}
+
+// Chooses an option, as the browser does: the select's value, then change.
+function choose(card, id, value) {
+  card.el(id).value = value;
+  return card.el(id).onchange();
+}
+
+const countOf = (n) => n + (n === 1 ? ' book' : ' books');
+
+// The fake's text books on each shelf, in the library's order.
+function shelvesOf(state) {
+  const books = expectedBooks(state);
+  const on = (wanted) => books.filter((book) => readingState(state, book).state === wanted);
+  return { all: books, reading: on(READING), unread: on(NOT_STARTED), finished: on(FINISHED), archive: on(ARCHIVED) };
+}
+
+test('when the library loads, All is chosen, and each shelf shows how many books it holds', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const expected = shelvesOf(card.fake.state);
+    assert.deepEqual(options(card, 'litres-books-shelf'), [
+      ['all', `All (${expected.all.length})`],
+      ['reading', `Reading now (${expected.reading.length})`],
+      ['unread', `Not started (${expected.unread.length})`],
+      ['finished', `Finished (${expected.finished.length})`],
+      ['archive', `Archive (${expected.archive.length})`],
+    ]);
+    assert.equal(card.el('litres-books-shelf').value, 'all');
+    assert.equal(expected.reading.length + expected.unread.length + expected.finished.length + expected.archive.length,
+      expected.all.length);
+    assert.ok(expected.reading.length > 0 && expected.finished.length > 0 && expected.archive.length > 0);
+  });
+});
+
+test('each shelf shows the books of Litres\' list of that name, less archived ones, and Archive the archived ones', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const requests = card.fake.requests.length;
+    const calls = card.calls.length;
+    for (const [id, books] of Object.entries(shelvesOf(card.fake.state))) {
+      choose(card, 'litres-books-shelf', id);
+      assert.deepEqual(allRows(card).map((r) => r.id), books.map((b) => String(b.id)), id);
+      assert.equal(card.el('litres-books-count').textContent, countOf(books.length) + '.', id);
+    }
+    // Choosing a shelf sends nothing.
+    assert.equal(card.fake.requests.length, requests);
+    assert.equal(card.calls.length, calls);
+  });
+});
+
+test('an archived book in Litres\' Reading now or Finished list is on Archive alone', async () => {
+  let reading;
+  let finished;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const on = (id) => {
+      choose(card, 'litres-books-shelf', id);
+      return allRows(card).map((r) => r.id);
+    };
+    for (const book of [reading, finished]) {
+      assert.ok(on('archive').includes(String(book.id)), book.title);
+      for (const other of ['reading', 'unread', 'finished']) assert.ok(!on(other).includes(String(book.id)), other);
+      assert.equal(on('all').filter((id) => id === String(book.id)).length, 1);
+    }
+    // The archived book Litres counts as finished still says so.
+    assert.equal(rowOf(card, finished).about, 'Finished');
+  }, {
+    api: (fake) => fake.baseUrl + '/proxy',
+    prepare: (fake) => {
+      [reading, finished] = fake.state.library.filter((b) => b.is_archived && b.my_art_status === 1 && b.art_type === TEXT_BOOK);
+      const lists = { '/proxy/users/me/arts/in-progress': reading, '/proxy/users/me/arts/finished': finished };
+      proxy(fake, async (ctx) => {
+        if (!(ctx.path in lists)) return null;
+        const res = await fetch(fake.baseUrl + ctx.path.slice('/proxy'.length) + '?' + ctx.query, {
+          headers: { 'session-id': ctx.headers['session-id'] },
+        });
+        const { payload } = await res.json();
+        return pageOf([lists[ctx.path], ...payload.data], null);
+      });
+    },
+  });
+});
+
+test('a shelf without books says so', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    assert.deepEqual(options(card, 'litres-books-shelf').find(([id]) => id === 'finished'), ['finished', 'Finished (0)']);
+    choose(card, 'litres-books-shelf', 'finished');
+    assert.equal(card.el('litres-books-count').textContent, 'No books on this shelf.');
+    assert.deepEqual(rows(card), []);
+    assert.equal(card.el('litres-books-more').hidden, true);
+    // A search there says the same.
+    search(card, 'tolstoy');
+    assert.equal(card.el('litres-books-count').textContent, 'No books on this shelf.');
+  }, {
+    // A user who has finished nothing.
+    prepare: (fake) => {
+      for (const [id, { state }] of fake.state.readingStates) {
+        if (state === FINISHED) fake.state.readingStates.set(id, { state: NOT_STARTED, at: null });
+      }
     },
   });
 });

@@ -84,7 +84,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - a book being read says "43% read" for 43, a finished book says "Finished" also below 100, and a book at 0 shows no progress;
   - a numbered book in a series shows "Russian Classics, book 3", a book in the series without numbers shows its name alone, and a book in no series shows none;
   - a book with neither has no second line.
-- [ ] 5.4 Add the shelves, per design §2. Verify with tests against the fake with generated books:
+- [x] 5.4 Add the shelves, per design §2. Verify with tests against the fake with generated books:
   - when the library loads, All is chosen and each option shows its count, and the four other counts add up to All's;
   - each shelf shows the books of the fake's matching list, less archived ones, and Archive the archived books;
   - an archived book in Litres' Reading now or Finished list is on Archive alone, using a test fake that puts one there;
