@@ -26,15 +26,15 @@ Tests and the fake's LAN mode SHALL be able to add a given number of generated b
 - **THEN** it serves the seeded library alone
 
 ### Requirement: Kinds of books in the generated library
-The generated library SHALL include text books in Litres' own format, audiobooks and archived books, and at least one of each kind of book the web UI card can't send: a PDF book, a DRM-protected book, a book without a file, and a book Litres doesn't mark as the user's own. Each SHALL carry the item fields production gives such a book.
+The generated library SHALL include text books in Litres' own format, EPUB books, audiobooks and archived books, and at least one of each kind of book the web UI card can't send: a PDF book, a DRM-protected book, a book without a file, and a book Litres doesn't mark as the user's own. Each SHALL carry the item fields production gives such a book.
 
 #### Scenario: Each kind
 - **WHEN** the generated books are listed
-- **THEN** they include text books in Litres' own format, audiobooks and archived books, and at least one PDF book, one DRM-protected book, one book without a file and one book not marked as the user's own
+- **THEN** they include text books in Litres' own format, EPUB books, audiobooks and archived books, and at least one PDF book, one DRM-protected book, one book without a file and one book not marked as the user's own
 
-### Requirement: PDF books in the text-books filter
-The `art_groups` filter SHALL count PDF books as text books, as production does.
+### Requirement: PDF and EPUB books in the text-books filter
+The `art_groups` filter SHALL count PDF books and EPUB books as text books, as production does.
 
 #### Scenario: Listing text books
 - **WHEN** a client lists the user's books with `art_groups=1`
-- **THEN** PDF books are among them, and audiobooks aren't
+- **THEN** PDF books and EPUB books are among them, and audiobooks aren't
