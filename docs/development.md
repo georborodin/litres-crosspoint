@@ -321,7 +321,7 @@ Contract check: https://api.litres.ru/foundation/api against the fake API (key p
 users.me.signed-out                    production 403  fake 403  match (5 key paths compared)
 users.me                               production 200  fake 200  FAIL (95 key paths compared)
     types differ: payload.data.account.real (production string, fake number)
-users.me.arts                          production 200  fake 200  match (134 key paths compared)
+users.me.arts                          production 200  fake 200  match (143 key paths compared)
 users.me.arts.signed-out               production 403  fake 403  match (5 key paths compared)
 auth.logout.signed-out                 production 403  fake 403  match (5 key paths compared)
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)

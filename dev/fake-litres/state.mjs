@@ -189,6 +189,19 @@ function createLibrary(prng) {
   };
   let acquired = Date.UTC(2026, 8, 30, 12);
 
+  // An invented publisher series holding about a third of the text books.
+  const members = new Set(order.filter(([, , , artType]) => artType === TEXT_BOOK && prng.int(0, 2) === 0)
+    .map(([title]) => title));
+  const seriesId = prng.int(10000, 99999);
+  const series = {
+    id: seriesId,
+    uuid: uuid(prng),
+    name: 'Russian Classics',
+    url: '/series/russian-classics-' + seriesId + '/',
+    arts_count: members.size,
+  };
+  let position = 0;
+
   return order.map(([title, author, year, artType]) => {
     const id = newId();
     // Some text books have a synced audio version, which the user needn't own.
@@ -279,7 +292,7 @@ function createLibrary(prng) {
         rated_total_count: total,
       },
       linked_arts: [],
-      series: [],
+      series: members.has(title) ? [{ ...series, top_arts: [], unique_arts_count: members.size, art_order: ++position }] : [],
       date_written_at: year + '-01-01',
       release_file_id: prng.int(100000000, 999999999),
       preview_file_id: null,
