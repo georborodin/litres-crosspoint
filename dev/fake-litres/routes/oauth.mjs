@@ -194,6 +194,10 @@ export function register(router, { state, sessions, pages, options }) {
     oauth: {
       approve: (userCode, user = state.user) => decide(userCode, 'approved', user),
       deny: (userCode) => decide(userCode, 'denied', null),
+      // The codes awaiting approval, newest last.
+      pending: () => [...codes.values()]
+        .filter((e) => e.status === 'pending' && live(e))
+        .map((e) => ({ userCode: e.userCode, expiresAt: e.expiresAt })),
     },
   };
 }

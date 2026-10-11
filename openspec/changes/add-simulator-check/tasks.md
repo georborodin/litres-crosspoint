@@ -2,7 +2,7 @@
 
 ## 1. Fake API
 
-- [ ] 1.1 Add `fake.oauth.pending()`, which lists the user codes awaiting approval with their expiry times, newest last. Verify with a test that a new code is listed and that approved, denied and expired codes aren't. Add it to the controls in `docs/development.md` ("Fake Litres API").
+- [x] 1.1 Add `fake.oauth.pending()`, which lists the user codes awaiting approval with their expiry times, newest last. Verify with a test that a new code is listed and that approved, denied and expired codes aren't. Add it to the controls in `docs/development.md` ("Fake Litres API").
 
 ## 2. Setup
 
