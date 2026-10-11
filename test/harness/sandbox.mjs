@@ -50,9 +50,24 @@ export function deviceFetch({ sd, pluginRoot, fallback }) {
         return pluginAsset(pluginRoot, url.searchParams.get('name'), url.searchParams.get('file'));
       }
     }
+    if (url.origin === 'http://crosspoint.local' && method === 'POST' && url.pathname === '/delete') {
+      return deleteItem(sd, await requestArgs(url, options));
+    }
     if (fallback) return fallback(input, options);
     assert.fail('unexpected fetch: ' + method + ' ' + input);
   };
+}
+
+// A request's arguments as the device's web server reads them: the query,
+// then a form-encoded body. Any other body, such as a plain-text one, adds
+// none.
+async function requestArgs(url, options) {
+  const args = new URLSearchParams(url.search);
+  const request = new Request(url, { method: 'POST', headers: options.headers, body: options.body });
+  if (/application\/x-www-form-urlencoded/i.test(request.headers.get('content-type') || '')) {
+    for (const [name, value] of new URLSearchParams(await request.text())) args.append(name, value);
+  }
+  return args;
 }
 
 function normalize(p) {
@@ -73,6 +88,26 @@ function download(sd, raw) {
   if (!sd.exists(p)) return text(404, 'Item not found');
   if (sd.isDirectory(p)) return text(400, 'Path is a directory');
   return new Response(sd.read(p), { status: 200, headers: { 'content-type': 'application/octet-stream' } });
+}
+
+// POST /delete (handleDelete) with one `path`: 200 once the file or the empty
+// folder is gone, and 500 for the root, a name starting with '.', a credential
+// store, a protected name, a missing item or a folder that isn't empty.
+function deleteItem(sd, args) {
+  assert.ok(!args.has('paths'), 'the sandbox models /delete with one `path` only');
+  if (!args.has('path')) return text(400, 'Missing `path` or `paths` argument');
+  const p = normalize(args.get('path'));
+  const name = p.slice(p.lastIndexOf('/') + 1);
+  let refused = null;
+  if (p === '/') refused = 'cannot delete root';
+  else if (name.startsWith('.') || isSensitivePath(p)) refused = 'hidden/system file';
+  else if (HIDDEN_ITEMS.includes(name)) refused = 'protected file';
+  else if (!sd.exists(p)) refused = 'not found';
+  else if (sd.isDirectory(p) && sd.list(p).length > 0) refused = 'folder not empty';
+  if (refused) return text(500, 'Failed to delete some items: ' + p + ' (' + refused + '); ');
+  if (sd.isDirectory(p)) sd.rmdir(p);
+  else sd.remove(p);
+  return text(200, 'All items deleted successfully');
 }
 
 function listFiles(sd, raw) {
