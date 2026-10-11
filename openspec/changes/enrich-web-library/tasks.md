@@ -45,7 +45,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - the files of a book in Litres' own format and of an EPUB book list an EPUB whose size is `fake.files.epub(book).length`, and a PDF book's list none;
   - an unknown id gets the status and error type task 1.3 found;
   - neither request changes `fake.files.downloads(book.id)`.
-- [ ] 2.5 Describe the reading-state fields, the covers, the new generated kinds and the two endpoints in "The seeded library" and "Book files" in `docs/development.md`, with `curl` commands for a cover, a book's details and its files. Verify by starting `npm run fake -- --port 8787 --generated-books 250` and running the documented commands.
+- [x] 2.5 Describe the reading-state fields, the covers, the new generated kinds and the two endpoints in "The seeded library" and "Book files" in `docs/development.md`, with `curl` commands for a cover, a book's details and its files. Verify by starting `npm run fake -- --port 8787 --generated-books 250` and running the documented commands.
 
 ## 3. Contract check
 
