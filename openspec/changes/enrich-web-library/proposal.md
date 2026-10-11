@@ -29,7 +29,8 @@ None.
 ## Impact
 
 - Changes `litres/plugin.js`, `litres/README.md`, the fake API and the contract check.
-- No Litres API change expected. Still to confirm in production: the public address covers are served from, and whether the CrossPoint web UI lets the page show images from another host.
+- No Litres API change expected. Still to confirm in production: the public address covers are served from, and which fields say that a book is finished and when it was last read. If list items don't say, loading the library also requests Litres' Reading now and Finished lists (see `design.md`, decision 1).
+- The CrossPoint web UI at the pinned firmware sends no Content-Security-Policy, so the card can show images from another host.
 - The browser contacts Litres' cover host directly, so covers need the browser to have internet access, which it may not have when it joins the reader's own hotspot.
 
 ## Roadmap position
