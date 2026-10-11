@@ -111,12 +111,16 @@
 
 ## 8. Integration
 
-- [ ] 8.1 Run `npm test` and confirm it passes offline.
-- [ ] 8.2 Run `npm run simulator:check`, and look at its screenshots of the card's library and of a send. Then, in the simulator against the fake, send a book from the card:
+- [x] 8.1 Run `npm test` and confirm it passes offline.
+  - Outcome on 2026-10-11: all 279 tests passed in about 1.5 s, also with Node sending every request but those to `127.0.0.1` to a closed proxy (`NODE_USE_ENV_PROXY=1`, proxies set to `127.0.0.1:9`).
+- [x] 8.2 Run `npm run simulator:check`, and look at its screenshots of the card's library and of a send. Then, in the simulator against the fake, send a book from the card:
   - on the reader, open the book from Browse Files;
   - open Library, and see whether it lists the book before its index is rebuilt.
 
   Record the outcome here. If the README's note on where sent books show up is wrong, correct it.
+  - Outcome on 2026-10-11, firmware `26ccbe2` and simulator `1915ee0`: `npm run simulator:check` passed all nine steps in about 110 s. "web UI library" took about 7 s: the card loaded "my books" in two pages of 100 and the archive in one, and counted 156 books. "web UI send" took about 7 s. The screenshots show the books with their authors, the reasons on the four books the card can't send, the "On the reader" mark, a sent book, and the question before sending again. One earlier run failed "web UI library" because the simulator's web server never finished sending `plugin.js`, so the card never rendered. In later runs of `npm run simulator` with generated books, the card twice failed to read `config.json` and fell back to production's address, and once its first relay failed. So the check now loads the page once more when the card isn't ready, and its simulator sends every request but those to the fake to a closed proxy. The card's fallback to the default address when its settings can't be read is older than this change.
+  - Then, on a fresh simulated SD card holding one other EPUB, Library was opened once, a book was sent from the card, and the reader was started again. Browse Files showed the book in the Litres folder at once, and it opened. Library didn't list it until its index was rebuilt: moving down to a book, holding the confirm button and choosing **Refresh library** listed it. Holding the button on the tabs reverses the sort instead, so the README now says to move down to a book first.
+
 - [ ] 8.3 Once the developer agrees to spend one download of a book they choose that is larger than 2 MB, the developer runs `npm run simulator -- --production` with their test client id. They load the library on the card, which costs nothing, and confirm that the books listed without Send are the ones they'd expect. They search for the chosen book and send it.
   - Confirm that the whole file lands in `/Litres` on the production card and that the reader opens it.
   - If the transfer fails after its first 2 MB, switch the send to the one-request fallback in design §7, cover it with a test, and repeat once the developer agrees to spend another download.
