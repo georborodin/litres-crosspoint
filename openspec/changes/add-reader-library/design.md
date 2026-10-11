@@ -5,9 +5,9 @@
 - `add-sign-in` left a `device.json` with one browse request (the Recent list) and no `download` block. The fake serves `GET /users/me/arts`, the contract check covers it, and the simulator check drives sign-in on both sides. The `device.json` checker models lists, search and paging, and downloads up to the file request.
 - The firmware at the pinned commit (see `docs/development.md`), in the parts that shape this design:
   - `browse.lists` shows a picker of named lists. Each entry may override `url` and `body`. Everything else, including `items`, `fields` and `page_size`, is shared with `browse`. Back from a list returns to the picker.
-  - The picker has its own sign-in gate. Without a token and with device-code `auth`, the reader requests a code at once instead of showing its not-signed-in screen. With a token it shows the picker without sending a request. A 401 or 403 on a list shows the not-signed-in screen.
+  - The picker has its own sign-in gate. Without a token and with device-code `auth`, the reader requests a code at once instead of showing its sign-in screen, the one that says the user is not signed in and offers Sign in. With a token it shows the picker without sending a request. A 401 or 403 on a list shows the sign-in screen.
   - Items carry four fields, `title`, `author`, `id` and `url`, which download templates see as `{title}`, `{author}`, `{id}` and `{url}`.
-  - A download with `url_path` sends one API request (the hop, at most 48 KB, with the manifest's headers) and reads the file URL at `url_path`. It then fetches the file with no headers, following up to five redirects. The file is staged in `<dest>.part` and replaces `<dest>` only when complete.
+  - A download with `url_path` sends one API request (the hop, at most 48 KB, with the manifest's headers) and reads the file URL at `url_path`. It then fetches the file with none of the manifest's headers, following up to five redirects. The file is staged in `<dest>.part` and replaces `<dest>` only when complete.
   - Any download failure shows "Download failed". A 401 on the hop doesn't sign the user out: only browse requests do that.
   - `dest_dir` is created when missing. The file name is the rendered `filename`, sanitized to 100 bytes with its extension kept and non-ASCII letters left as they are.
   - The reader never checks whether a file already exists: selecting a book always downloads it.
@@ -49,7 +49,7 @@
 - **Why lists.** They are the firmware's way to offer server-side lists under one sign-in and one set of fields. Each list keeps `limit=16` and `page_size` 16, so the reader never offers a page 2 that would repeat page 1.
 - **Order.** Recent comes first: it is the list 0.2.0 showed, and where a new purchase appears. The others follow the reading flow.
 - **Titles.** In English, like the rest of the plugin.
-- **The sign-in gate comes with them.** Signed out, opening the plugin now goes straight to the code, which is the `sign-in` delta. Signed in, the picker sends no request, so a revoked session is noticed when a list opens. The reader then shows its not-signed-in screen, as before.
+- **The sign-in gate comes with them.** Signed out, opening the plugin now goes straight to the code, which is the `sign-in` delta. Signed in, the picker sends no request, so a revoked session is noticed when a list opens. The reader then shows its sign-in screen, as before.
 
 Alternative considered: a setting on the web card that switches what the single list shows. Rejected: the user would have to leave the reader to change lists, and the picker is built in.
 
@@ -85,7 +85,7 @@ Alternatives considered: `{title} - {author}.epub`, which avoids the same collis
 
 ### 4. Fake API: reading states and the three lists
 
-- **States.** `state.mjs` gives each seeded book a reading state from the seed: not started, reading (with a last-read time), finished (with a last-read time) or archived (with an archive time). In the fake, archived books are neither reading nor finished. Each state includes an audiobook, and more than 16 text books stay out of the archive.
+- **States.** `state.mjs` gives each seeded book a reading state from the seed: not started, reading (with a last-read time), finished (with a last-read time) or archived (with an archive time). In the fake, archived books are neither reading nor finished. Reading, finished and archived each include an audiobook, and more than 16 text books stay out of the archive.
 - **Item fields.** The fake sets `is_archived` and `read_percent` to agree with the state. Other fields stay as production's Recent list shows them.
 - **Endpoints.** `routes/arts.mjs` serves all four lists from one handler, given each list's members and order. The cursor becomes base64 of a position in that list's own order, which generalizes today's cursor. `GET /users/me/arts` now leaves archived books out, as production does by default.
 - **Per-list differences.** If the contract check shows production's items differ between lists, such as a field one list leaves empty, the fake mirrors that per list.
@@ -133,13 +133,13 @@ Alternative considered: answering the link with a redirect, as a content host mi
 - **The unknown file id.** `2147483647` lies well beyond the file ids production returns today. Apply confirms once that production answers 404, and picks another id if not. The request goes without a session, so even an existing id couldn't count a download.
 - **Real books.** Two entries need a file id from the developer's library. Two registry features serve them, both inside `run.mjs`, so no value reaches the output:
   - `resolve` builds the path from a side-effect-free request sent with the session, `GET /users/me/arts?art_groups=1&limit=16`, and a rule for picking the item. Each server resolves against its own library, and the path becomes `/arts/files/<release_file_id>/link?extension=epub`.
-  - `follow` names the response field holding a URL, `payload.data.link`. The check fetches it as the reader fetches a file: no headers, at most five redirects. It reads only the start of the body, and reports the status and whether the body is an EPUB: a ZIP whose first entry is a stored `mimetype` file holding `application/epub+zip`.
+  - `follow` names the response field holding a URL, `payload.data.link`. The check fetches it as the reader fetches a file: without the session, following at most five redirects. It reads only the start of the body, and reports the status, the number of redirects and whether the body is an EPUB: a ZIP whose first entry is a stored `mimetype` file holding `application/epub+zip`.
 - **Picking the book.** `arts.files.link.signed-out` takes the first item and sends the link request without a session. It is reported as not compared when production's Recent list is empty. `arts.files.link` takes the first item with `art_type` 0 (Litres' own format) and `is_drm` false. Without one, it fails with "no suitable book" before any link is requested.
 - **Empty production lists.** `compareShapes` puts fake-only paths below a list that production returned empty into a not-compared group, which doesn't fail the request. The report gives them one line with their count. The four lists share one item shape, and Recent usually has items, so little goes unchecked.
 
 ### 7. The `device.json` checker
 
-- **The picker's sign-in gate.** `browse()` with lists, no list chosen and no token returns `{state: 'signing-in'}` when the manifest has device-code `auth`, and `{state: 'signed-out'}` otherwise. `browse({list})` without a token stays `signed-out`, since a list request shows the not-signed-in screen.
+- **The picker's sign-in gate.** `browse()` with lists, no list chosen and no token returns `{state: 'signing-in'}` when the manifest has device-code `auth`, and `{state: 'signed-out'}` otherwise. `browse({list})` without a token stays `signed-out`, since a list request shows the sign-in screen.
 - **Whole downloads.** `download(item)` now fetches the file as the firmware does:
   - it follows at most five redirects;
   - it sends the manifest's headers only without `url_path`, and only to the starting origin;
@@ -154,7 +154,7 @@ Alternative considered: leave the file request to each test. Rejected: tests wou
 
 | Step | Passes when |
 |---|---|
-| reader sign-in | opening the plugin signed out requests a code with no key press. Once the check approves it, the reader stores a session and offers the lists, and opening Recent requests the list with the new session |
+| reader sign-in | opening the plugin signed out requests a code without a Sign in press. Once the check approves it, the reader stores a session and offers the lists, and opening Recent requests the list with the new session |
 | reader lists | opening each list in turn, with Back to the picker in between, requests all four lists with the session, and no file link |
 | reader download | selecting the first book in Recent requests exactly one file link with the session. The file request carries no `Session-Id`, and `fs_/Litres/<name>.epub` holds the bytes the fake served |
 | web UI sign-out | unchanged |
@@ -184,7 +184,7 @@ Alternative considered: leave the file request to each test. Rejected: tests wou
 - [Reading now, Finished and Archive can include books the user reads through a subscription rather than owns. Litres may refuse their links once the subscription ends] → The reader says the download failed.
 - [Two books can get the same file name: same author and title, or names cut at 100 bytes] → The later download replaces the earlier one. This is rare.
 - [Opening the plugin signed out now requests a code every time] → It is one request per open. Back leaves sign-in, and a second Back leaves the plugin.
-- [The picker sends no request, so a revoked session shows only when a list opens] → The reader then shows its not-signed-in screen, as `sign-in` requires.
+- [The picker sends no request, so a revoked session shows only when a list opens] → The reader then shows its sign-in screen, as `sign-in` requires.
 - [Production's items may differ between lists] → The contract check compares each list, and the fake mirrors what it finds.
 - [An empty production list can't be compared] → It is reported as not compared. The lists share one item shape, which Recent covers.
 - [The simulator check grows, and its key presses are timed] → Each step stays short. A failure names its step and points at its screenshots and log.
