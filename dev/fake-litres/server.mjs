@@ -3,6 +3,7 @@ import http from 'node:http';
 import { createRouter } from './router.mjs';
 import * as arts from './routes/arts.mjs';
 import * as auth from './routes/auth.mjs';
+import * as files from './routes/files.mjs';
 import * as oauth from './routes/oauth.mjs';
 import * as users from './routes/users.mjs';
 import { createSessionStore, seededSessionId } from './sessions.mjs';
@@ -13,7 +14,7 @@ export const DEFAULT_SEED = 'litres-sd-plugin';
 
 // Each later change adds its endpoints as one more module here. A module's
 // register() may return test controls, which become properties of the fake.
-const ROUTE_MODULES = [users, oauth, auth, arts];
+const ROUTE_MODULES = [users, oauth, auth, arts, files];
 
 // Options:
 //   seed            the seeded data and session id
