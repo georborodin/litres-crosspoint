@@ -7,8 +7,8 @@ import test, { after } from 'node:test';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { AUDIOBOOK, TEXT_BOOK } from '../dev/fake-litres/state.mjs';
-import { REQUESTS, selectRequests } from '../dev/contract-check/registry.mjs';
-import { PRODUCTION, runContractCheck } from '../dev/contract-check/run.mjs';
+import { COVER_HOSTS, REQUESTS, coverAddress, selectRequests } from '../dev/contract-check/registry.mjs';
+import { PRODUCTION, isImage, runContractCheck } from '../dev/contract-check/run.mjs';
 import { compareShapes, extractShape } from '../dev/contract-check/shape.mjs';
 import { readSid, sidFilePath } from '../dev/contract-check/sid-file.mjs';
 
@@ -211,6 +211,11 @@ test('the registry covers the requests the plugin relies on', () => {
     ['users.me.arts.library', 'GET', '/users/me/arts?art_groups=1&limit=100', true, false],
     ['users.me.arts.archive.library', 'GET', '/users/me/arts/archive?art_groups=1&limit=100', true, false],
     ['users.me.arts.library.next-page', 'GET', 'from /users/me/arts?art_groups=1&limit=1', true, false],
+    ['users.me.arts.in-progress.library', 'GET', '/users/me/arts/in-progress?art_groups=1&limit=100', true, false],
+    ['users.me.arts.finished.library', 'GET', '/users/me/arts/finished?art_groups=1&limit=100', true, false],
+    ['arts.details', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, false],
+    ['arts.files.grouped', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, false],
+    ['arts.cover', 'GET', 'from /users/me/arts?art_groups=1&limit=16', false, false],
     ['arts.files.link.unknown-file', 'GET', '/arts/files/2147483647/link?extension=epub', false, false],
     ['arts.files.link.signed-out', 'GET', 'from /users/me/arts?art_groups=1&limit=16', false, false],
     ['arts.files.link', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, true],
@@ -675,4 +680,117 @@ test('no cursor reaches the output', async () => {
     assert.ok(!output.includes(encodeURIComponent(cursor)), 'output contains a cursor');
   }
   assert.doesNotMatch(output, /after=/);
+});
+
+// --- The card's reading lists, a book's details and its cover ------------------------
+
+const DETAILS_REQUESTS = ['users.me.arts.in-progress.library', 'users.me.arts.finished.library', 'arts.details', 'arts.files.grouped'];
+const detailRequests = (fake) => fake.requests.filter((r) => /^\/foundation\/api\/arts\/\d+(\/files\/grouped)?$/.test(r.path));
+const coverRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/pub/c/'));
+const ids = (fake) => fake.state.library.map((b) => String(b.id));
+
+test('the card\'s reading lists, a book\'s details and its files match, and count no download', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({ names: DETAILS_REQUESTS });
+  assert.equal(status, 0, output);
+  for (const name of DETAILS_REQUESTS) {
+    assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +production 200 +fake 200 +match \\(\\d+ key paths compared\\)$`, 'm'));
+  }
+  for (const fake of [target, local]) {
+    // Both lists at the card's page size, and the first Recent book's details
+    // and files, all with the session.
+    const lists = fake.requests.filter((r) => /\/users\/me\/arts\/(in-progress|finished)$/.test(r.path));
+    assert.deepEqual(lists.map((r) => [r.query, r.headers['session-id']]),
+      [[{ art_groups: '1', limit: '100' }, fake.seededSession], [{ art_groups: '1', limit: '100' }, fake.seededSession]]);
+    const book = recentBooks(fake)[0];
+    assert.deepEqual(detailRequests(fake).map((r) => [r.path, r.headers['session-id']]), [
+      [`/foundation/api/arts/${book.id}`, fake.seededSession],
+      [`/foundation/api/arts/${book.id}/files/grouped`, fake.seededSession],
+    ]);
+    assert.equal(totalDownloads(fake), 0);
+    assert.deepEqual(linkRequests(fake), []);
+  }
+  for (const id of [...ids(target), ...ids(local)]) assert.ok(!output.includes(id), 'output contains a book id');
+});
+
+test('an empty Recent list in production leaves the details requests not compared', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({
+    names: ['arts.details', 'arts.files.grouped'],
+    sid: (standin) => standin.sessions.issue({ ...standin.state.user, id: 1 }),
+  });
+  assert.equal(status, 0, output);
+  for (const name of ['arts.details', 'arts.files.grouped']) {
+    assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +not compared: no book in production's /users/me/arts\\?art_groups=1&limit=16$`, 'm'));
+  }
+  assert.match(output, /^2 requests: 0 match, 0 fail, 2 not compared$/m);
+  assert.deepEqual([...detailRequests(target), ...detailRequests(local)], []);
+});
+
+test('the card\'s cover address: production\'s on Litres\' cover host, any other on its own, as the card builds it', () => {
+  const production = 'https://api.litres.ru/foundation/api';
+  const fake = 'http://127.0.0.1:8787/foundation/api';
+  assert.deepEqual(COVER_HOSTS, { 'https://api.litres.ru': 'https://cdn.litres.ru' });
+  assert.equal(coverAddress('/pub/c/cover/123.jpg', production), 'https://cdn.litres.ru/pub/c/cover_100/123.webp');
+  assert.equal(coverAddress('/pub/c/cover/123.png', production), 'https://cdn.litres.ru/pub/c/cover_100/123.webp');
+  assert.equal(coverAddress('/pub/c/cover/123.jpg', fake), 'http://127.0.0.1:8787/pub/c/cover_100/123.webp');
+  // Any other path stays as it is, on the same host.
+  assert.equal(coverAddress('/static/no_cover.svg', production), 'https://cdn.litres.ru/static/no_cover.svg');
+  // An absolute address is used as it is.
+  assert.equal(coverAddress('https://images.example/a.jpg', production), 'https://images.example/a.jpg');
+  assert.equal(coverAddress('http://images.example/a.jpg', fake), 'http://images.example/a.jpg');
+  for (const none of [null, undefined, '', 42, 'pub/c/cover/1.jpg', '//elsewhere.example/a.jpg', 'javascript:alert(1)', 'data:image/png;base64,AA']) {
+    assert.equal(coverAddress(none, production), '', String(none));
+  }
+});
+
+test('an image is told from its first bytes', () => {
+  const images = [
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]),
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]),
+    Buffer.from('GIF89a....'),
+    Buffer.concat([Buffer.from('RIFF'), Buffer.from([1, 2, 3, 4]), Buffer.from('WEBPVP8 ')]),
+    Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    Buffer.from('﻿<?xml version="1.0"?>\n<!-- a cover -->\n<!DOCTYPE svg>\n<svg width="1">'),
+  ];
+  for (const image of images) assert.equal(isImage(image), true, image.toString('latin1'));
+  for (const other of ['', '<html><body>Not found</body></html>', '{"status":404}', 'RIFF....WAVE', '<svgx>']) {
+    assert.equal(isImage(Buffer.from(other)), false, other);
+  }
+});
+
+test('the first Recent book\'s cover is an image on both servers, fetched without the session', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({ names: ['arts.cover'] });
+  assert.equal(status, 0, output);
+  assert.match(output, /^arts\.cover +production 200 +fake 200 +match$/m);
+  assert.match(output, /^ {4}image: production 200, an image; fake 200, an image$/m);
+  for (const fake of [target, local]) {
+    const book = recentBooks(fake)[0];
+    assert.deepEqual(coverRequests(fake).map((r) => r.path), [`/pub/c/cover_100/${book.id}.webp`]);
+    const { headers } = coverRequests(fake)[0];
+    assert.equal(headers['session-id'], undefined);
+    assert.equal(headers.referer, undefined);
+  }
+  // No address, book id or image content reaches the output.
+  for (const value of [...ids(target), ...ids(local), '/pub/c/', 'cover_100', 'webp', '<svg', 'svg+xml']) {
+    assert.ok(!output.includes(value), 'output contains ' + value);
+  }
+});
+
+test('a production cover that isn\'t served fails the request, naming both statuses', async () => {
+  const { status, output } = await checkAgainstStandin({
+    names: ['arts.cover'],
+    edit: (standin) => standin.state.unservedCovers.add(recentBooks(standin)[0].id),
+  });
+  assert.equal(status, 1, output);
+  assert.match(output, /^arts\.cover +production 404 +fake 200 +FAIL$/m);
+  assert.match(output, /^ {4}image: production 404, not an image; fake 200, an image$/m);
+});
+
+test('a production Recent list without covers leaves arts.cover not compared, and passes', async () => {
+  const { status, output, local } = await checkAgainstStandin({
+    names: ['arts.cover'],
+    edit: (standin) => { for (const book of standin.state.library) book.cover_url = null; },
+  });
+  assert.equal(status, 0, output);
+  assert.match(output, /^arts\.cover +not compared: no book with a cover in production's \/users\/me\/arts\?art_groups=1&limit=16$/m);
+  assert.deepEqual(coverRequests(local), []);
 });
