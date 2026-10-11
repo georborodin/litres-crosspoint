@@ -32,7 +32,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - at least one finished book gives less than 100, replacing the assertion that every finished book gives 100;
   - two fakes with the same seed give the same values;
   - the reader's lists show the same books as before.
-- [ ] 2.2 Serve covers through `pages` at the path task 1.2 found, as SVGs with the book's title and author, per design §7. Verify with tests:
+- [x] 2.2 Serve covers through `pages` at the path task 1.2 found, as SVGs with the book's title and author, per design §7. Verify with tests:
   - a book's cover answers 200 with `image/svg+xml` without a session, and the same bytes twice;
   - a cover path for an id the fake doesn't have answers 404;
   - listed through a LAN `Host`, each book's cover address leads to that same address.
