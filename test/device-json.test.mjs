@@ -424,6 +424,21 @@ test('a poll response matching neither token_path nor error_path is reported', a
   });
 });
 
+test('a User-Agent in the manifest is reported, and the server still sees the reader\'s', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    const reader = createReader({
+      manifest: variant((m) => { m.auth.poll.headers = { 'User-Agent': 'Plugin/1' }; }),
+      sd,
+    });
+    await reader.signIn();
+    fake.clearRequests();
+    await reader.poll();
+    assert.equal(fake.requests[0].headers['user-agent'], 'CrossPoint');
+    assert.deepEqual(reader.issues.map((i) => [i.kind, i.where]), [['header', 'auth.poll.headers.User-Agent']]);
+    assert.match(reader.issues[0].message, /sends its own User-Agent: CrossPoint first/);
+  });
+});
+
 test('wrong browse and download paths are reported', async () => {
   await withCatalog(async ({ sd }) => {
     const reader = createReader({
