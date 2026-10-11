@@ -56,6 +56,25 @@ test('a book\'s details hold its record, an invented annotation in paragraphs an
   });
 });
 
+test('a book\'s details link an invented other edition, which its list record leaves out', async () => {
+  await withFake(async (fake) => {
+    const ids = new Set(fake.state.library.map((b) => b.id));
+    for (const book of fake.state.library) {
+      const { linked_arts: linked, is_available_with_litres_subscription_plans: plans } = (await detailsOf(fake, book.id)).body.payload.data;
+      assert.equal(linked.length, 1, book.title);
+      const [edition] = linked;
+      assert.equal(edition.linked_art_group, 're_releases');
+      assert.ok(!ids.has(edition.id), book.title);
+      assert.equal(edition.title, book.title);
+      assert.equal(edition.art_type, book.art_type);
+      assert.deepEqual(Object.keys(edition.prices), Object.keys(book.prices));
+      assert.deepEqual(edition.persons, book.persons);
+      assert.ok(plans.length > 0 && plans.every((plan) => typeof plan === 'number'));
+      assert.deepEqual(book.linked_arts, []);
+    }
+  });
+});
+
 test('the same seed gives every book the same details, and another seed other genres', async () => {
   const genres = async (options) => {
     const all = [];

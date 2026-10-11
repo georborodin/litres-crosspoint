@@ -34,6 +34,47 @@ export function annotation(book) {
     'test library.</p><p>This description, its genres and its files are invented for testing.</p>';
 }
 
+// An invented other edition of the book, as production links re-releases
+// and audio versions in a book's details, and not in the lists.
+function linkedArt(book) {
+  const id = book.id + 900000000;
+  const url = book.url.replace(/-\d+\/$/, '-' + id + '/');
+  return {
+    id,
+    uuid: uuidOf('linked:' + book.id),
+    cover_url: '/pub/c/cover/' + id + '.jpg',
+    url,
+    title: book.title,
+    cover_ratio: 1.5,
+    is_draft: false,
+    art_type: book.art_type,
+    prices: { ...book.prices },
+    is_auto_speech_gift: false,
+    availability: 1,
+    is_free: false,
+    persons: book.persons.map((person) => ({ ...person })),
+    my_art_status: 0,
+    is_subscription_art: false,
+    is_available_with_subscription: false,
+    library_information: null,
+    release_file_id: id + 1,
+    preview_file_id: id + 2,
+    first_time_sale_at: book.available_from,
+    linked_art_group: 're_releases',
+    is_auto_speech: false,
+    can_be_preordered: false,
+    is_hidden: false,
+    available_from: book.available_from,
+    alternate_urls: [{ url: 'https://example.invalid' + url, language: 'en' }],
+    language_code: book.language_code,
+    is_draft_full_free: false,
+    is_adult_content: false,
+    adult_content_type: 'none',
+    cover_height: 1500,
+    cover_width: 1000,
+  };
+}
+
 // The book's details under payload.data: its record from the lists, with the
 // keys only the details have. `html` replaces the annotation.
 function details(book, seed, html) {
@@ -49,6 +90,7 @@ function details(book, seed, html) {
     ...book,
     prices: { ...book.prices, price_with_bonus: null, earned_bonuses_amount: null, can_earned_bonuses_amount_after_sign_up_loyalty: 0 },
     persons: book.persons.map((person) => ({ ...person, image_url: null, metric_counters: [], is_subscribed: false })),
+    linked_arts: [linkedArt(book)],
     is_subscribed_to_podcast: false,
     is_subscribed_to_audio_draft: false,
     is_trusted_cover: false,
@@ -56,7 +98,7 @@ function details(book, seed, html) {
     images_count: 0,
     is_files_pending_for_download: false,
     is_epub_pending_for_download: false,
-    is_available_with_litres_subscription_plans: [],
+    is_available_with_litres_subscription_plans: [1],
     is_abonement_forbidden: false,
     html_annotation: html,
     html_annotation_litres: html,
