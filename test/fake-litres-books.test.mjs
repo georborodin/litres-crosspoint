@@ -60,6 +60,11 @@ test('the seeded library holds more than 16 text books and some audiobooks', () 
     assert.equal(typeof book.release_file_id, 'number');
   }
   assert.ok(audio.every((b) => b.persons.some((p) => p.role === 'reader')));
+  // Some books belong to a series, numbered within it.
+  const inSeries = library.filter((b) => b.series.length);
+  assert.ok(inSeries.length > 0);
+  assert.deepEqual(inSeries.map((b) => b.series[0].art_order), inSeries.map((_, i) => i + 1));
+  assert.ok(inSeries.every((b) => b.series[0].arts_count === inSeries.length));
 });
 
 // --- GET /users/me/arts --------------------------------------------------------------
