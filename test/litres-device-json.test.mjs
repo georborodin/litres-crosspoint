@@ -142,7 +142,8 @@ test('a server that refuses the client fails the sign-in', async () => {
 
 // --- The lists ------------------------------------------------------------------------
 
-const item = (b) => ({ title: b.title, author: b.persons[0].full_name, id: String(b.id), url: '' });
+// The item the reader shows for a book. Its id is the book's file, for the download.
+const item = (b) => ({ title: b.title, author: b.persons[0].full_name, id: String(b.release_file_id), url: '' });
 
 test('signed in, the reader offers Recent, Reading now, Finished and Archive, and sends nothing yet', async () => {
   await withReader(async ({ fake, sd, reader }) => {
@@ -251,16 +252,119 @@ test('an emptied session file reads as signed out', async () => {
   });
 });
 
-test('device.json has no download block, so browsing and selecting request no file link', async () => {
-  assert.equal(JSON.parse(MANIFEST).download, undefined);
+// --- Downloads ------------------------------------------------------------------------
+
+// The first book in Recent, as the fake holds it.
+const firstRecent = (fake) => LISTS[0].books(fake.state).find((b) => b.art_type === TEXT_BOOK);
+const linkRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/foundation/api/arts/files/'));
+
+test('browsing the four lists requests no file link', async () => {
   await withReader(async ({ fake, sd, reader }) => {
     signedIn(sd, fake.seededSession);
     fake.clearRequests();
+    await reader.browse();
+    for (const i of LISTS.keys()) await reader.browse({ list: i });
+    assert.deepEqual(fake.requests.map((r) => r.path), LISTS.map((l) => '/foundation/api' + l.path));
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+test('selecting a book requests one EPUB link with the session, and fetches the file without it', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const book = firstRecent(fake);
     const page = await reader.browse({ list: 0 });
-    assert.deepEqual(fake.requests.map((r) => r.method + ' ' + r.path), ['GET /foundation/api/users/me/arts']);
+    assert.equal(page.items[0].id, String(book.release_file_id));
     fake.clearRequests();
-    assert.equal((await reader.download(page.items[0])).error, 'download failed');
-    assert.deepEqual(fake.requests, []);
+    const file = await reader.download(page.items[0]);
+
+    assert.equal(file.hop.request.url, `${PRODUCTION_API}/arts/files/${book.release_file_id}/link?extension=epub`);
+    assert.deepEqual(file.hop.request.headers, [['Session-Id', fake.seededSession]]);
+    assert.deepEqual(fake.requests.map((r) => [r.path, r.query, r.headers['session-id']]), [
+      [`/foundation/api/arts/files/${book.release_file_id}/link`, { extension: 'epub' }, fake.seededSession],
+      [new URL(file.url).pathname, {}, undefined],
+    ]);
+    assert.equal(fake.files.downloads(book.id), 1);
+
+    assert.equal(file.dest, `/Litres/${book.persons[0].full_name} - ${book.title}.epub`);
+    assert.equal(file.status, 200);
+    assert.deepEqual(sd.read(file.dest), fake.files.epub(book));
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+test('selecting a book again requests a second link and replaces the file', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const book = firstRecent(fake);
+    const [selected] = (await reader.browse({ list: 0 })).items;
+    const first = await reader.download(selected);
+    sd.write(first.dest, 'an older copy');
+    fake.clearRequests();
+    const again = await reader.download(selected);
+    assert.equal(again.dest, first.dest);
+    assert.equal(linkRequests(fake).length, 1);
+    assert.equal(fake.files.downloads(book.id), 2);
+    assert.deepEqual(sd.read(first.dest), fake.files.epub(book));
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+test('once a book\'s downloads are used up, selecting it fails, and the file and the session stay', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const book = firstRecent(fake);
+    const [selected] = (await reader.browse({ list: 0 })).items;
+    const first = await reader.download(selected);
+    assert.equal(first.status, 200);
+    const session = sd.readText(SESSION_FILE);
+
+    const refused = await reader.download(selected);
+    assert.equal(refused.error, 'download failed');
+    assert.equal(refused.hop.status, 401);
+    assert.deepEqual(sd.read(first.dest), fake.files.epub(book));
+    assert.equal(sd.readText(SESSION_FILE), session);
+    assert.equal(fake.files.downloads(book.id), 1);
+    // The reader stays signed in.
+    assert.equal((await reader.browse({ list: 0 })).state, 'browsing');
+    assert.deepEqual(reader.issues, []);
+  }, { downloadLimit: 1 });
+});
+
+test('a Cyrillic title and author stay Cyrillic in the file name', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const book = firstRecent(fake);
+    book.title = 'Война и мир';
+    book.persons[0].full_name = 'Лев Толстой';
+    const [selected] = (await reader.browse({ list: 0 })).items;
+    assert.deepEqual([selected.title, selected.author], ['Война и мир', 'Лев Толстой']);
+    const file = await reader.download(selected);
+    assert.equal(file.dest, '/Litres/Лев Толстой - Война и мир.epub');
+    assert.deepEqual(sd.read(file.dest), fake.files.epub(book));
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+test('characters a file name can\'t hold become _, and a long name is cut to 100 bytes', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const book = firstRecent(fake);
+    book.title = 'Who Is to Blame? Part: One';
+    book.persons[0].full_name = 'Alexander Herzen';
+    let [selected] = (await reader.browse({ list: 0 })).items;
+    assert.equal((await reader.download(selected)).dest, '/Litres/Alexander Herzen - Who Is to Blame_ Part_ One.epub');
+
+    // Cyrillic letters take two bytes each.
+    book.title = 'Повесть '.repeat(12).trim();
+    book.persons[0].full_name = 'Иван Тургенев';
+    [selected] = (await reader.browse({ list: 0 })).items;
+    const file = await reader.download(selected);
+    const name = file.dest.slice('/Litres/'.length);
+    assert.ok(Buffer.byteLength(name) <= 100, Buffer.byteLength(name) + ' bytes');
+    assert.ok(name.startsWith('Иван Тургенев - Повесть') && name.endsWith('.epub'), name);
+    assert.deepEqual(sd.read(file.dest), fake.files.epub(book));
+    assert.deepEqual(reader.issues, []);
   });
 });
 

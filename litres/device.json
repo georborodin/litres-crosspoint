@@ -7,13 +7,20 @@
     "headers": { "Session-Id": "{token}" },
     "items": "payload.data",
     "page_size": 16,
-    "fields": { "title": "title", "author": "persons.0.full_name", "id": "id" },
+    "fields": { "title": "title", "author": "persons.0.full_name", "id": "release_file_id" },
     "lists": [
       { "title": "Recent" },
       { "title": "Reading now", "url": "{cfg.api}/users/me/arts/in-progress?art_groups=1&limit=16" },
       { "title": "Finished", "url": "{cfg.api}/users/me/arts/finished?art_groups=1&limit=16" },
       { "title": "Archive", "url": "{cfg.api}/users/me/arts/archive?art_groups=1&limit=16" }
     ]
+  },
+  "download": {
+    "url": "{cfg.api}/arts/files/{id}/link?extension=epub",
+    "headers": { "Session-Id": "{token}" },
+    "url_path": "payload.data.link",
+    "dest_dir": "/Litres",
+    "filename": "{author} - {title}.epub"
   },
   "auth": {
     "type": "device_code",
