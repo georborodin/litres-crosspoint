@@ -254,8 +254,15 @@ What it models:
   `page_size` meaning a next page exists.
 - Size limits: `device.json` 8 KB, token and config files 2 KB, sign-in and `url_path`
   responses 48 KB, browse responses 1 MB.
-- Device-code sign-in, the browse lists, search, paging, and single-file downloads with
-  the optional `url_path` hop, the sanitized file name and the sidecar.
+- Device-code sign-in, and the list picker's own sign-in gate: signed out, a catalog
+  with browse lists and device-code sign-in asks for a code at once, while a list or a
+  search shows the sign-in screen.
+- The browse lists, search and paging.
+- Single-file downloads: the optional `url_path` hop, then the file itself. The file
+  request follows at most 5 redirects, carries the manifest's headers only without
+  `url_path` and only to the starting origin, and needs a 2xx answer with a body. The
+  file lands at its sanitized name in the in-memory SD card, replacing a copy already
+  there only on success, and the sidecar is written after it.
 
 It doesn't model XML browse, bundle downloads, the password grant or events, and refuses
 a manifest that uses the first three.
@@ -275,17 +282,18 @@ const reader = createReader({
   sd,                                                        // holds the token and config files
   origins: { 'https://api.litres.ru': new URL(fake.baseUrl).origin },  // send production URLs to the fake
 });
-await reader.browse();               // {state: 'signed-out'}, {state: 'lists', lists}, ...
+await reader.browse();               // signed out: {state: 'signing-in'}, the code at once
 await reader.signIn();               // {userCode, verifyUrl, deviceCode, interval, expires}
-await reader.poll();                 // {pending: 'authorization_pending'}, then {token}
+await reader.poll();                 // {pending: 'AuthorizationPendingError'}, then {token}
+await reader.browse();               // signed in: {state: 'lists', lists}, with no request sent
 const page = await reader.browse({ list: 0, page: 1 });    // {state: 'browsing', items, hasMore}
-await reader.browse({ query: 'Onegin' });                  // search results
-await reader.download(page.items[0]);  // {url, headers, dest, filename, sidecar}
+await reader.download(page.items[0]);  // {url, dest, status, bytes, ...}; the file is now at dest on sd
 assert.deepEqual(reader.issues, []);
 ```
 
+With `browse.search` in the manifest, `reader.browse({ query: 'Onegin' })` searches.
 `test/device-json.test.mjs` runs a fixture manifest (`test/fixtures/device-json/`)
-through every step.
+through every step, search included.
 
 ### Re-checking against newer firmware
 
