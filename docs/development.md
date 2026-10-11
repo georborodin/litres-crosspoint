@@ -27,14 +27,59 @@ const baseUrl = await fake.listen(0);   // a free port; http://127.0.0.1:<port>/
 await fake.close();
 ```
 
+`createFakeLitres` takes these options:
+
+- `seed`: the seeded data and session id.
+- `clients`: the OAuth clients, as `{client_id: [grant types]}`. It replaces the default,
+  which registers the plugin's placeholder client `0` with the device-code grant.
+- `deviceInterval` and `deviceLifetime`: the device-code poll interval and code lifetime
+  in seconds, 5 and 900 as in production. A second poll of a code within the interval
+  gets 429, so a test that polls in a loop passes a small interval.
+
 The object also exposes:
 
 - `seededSession`: the seeded user's session id. The same seed always gives the same id
   and the same data.
 - `sessions`: `issue(user)` for another session, `revoke(id)` to end one.
+- `oauth.approve(userCode, user?)` and `oauth.deny(userCode)`: decide a pending device
+  code, as the approval page does. `approve` signs the device in as the seeded user unless
+  you pass another user.
 - `requests` and `clearRequests()`: the request log, one `{method, path, query, headers}`
   entry per request (header names are lowercase, so read `headers['session-id']`).
 - `router.add(method, path, handler, { session })`: a test-only endpoint.
+
+A test that signs in with a device code, approving it the way a user would on Litres:
+
+```js
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createFakeLitres } from '../dev/fake-litres/server.mjs';
+
+test('an approved device code signs in as the seeded user', async () => {
+  const fake = createFakeLitres({ deviceInterval: 0 });
+  const baseUrl = await fake.listen(0);
+  try {
+    // Both endpoints take form-encoded bodies, as in production.
+    const post = (path, fields) => fetch(baseUrl + path, { method: 'POST', body: new URLSearchParams(fields) });
+    const code = (await (await post('/oauth/authorize-device', { client_id: '0' })).json()).payload.data;
+    fake.oauth.approve(code.user_code);
+    const token = await post('/oauth/token', {
+      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      device_code: code.device_code,
+      client_id: '0',
+    });
+    const { sid } = (await token.json()).payload.data;
+    assert.equal(fake.sessions.lookup(sid), fake.state.user);
+  } finally {
+    await fake.close();
+  }
+});
+```
+
+`test/fake-litres-sign-in.test.mjs` runs this example as one of its tests. Until the code
+is approved, polls get 403 `AuthorizationPendingError`. A denied code gets 403
+`AccessDeniedError`, and an expired one 403 `ExpiredTokenError`.
 
 ### On a real reader (LAN mode)
 
@@ -42,22 +87,29 @@ The object also exposes:
 npm run fake -- --port 8787
 ```
 
-It listens on every network interface and prints a base URL for each LAN address, plus
-the seeded session id:
+It listens on every network interface. For each LAN address it prints the API base URL
+and the approval page, then the seeded session id:
 
 ```
 Fake Litres API (seed "litres-sd-plugin")
-  http://192.168.1.20:8787/foundation/api
+  API:           http://192.168.1.20:8787/foundation/api
+  Approval page: http://192.168.1.20:8787/connect
 Seeded session id: 472c72de7712ef198c6e7672ff318f3d
 ```
 
-Point the plugin at one of the printed base URLs and use the session id as its token.
-The reader and the computer must be on the same network, and the computer's firewall
-must allow incoming connections on the port. Plain HTTP is fine: the reader picks the
-transport from the URL scheme.
+Set the plugin's API address to one of the printed base URLs, on the plugin's card in the
+web UI or in `config.json` in the plugin folder. Then open the plugin on the reader. It
+shows a code and a QR code. Scan the QR code with a phone on the same network, or open
+the printed approval page and type the code, and tap Approve. The reader then signs in as
+the seeded user. The link in the QR code uses the address the reader reached the fake
+on, so a phone on the same network can open it.
 
-`--seed <text>` changes the seeded data and session id. To check the fake from another
-machine:
+The reader, the phone and the computer must be on the same network, and the computer's
+firewall must allow incoming connections on the port. Plain HTTP is fine: the reader
+picks the transport from the URL scheme.
+
+`--seed <text>` changes the seeded data and session id. The seeded session id is for
+`curl` and the contract check. To check the fake from another machine:
 
 ```bash
 curl -H 'Session-Id: <seeded session id>' http://<address>:8787/foundation/api/users/me
