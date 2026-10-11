@@ -46,9 +46,10 @@ function report(out, request, production, fake, width) {
     return false;
   }
   out(`${name}  production ${production.status}  fake ${fake.status}  ${diff.match ? 'match' : 'FAIL'} (${diff.compared} key paths compared)${sent}`);
-  for (const { path, types: t, emptyList } of diff.fakeOnly) {
-    out(`    only in the fake: ${label(path)} (${types(t)})${emptyList ? '; production\'s list here was empty' : ''}`);
+  if (diff.notCompared.length) {
+    out(`    not compared: ${diff.notCompared.length} key paths below lists production returned empty`);
   }
+  for (const { path, types: t } of diff.fakeOnly) out(`    only in the fake: ${label(path)} (${types(t)})`);
   for (const c of diff.conflicts) {
     out(`    types differ: ${label(c.path)} (production ${types(c.production)}, fake ${types(c.fake)})`);
   }
