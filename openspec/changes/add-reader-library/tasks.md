@@ -44,7 +44,7 @@
 
 ## 5. The reader (`device.json`)
 
-- [ ] 5.1 Add `browse.lists` to `litres/device.json`, per design §1, and update the 0.2.0 tests the lists replace. Verify with checker tests against the fake:
+- [x] 5.1 Add `browse.lists` to `litres/device.json`, per design §1, and update the 0.2.0 tests the lists replace. Verify with checker tests against the fake:
   - the picker offers Recent, Reading now, Finished and Archive, in that order;
   - opening the plugin signed out gives `signing-in`;
   - each list sends its URL with `Session-Id`, and shows at most 16 text books in that list's order, with titles and authors, and no next page;
