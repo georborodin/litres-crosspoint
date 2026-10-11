@@ -12,7 +12,7 @@ The web UI card lists the library as plain text: title, author, and whether a bo
 - The card filters the library by shelf: All, Reading now, Not started, Finished and Archive.
 - The card sorts the library by recently acquired (today's order), recently read, title, or author.
 - On request, a book shows its details: annotation, genres, year, and the size of its EPUB file. This asks Litres about that one book and requests no file link.
-- The fake API's book records match production for every field the card uses. For example, the fake sets `is_finished` on every book today, so what production means by that field gets confirmed first.
+- The fake API's book records match production for every field the card uses. For example, the fake sets `is_finished` on every book today, where production gives it to no book the user hasn't finished.
 
 ## Capabilities
 
@@ -29,7 +29,7 @@ None.
 ## Impact
 
 - Changes `litres/plugin.js`, `litres/README.md`, the fake API and the contract check.
-- No Litres API change expected. Still to confirm in production: the public address covers are served from, and which fields say that a book is finished and when it was last read. If list items don't say, loading the library also requests Litres' Reading now and Finished lists (see `design.md`, decision 1).
+- No Litres API change expected. Covers come from Litres' public cover host, `cdn.litres.ru`. List items don't show which books are finished, so loading the library also requests Litres' Reading now and Finished lists (see `design.md`, decision 1).
 - The CrossPoint web UI at the pinned firmware sends no Content-Security-Policy, so the card can show images from another host.
 - The browser contacts Litres' cover host directly, so covers need the browser to have internet access, which it may not have when it joins the reader's own hotspot.
 
