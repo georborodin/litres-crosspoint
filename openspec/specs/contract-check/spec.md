@@ -1,0 +1,113 @@
+# contract-check Specification
+
+## Purpose
+
+An opt-in developer tool that compares the shape of production Litres API responses with the fake API's, so drift is caught before users hit it, without recording personal data or causing side effects on the developer's Litres account.
+
+## Requirements
+
+### Requirement: Manual invocation only
+The check SHALL run only when a developer starts it explicitly, and SHALL NOT run as part of the test suite.
+
+#### Scenario: Running the tests
+- **WHEN** a developer runs `npm test`
+- **THEN** no request is sent to production
+
+### Requirement: Refuses to run in CI
+When the `CI` environment variable is set, the check SHALL exit with a non-zero status before reading the session file or contacting any server.
+
+#### Scenario: CI environment
+- **WHEN** the check starts with `CI` set
+- **THEN** it exits with an error saying it is local-only, and sends no request
+
+### Requirement: Session file outside the repository
+The check SHALL read the developer's Litres session id from a file outside the repository. The default is `~/.config/litres-sd-plugins/sid`, overridable by a command-line option or an environment variable.
+
+#### Scenario: Default location
+- **WHEN** no session file is specified and `~/.config/litres-sd-plugins/sid` exists
+- **THEN** the check uses the session id from that file
+
+#### Scenario: File inside the repository
+- **WHEN** the configured session file is inside the repository
+- **THEN** the check refuses to run and sends no request
+
+#### Scenario: Missing file
+- **WHEN** a selected check needs a session and the session file doesn't exist
+- **THEN** the check exits with instructions for creating the file, and sends no request
+
+### Requirement: Private session file
+The check SHALL refuse a session file that other users on the machine can read or write.
+
+#### Scenario: Permissive file mode
+- **WHEN** the session file is readable or writable by its group or by others
+- **THEN** the check refuses to run, suggests `chmod 600`, and sends no request
+
+### Requirement: Shape-only comparison
+For each checked request, the check SHALL compare production's response with the fake API's response to the same request by HTTP status, key paths and value types, and SHALL NOT compare values.
+
+#### Scenario: Matching shapes
+- **WHEN** both responses have the same HTTP status, key paths and value types
+- **THEN** the request is reported as matching
+
+#### Scenario: Key the fake has but production lacks
+- **WHEN** the fake's response has a key path that production's lacks
+- **THEN** the request is reported as failing, naming that key path
+
+#### Scenario: Type mismatch
+- **WHEN** a key path holds incompatible value types in the two responses
+- **THEN** the request is reported as failing, naming the key path and both types
+
+#### Scenario: Null on one side
+- **WHEN** a key path is null in one response and holds a value in the other
+- **THEN** it is not reported as a failure
+
+#### Scenario: Extra keys in production
+- **WHEN** production's response has key paths the fake's lacks
+- **THEN** they are listed for information and don't fail the request
+
+#### Scenario: Different HTTP status
+- **WHEN** the two responses have different HTTP statuses
+- **THEN** the request is reported as failing, naming both statuses
+
+### Requirement: No values in output
+The check SHALL NOT print, log or write response values, response headers, the session id or signed URLs. Its output SHALL contain only request names, HTTP statuses, key paths, value types and counts.
+
+#### Scenario: Output contents
+- **WHEN** the check runs against a server whose responses contain known values, using a known session id
+- **THEN** none of those values, and not the session id, appear in its output
+
+### Requirement: Exit status
+The check SHALL exit with status zero only when every checked request matches.
+
+#### Scenario: A failing request
+- **WHEN** at least one checked request fails the comparison
+- **THEN** the check exits with a non-zero status
+
+### Requirement: Side-effect-free by default
+Every checked request SHALL be marked as side-effect-free or not. The check SHALL send a request with side effects only when the developer names it explicitly for that run.
+
+#### Scenario: Default run
+- **WHEN** the check runs without the developer naming any request with side effects
+- **THEN** it sends only side-effect-free requests
+
+#### Scenario: Explicit opt-in
+- **WHEN** the developer names a request with side effects for a run
+- **THEN** the check sends that request once and reports that it did
+
+### Requirement: Coverage of shared behaviour
+The check SHALL cover the behaviour every endpoint shares: `GET /users/me` sent without a session, and sent with a session.
+
+#### Scenario: Without a session
+- **WHEN** the check sends `GET /users/me` without `Session-Id` to both servers
+- **THEN** it compares the two error responses
+
+#### Scenario: With a session
+- **WHEN** the check sends `GET /users/me` to production with the developer's session and to the fake with its seeded session
+- **THEN** it compares the two success responses
+
+### Requirement: Configurable target
+The check SHALL target production at `https://api.litres.ru/foundation/api` by default and accept another base URL, so it can be exercised against the fake API in tests.
+
+#### Scenario: Custom target
+- **WHEN** the developer passes a different base URL
+- **THEN** the check sends the requests it would send to production to that URL instead
