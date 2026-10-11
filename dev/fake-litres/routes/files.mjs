@@ -5,18 +5,21 @@
 import { randomBytes } from 'node:crypto';
 
 import { epub } from '../epub.mjs';
-import { anonymousAccessDenied, fileNotFound, userArtNotFound } from '../errors.mjs';
+import { anonymousAccessDenied, downloadLimitExceeded, fileNotFound, userArtNotFound } from '../errors.mjs';
 import { raw } from '../router.mjs';
 
 // The links point outside the API base path, as at a content host.
 export const FILES_PATH = '/files';
 
-export function register(router, { state, sessions, pages }) {
+// Options: downloadLimit, as createFakeLitres takes it. Returns the test
+// controls, which become fake.files.
+export function register(router, { state, sessions, pages, options }) {
   // token -> {user, book, extension}. Links stay valid while the fake runs.
   const links = new Map();
   // `${user id}:${book id}` -> the links issued for that book to that user.
   const downloads = new Map();
   const key = (user, bookId) => user.id + ':' + bookId;
+  const count = (user, bookId) => downloads.get(key(user, bookId)) || 0;
 
   // The checks run in production's order. The session is checked here, since
   // the router's session gate answers 403 where this endpoint answers 401.
@@ -26,7 +29,8 @@ export function register(router, { state, sessions, pages }) {
     const user = sessions.lookup(ctx.headers['session-id']);
     if (!user) throw anonymousAccessDenied();
     if (user !== state.user) throw userArtNotFound();
-    downloads.set(key(user, book.id), (downloads.get(key(user, book.id)) || 0) + 1);
+    if (options.downloadLimit !== null && count(user, book.id) >= options.downloadLimit) throw downloadLimitExceeded();
+    downloads.set(key(user, book.id), count(user, book.id) + 1);
     const token = randomBytes(16).toString('hex');
     links.set(token, { user, book, extension: ctx.query.get('extension') });
     // The Host the request came in on, so a reader on the LAN can reach it.
@@ -39,4 +43,13 @@ export function register(router, { state, sessions, pages }) {
     if (!issued || issued.extension !== 'epub') return raw({ status: 404 });
     return raw({ headers: { 'content-type': 'application/epub+zip' }, body: epub(issued.book) });
   });
+
+  return {
+    files: {
+      // The links issued for a book to a user, the seeded one by default.
+      downloads: (bookId, user = state.user) => count(user, bookId),
+      // The bytes the fake serves for a book.
+      epub,
+    },
+  };
 }
