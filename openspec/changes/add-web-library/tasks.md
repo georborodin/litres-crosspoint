@@ -134,6 +134,17 @@
   Record the outcome here.
   - Outcome on 2026-10-11, firmware `26ccbe2` and simulator `1915ee0`: the developer ran `npm run simulator -- --production` with their test client id and loaded the library on the card. Production served "my books" in one page of 100 and an empty archive. The developer confirmed that the books listed without Send were the ones they expected: their 3 PDF books said "Not available as EPUB", and every other book offered Send. They sent books of 2.8, 4.4 and 7.4 MB. Each arrived whole in `/Litres` in 2 MB pieces with `Range`: two, three and four pieces. The reader opened them, and no `.part` file was left. So the one-request fallback isn't needed. Two sends failed on the device first: the simulator's log shows the device's fetch handler ending before it started those transfers, after their links had used a download. Sending again worked, so the card now tries a failed transfer once more with the same link (task 5.7). The developer was reminded to sign out on the production card.
 
+## 9. Settings and a session the card can't read
+
+- [ ] 9.1 Read `config.json`, the session file and the page file through one reader that tells a missing file, a broken one and a failed read apart, and tries a broken or failed read three times in all, a second apart, per design §14. Verify with tests in which the device's `/download` fails as asked:
+  - a settings read that fails once, with no answer or with HTTP 500, is tried again, and the card uses the file's address;
+  - a settings read that fails three times says so and offers Try again, sends no request to the fake, and leaves the address field, Save and Restore default locked. Try again, once the SD card answers, signs the card in as usual;
+  - a missing settings file, one that isn't JSON or an object, or one without a valid address: no request to the fake, a message, an empty address field, and Restore default writes production's address, keeping the file's `client_id` when it had one;
+  - a session read that fails three times says so and offers Try again rather than sign-in, and a session file that isn't JSON shows as signed out;
+  - a page file that fails to read once is read again, and the library loads.
+- [ ] 9.2 Say in the README's "API address" section what the card does when it can't read its settings. Update the check's reload in `dev/simulator/check.mjs`, which now waits out "Could not read" as well, and the paragraph on it in "The scripted check" in `docs/development.md`. Verify with `npm test`.
+- [ ] 9.3 Run `npm test` and `npm run simulator:check`, and confirm both pass.
+
 ## Workflow follow-up
 
 - Archive `add-web-library` after review.
