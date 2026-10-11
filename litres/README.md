@@ -193,3 +193,7 @@ itself, unless you change it. Change it only to try the plugin against a test se
 - The setting lives in `config.json` in the plugin's folder, so updating the plugin resets
   it to the default. If you pointed the plugin at a test server, set the address again
   after each update.
+- The card uses only the address `config.json` holds. If it can't read the file from the SD
+  card, it says so and offers **Try again**, and contacts no server until it can. If the
+  file is missing or holds no valid address, the card asks you to save an address or press
+  **Restore default**.

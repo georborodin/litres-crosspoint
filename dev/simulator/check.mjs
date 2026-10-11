@@ -170,9 +170,9 @@ async function loadLibrary(page) {
 // Opens the card once the web UI's plugin list answers, and resolves to its
 // account text. The simulator's web server now and then mishandles the page's
 // first requests: the card's script never arrives, the card can't read its
-// settings and shows production's address, or its first relay fails. So a
-// card that isn't ready within 10 s, rendered with the fake's address and its
-// session checked, is loaded once more.
+// settings or its session, or its first relay fails. So a card that isn't
+// ready within 10 s, rendered with the fake's address and its session
+// checked, is loaded once more.
 async function openCard(page) {
   await waitFor(() => fetch(webUi + '/api/plugins').then((r) => r.ok, () => false), 'the simulator\'s web UI', 20000);
   let shows = '';
@@ -180,7 +180,7 @@ async function openCard(page) {
     const text = (await page.text('litres-account')).replace(/\s+/g, ' ').trim();
     const address = await page.evaluate(`(document.getElementById('litres-api') || {}).value || ''`);
     shows = `#litres-account shows "${text}" and the API address is "${address}"`;
-    return text && !/Checking|Could not check/.test(text) && address === fake.baseUrl ? text : null;
+    return text && !/Checking|Could not (check|read)/.test(text) && address === fake.baseUrl ? text : null;
   };
   for (let load = 1; ; load++) {
     await page.goto(webUi + '/settings');

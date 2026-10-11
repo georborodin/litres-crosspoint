@@ -531,11 +531,11 @@ The key presses are timed, not tied to what is on screen. On a slow machine a st
 because a key came too early; its screenshots and log show where it stopped.
 
 The simulator's web server now and then mishandles the page's first requests: the card's
-script never arrives, the card can't read its settings and shows production's address, or
-its first relay fails. So the check loads the page once more when the card isn't ready
-after 10 seconds, rendered with the fake's address and its session checked, and says so.
-The check's simulator sends every request but those to the fake to a closed proxy, so it
-never reaches Litres, even through a card that lost its settings.
+script never arrives, the card can't read its settings or its session, or its first relay
+fails. So the check loads the page once more when the card isn't ready after 10 seconds,
+rendered with the fake's address and its session checked, and says so. The check's
+simulator sends every request but those to the fake to a closed proxy, so the check never
+reaches Litres.
 
 ### What the simulator doesn't show
 

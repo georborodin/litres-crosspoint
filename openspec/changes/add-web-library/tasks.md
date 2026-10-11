@@ -142,7 +142,7 @@
   - a missing settings file, one that isn't JSON or an object, or one without a valid address: no request to the fake, a message, an empty address field, and Restore default writes production's address, keeping the file's `client_id` when it had one;
   - a session read that fails three times says so and offers Try again rather than sign-in, and a session file that isn't JSON shows as signed out;
   - a page file that fails to read once is read again, and the library loads.
-- [ ] 9.2 Say in the README's "API address" section what the card does when it can't read its settings. Update the check's reload in `dev/simulator/check.mjs`, which now waits out "Could not read" as well, and the paragraph on it in "The scripted check" in `docs/development.md`. Verify with `npm test`.
+- [x] 9.2 Say in the README's "API address" section what the card does when it can't read its settings. Update the check's reload in `dev/simulator/check.mjs`, which now waits out "Could not read" as well, and the paragraph on it in "The scripted check" in `docs/development.md`. Verify with `npm test`.
 - [ ] 9.3 Run `npm test` and `npm run simulator:check`, and confirm both pass.
 
 ## Workflow follow-up
