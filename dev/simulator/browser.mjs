@@ -101,6 +101,22 @@ async function connect(url) {
       if (!(await evaluate(`!!${byId(id)}`))) throw new Error(`no element #${id} to click`);
       await evaluate(`${byId(id)}.click()`);
     },
+    // Clicks the first element that matches a CSS selector, such as a row's button.
+    async clickSelector(selector) {
+      const found = `document.querySelector(${JSON.stringify(selector)})`;
+      if (!(await evaluate(`!!${found}`))) throw new Error(`nothing matches ${selector} to click`);
+      await evaluate(`${found}.click()`);
+    },
+    // Types into a field as the keyboard would, replacing what it held, so the
+    // page gets its input events.
+    async type(id, text) {
+      if (!(await evaluate(`!!${byId(id)}`))) throw new Error(`no field #${id} to type into`);
+      await evaluate(`(() => { const field = ${byId(id)}; field.focus(); field.select(); })()`);
+      // Inserting nothing would leave the selection in place, so clearing
+      // empties the field directly.
+      if (text === '') await evaluate(`(() => { const field = ${byId(id)}; field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      else await send('Input.insertText', { text });
+    },
     // Waits until the element's text passes `check`, and returns the text.
     async waitForText(id, check, what, timeout = 30000) {
       const start = Date.now();
