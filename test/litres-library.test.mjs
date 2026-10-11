@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { raw } from '../dev/fake-litres/router.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
-import { ARCHIVED, AUDIOBOOK, EPUB_BOOK, PDF_BOOK, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
+import { ARCHIVED, AUDIOBOOK, EPUB_BOOK, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
 import { createReader, render, sanitizeFilename } from './harness/device-json.mjs';
 import { loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
@@ -190,7 +190,8 @@ function proxy(fake, answer = () => null) {
     });
     return raw({ status: res.status, headers: { 'content-type': 'application/json' }, body: Buffer.from(await res.arrayBuffer()) });
   };
-  for (const path of ['/users/me', '/users/me/arts', '/users/me/arts/archive', '/arts/files/:fileId/link']) {
+  for (const path of ['/users/me', '/users/me/arts', '/users/me/arts/archive', '/users/me/arts/in-progress',
+    '/users/me/arts/finished', '/arts/files/:fileId/link']) {
     fake.router.add('GET', '/proxy' + path, pass);
   }
 }
@@ -228,31 +229,109 @@ test('signed out, or with a session Litres rejects, the card offers no library',
   }, { sid: () => 'feedfacefeedfacefeedfacefeedface' });
 });
 
-test('Show my books requests both lists at 100 per page with the session, following each next page', async () => {
+// The pages of each list, as a client following each next_page's cursor
+// requests them: [path, query, session].
+async function pagesOf(fake, paths) {
+  const expected = [];
+  for (const path of paths) {
+    let after = null;
+    do {
+      const query = { art_groups: '1', limit: '100', ...(after ? { after } : {}) };
+      expected.push([path, query, fake.seededSession]);
+      const res = await fetch(fake.baseUrl + path + '?' + new URLSearchParams(query), { headers: { 'Session-Id': fake.seededSession } });
+      const next = (await res.json()).payload.pagination.next_page;
+      after = next ? new URL(next, 'http://next.invalid').searchParams.get('after') : null;
+    } while (after);
+  }
+  return expected;
+}
+
+const ALL_LISTS = ['/users/me/arts', '/users/me/arts/archive', '/users/me/arts/in-progress', '/users/me/arts/finished'];
+
+test('Show my books requests my books, the archive, Reading now and Finished at 100 per page with the session', async () => {
   await withLibrary(async (card) => {
     const { fake } = card;
     fake.clearRequests();
     await showBooks(card);
     const sent = card.lists().map((r) => [r.path.slice('/foundation/api'.length), r.query, r.headers['session-id']]);
-    // Each list paged the way a client following next_page's cursor does.
-    const expected = [];
-    for (const path of ['/users/me/arts', '/users/me/arts/archive']) {
-      let after = null;
-      do {
-        const query = { art_groups: '1', limit: '100', ...(after ? { after } : {}) };
-        expected.push([path, query, fake.seededSession]);
-        const res = await fetch(fake.baseUrl + path + '?' + new URLSearchParams(query), { headers: { 'Session-Id': fake.seededSession } });
-        const next = (await res.json()).payload.pagination.next_page;
-        after = next ? new URL(next, 'http://next.invalid').searchParams.get('after') : null;
-      } while (after);
-    }
-    assert.equal(expected.length, 4, '"my books" spans three pages and the archive one');
+    const expected = await pagesOf(fake, ALL_LISTS);
+    assert.equal(expected.length, 6, '"my books" spans three pages, and each other list one');
     assert.deepEqual(sent, expected);
     // The device fetched each page into the page file with the session.
     const pages = card.calls.filter((c) => c.fetch);
-    assert.equal(pages.length, 4);
+    assert.equal(pages.length, 6);
     assert.ok(pages.every((c) => c.dest === PAGE_FILE && c.headers['Session-Id'] === fake.seededSession));
     assert.deepEqual(card.links(), []);
+  });
+});
+
+test('Reading now and Finished are followed to their last page, and say what loads', async () => {
+  const statuses = [];
+  await withLibrary(async (card) => {
+    const { fake } = card;
+    // Watch the status line as each page is fetched.
+    const fetchToSd = card.plugin.api.fetchToSd;
+    card.plugin.api.fetchToSd = (url, dest, headers) => {
+      statuses.push([new URL(url).pathname, card.el('litres-books-status').textContent]);
+      return fetchToSd(url, dest, headers);
+    };
+    fake.clearRequests();
+    await showBooks(card);
+    const sent = card.lists().map((r) => [r.path.slice('/foundation/api'.length), r.query, r.headers['session-id']]);
+    const expected = await pagesOf(fake, ALL_LISTS);
+    assert.deepEqual(sent, expected);
+    assert.equal(expected.filter(([path]) => path === '/users/me/arts/in-progress').length, 2, 'Reading now spans two pages');
+    assert.equal(statuses.filter(([, text]) => text === 'Loading what you\'ve read...').map(([path]) => path).join(),
+      '/foundation/api/users/me/arts/in-progress,/foundation/api/users/me/arts/in-progress,/foundation/api/users/me/arts/finished');
+    assert.equal(card.sd.exists(PAGE_FILE), false);
+    assert.deepEqual(card.links(), []);
+  }, {
+    // 120 generated text books being read, so Reading now spans two pages.
+    prepare: (fake) => {
+      const text = fake.state.library.slice(28).filter((b) => b.art_type === TEXT_BOOK && !b.is_archived).slice(0, 120);
+      text.forEach((book, i) => fake.state.readingStates.set(book.id, { state: READING, at: '2026-01-01T00:' + String(Math.floor(i / 60)).padStart(2, '0') + ':' + String(i % 60).padStart(2, '0') }));
+    },
+  });
+});
+
+test('a failed page of Reading now or Finished fails the load, and keeps the session', async () => {
+  for (const failing of ['/proxy/users/me/arts/in-progress', '/proxy/users/me/arts/finished']) {
+    await withLibrary(async (card) => {
+      await showBooks(card);
+      assert.match(card.library(), /Your books could not be loaded from Litres\./, failing);
+      assert.match(card.library(), /<button id="litres-books-load">Try again<\/button>/, failing);
+      assert.match(card.account(), /Signed in as/, failing);
+      assert.equal(card.session(), JSON.stringify({ sid: card.fake.seededSession }), failing);
+      assert.equal(card.sd.exists(PAGE_FILE), false, failing);
+      assert.equal(card.sd.exists(PAGE_FILE + '.part'), false, failing);
+    }, {
+      api: (fake) => fake.baseUrl + '/proxy',
+      prepare: (fake) => proxy(fake, (ctx) => (ctx.path === failing ? raw({ status: 500, body: 'down' }) : null)),
+    });
+  }
+});
+
+test('a book only in Litres\' Reading now or Finished list, outside the library, isn\'t shown', async () => {
+  let outside;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const shown = allRows(card);
+    assert.equal(shown.length, expectedBooks(card.fake.state).length);
+    assert.ok(!shown.some((r) => r.id === String(outside.id)));
+    assert.deepEqual(card.links(), []);
+  }, {
+    api: (fake) => fake.baseUrl + '/proxy',
+    prepare: (fake) => {
+      // A book read through a subscription: in Reading now and Finished, and
+      // in neither "my books" nor the archive.
+      outside = { ...structuredClone(fake.state.library.find((b) => b.art_type === TEXT_BOOK)), id: 4242, title: 'Read Elsewhere' };
+      proxy(fake, async (ctx) => {
+        if (ctx.path !== '/proxy/users/me/arts/in-progress' && ctx.path !== '/proxy/users/me/arts/finished') return null;
+        const res = await fetch(fake.baseUrl + ctx.path.slice('/proxy'.length) + '?' + ctx.query, { headers: { 'session-id': ctx.headers['session-id'] } });
+        const { payload } = await res.json();
+        return pageOf([outside, ...payload.data], null);
+      });
+    },
   });
 });
 
@@ -303,9 +382,9 @@ test('a page file that fails to read once is read again, and the library loads',
     card.failures[PAGE_FILE] = 1;
     await showBooks(card);
     assert.equal(allRows(card).length, expectedBooks(card.fake.state).length);
-    // Four pages, one of them read twice, and no page fetched twice.
-    assert.equal(card.calls.filter((c) => c.device === 'GET /download?path=' + encodeURIComponent(PAGE_FILE)).length, 5);
-    assert.equal(card.lists().length, 4);
+    // Six pages, one of them read twice, and no page fetched twice.
+    assert.equal(card.calls.filter((c) => c.device === 'GET /download?path=' + encodeURIComponent(PAGE_FILE)).length, 7);
+    assert.equal(card.lists().length, 6);
     assert.equal(card.sd.exists(PAGE_FILE), false);
   });
 });

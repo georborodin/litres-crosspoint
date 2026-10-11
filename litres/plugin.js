@@ -20,6 +20,13 @@
     { path: '/users/me/arts', archived: false },
     { path: '/users/me/arts/archive', archived: true },
   ];
+  // Then Litres' Reading now and Finished lists, each the most recently read
+  // first. They only mark books already in the library, by id: the list
+  // items don't say which books are finished.
+  const READING_LISTS = [
+    { path: '/users/me/arts/in-progress', rank: 'readingRank' },
+    { path: '/users/me/arts/finished', rank: 'finishedRank' },
+  ];
   const PAGE_SIZE = 100;
   const MAX_PAGES = 100;
   // The reader's download folder and file name (device.json, download.dest_dir
@@ -170,6 +177,8 @@
 
   // A list item as the card keeps it. `state` is '' or one of 'confirm',
   // 'queued', 'sending', 'sent' and 'failed', with `message` for the last.
+  // `readingRank` and `finishedRank` are the book's place in Litres' Reading
+  // now and Finished lists, or -1.
   function toBook(item, archived) {
     const person = Array.isArray(item.persons) ? item.persons[0] : null;
     const author = person && typeof person.full_name === 'string' ? person.full_name : '';
@@ -184,6 +193,8 @@
       reason: cantSend(item),
       file: bookFile({ id: fileId, title, author }),
       text: fold(title) + '\n' + fold(author),
+      readingRank: -1,
+      finishedRank: -1,
       state: '',
       message: '',
     };
@@ -501,28 +512,51 @@
       }
     }
 
-    // One list, page by page, into `books`: until a page has no next page or
-    // no books, a cursor repeats, or MAX_PAGES. False when a page failed.
-    async function loadList(list, run, books, byId) {
+    // One list, page by page, handing each page's items to `take`: until a
+    // page has no next page or no books, a cursor repeats, or MAX_PAGES. False
+    // when a page failed.
+    async function loadPages(path, run, take) {
       let after = '';
       const cursors = new Set();
       for (let page = 0; page < MAX_PAGES; page++) {
         const params = '?art_groups=1&limit=' + PAGE_SIZE + (after ? '&after=' + encodeURIComponent(after) : '');
-        const payload = await fetchPage(settings.api + list.path + params);
+        const payload = await fetchPage(settings.api + path + params);
         if (run !== libraryRun) return true;
         if (!payload) return false;
-        for (const item of payload.data) {
-          if (!item || (typeof item.id !== 'number' && typeof item.id !== 'string') || byId.has(String(item.id))) continue;
-          const book = toBook(item, list.archived);
-          byId.set(book.id, book);
-          books.push(book);
-        }
-        el('litres-books-status').textContent = 'Loading your books: ' + books.length + ' so far...';
+        take(payload.data);
         after = nextCursor(payload);
         if (!payload.data.length || !after || cursors.has(after)) return true;
         cursors.add(after);
       }
       return true;
+    }
+
+    const hasId = (item) => item && (typeof item.id === 'number' || typeof item.id === 'string');
+
+    // A list of the library into `books`, each book once.
+    function loadList(list, run, books, byId) {
+      return loadPages(list.path, run, (items) => {
+        for (const item of items) {
+          if (!hasId(item) || byId.has(String(item.id))) continue;
+          const book = toBook(item, list.archived);
+          byId.set(book.id, book);
+          books.push(book);
+        }
+        el('litres-books-status').textContent = 'Loading your books: ' + books.length + ' so far...';
+      });
+    }
+
+    // One of Litres' reading lists, which marks each book of the library in it
+    // with its place there. A book outside the library is skipped.
+    function loadReadingList(list, run, byId) {
+      let place = 0;
+      return loadPages(list.path, run, (items) => {
+        for (const item of items) {
+          const book = hasId(item) ? byId.get(String(item.id)) : null;
+          if (book && book[list.rank] < 0) book[list.rank] = place;
+          place++;
+        }
+      });
     }
 
     // The names of the files in DEST_DIR, listed once per load. A missing
@@ -550,6 +584,11 @@
         for (const list of LISTS) {
           loaded = await loadList(list, run, books, byId);
           if (!loaded || run !== libraryRun) break;
+        }
+        if (loaded && run === libraryRun) el('litres-books-status').textContent = 'Loading what you\'ve read...';
+        for (const list of READING_LISTS) {
+          if (!loaded || run !== libraryRun) break;
+          loaded = await loadReadingList(list, run, byId);
         }
       } finally {
         await deletePageFile();
