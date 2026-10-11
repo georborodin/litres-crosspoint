@@ -16,7 +16,7 @@ books comes in a later release.
   You never type your Litres password into the plugin, so it works however you sign in to
   Litres, including with VK ID, Yandex ID or Sber ID.
 - On the reader, lists the 16 text books you got most recently. Audiobooks aren't listed.
-  Selecting a book doesn't download it yet.
+  Books can't be downloaded yet: selecting one shows "Download failed".
 - On the plugin's card in the CrossPoint web UI, shows who is signed in and lets you sign
   in, sign out and change the API address.
 
@@ -29,11 +29,13 @@ both.
 
 ### On the reader
 
-1. Open the Litres plugin under Settings > System > Plugins.
-2. The reader shows a code, a link and a QR code. Scan the QR code with your phone: it
+1. On the home screen, open **Plugins**, then **Litres**. If the reader isn't connected
+   to Wi-Fi, it asks you to pick a network first.
+2. The reader says you're not signed in yet. Press **Sign in**.
+3. The reader shows a code, a link and a QR code. Scan the QR code with your phone: it
    opens Litres' approval page with the code already filled in. Or open the link on any
    device and type the code.
-3. Approve the request on Litres. You need to be signed in to Litres on that device. The
+4. Approve the request on Litres. You need to be signed in to Litres on that device. The
    reader signs in by itself and shows your books.
 
 If you deny the request on Litres, press Back on the reader. Otherwise the reader keeps
