@@ -81,8 +81,11 @@
 
 ## 8. Integration
 
-- [ ] 8.1 Run `npm test` and confirm it passes offline.
-- [ ] 8.2 Run `npm run simulator:check` and look at its screenshots of the picker, a list and the finished download. Then run the simulator against the fake with an input script that opens the downloaded book from `/Litres`, and confirm from a screenshot that the reader shows it. Record the outcome in the change.
+- [x] 8.1 Run `npm test` and confirm it passes offline.
+- [x] 8.2 Run `npm run simulator:check` and look at its screenshots of the picker, a list and the finished download. Then run the simulator against the fake with an input script that opens the downloaded book from `/Litres`, and confirm from a screenshot that the reader shows it. Record the outcome in the change.
+  - Outcome on 2026-10-11, firmware `26ccbe2` and simulator `1915ee0`: `npm run simulator:check` passed all seven steps in about 93 s. The screenshots show the code right after the plugin opened, with no key press for Sign in, then the four lists after approval. Reading now listed its six text books in the fake's order, and the first Recent book ended on "Download complete". The fake's request log had one link request with the session and one file request without it, and `fs_/Litres/Fyodor Dostoevsky - Demons.epub` held the fake's bytes.
+  - With a plugin copy whose `device.json` has no `download` block, the check failed at "reader download": the reader requested no file link. `--reader-only` passed with `$CHROME` pointing at nothing, and the full check refused to start that way.
+  - `npm run simulator -- --approve` with an input script, on a scratch copy of the cache: the plugin showed the code at once, and the book landed in `sd/fake/fs_/Litres`. A second run opened Browse Files, then Litres, then `Fyodor Dostoevsky - Demons.epub`. The reader showed the book's title, author and invented sentence, with "Demons 1/1" in the status bar.
 - [ ] 8.3 Once the user agrees to spend one download of a book they choose, the user runs `npm run simulator -- --production` with their test client id. They sign in, open each list, and download that book. Confirm that the file lands in `/Litres` on the production card and that the reader opens it. Remind the user to sign out on the card afterwards, since the production card keeps a live session. Record the outcome in the change. Scanning the QR code with a phone on a real reader stays in `prepare-release`.
 
 ## Workflow follow-up
