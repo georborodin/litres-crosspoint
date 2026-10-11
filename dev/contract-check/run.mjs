@@ -57,6 +57,17 @@ export function isEpub(start) {
     start.toString('latin1', dataStart, dataStart + EPUB_TYPE.length) === EPUB_TYPE;
 }
 
+// The start of a JPEG, PNG, GIF, WebP or SVG image, as a browser would
+// show it.
+export function isImage(start) {
+  const has = (bytes) => bytes.every((byte, i) => start[i] === byte);
+  if (has([0xff, 0xd8, 0xff]) || has([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return true;
+  const text = start.toString('latin1');
+  if (/^GIF8[79]a/.test(text) || (text.startsWith('RIFF') && text.slice(8, 12) === 'WEBP')) return true;
+  const markup = start.toString('utf8').replace(/^\uFEFF/, '');
+  return /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(markup);
+}
+
 async function readStart(res) {
   if (!res.body) return Buffer.alloc(0);
   const reader = res.body.getReader();
@@ -105,9 +116,27 @@ async function fetchFile(url) {
   }
 }
 
+// Fetches an image the way a browser does for a page: without the session or
+// any other header of the plugin's, following redirects. Reads only the start
+// of the body. Returns {status, image}, or {error}.
+async function fetchImage(url) {
+  let res;
+  try {
+    res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(20000) });
+  } catch (err) {
+    return { error: errorCode(err) };
+  }
+  if (!ok(res.status)) {
+    await res.body?.cancel();
+    return { status: res.status, image: false };
+  }
+  return { status: res.status, image: isImage(await readStart(res)) };
+}
+
 // The path a request takes on one server: its own, or, with `resolve`, the
-// path for what was picked from that server's list. {path}, {none: true} when
-// the list holds nothing to pick, or {error}.
+// path for what was picked from that server's list. {path}, or {url} for an
+// `image` request; {none: true} when the list holds nothing to pick, or
+// {error}.
 async function pathOn(server, request) {
   const { resolve } = request;
   if (!resolve) return { path: request.path };
@@ -117,7 +146,8 @@ async function pathOn(server, request) {
   const payload = valueAt(listed.text, 'payload');
   if (!payload || !Array.isArray(payload.data)) return { error: 'no payload.data list' };
   const picked = resolve.pick(payload);
-  return picked ? { path: resolve.path(picked) } : { none: true };
+  if (!picked) return { none: true };
+  return request.image ? { url: request.image(picked, server.baseUrl) } : { path: resolve.path(picked) };
 }
 
 // The request's shape on one server and, with `follow`, what fetching the URL
@@ -148,11 +178,16 @@ async function check(request, production, fake) {
   if (productionPath.none || fakePath.none) {
     return { failure: `no suitable ${what} in ${productionPath.none ? 'production' : 'the fake'}'s ${where}, so nothing else was sent` };
   }
+  if (request.image) return { images: { production: await fetchImage(productionPath.url), fake: await fetchImage(fakePath.url) } };
   return { production: await exchange(production, request, productionPath.path), fake: await exchange(fake, request, fakePath.path) };
 }
 
 const label = (path) => path || '(body)';
 const types = (list) => list.join('|');
+
+function describeImage(answer) {
+  return answer.error ? `error (${answer.error})` : `${answer.status}, ${answer.image ? 'an image' : 'not an image'}`;
+}
 
 function describeFile(file) {
   if (!file) return 'not fetched';
@@ -173,8 +208,15 @@ function report(out, request, result, width) {
     out(`${name}  FAIL: ${result.failure}${sent}`);
     return 'fail';
   }
-  const { production, fake } = result;
   const status = (shape) => (shape.error ? `error (${shape.error})` : String(shape.status));
+  if (result.images) {
+    const { production, fake } = result.images;
+    const match = [production, fake].every((answer) => answer.status === 200 && answer.image);
+    out(`${name}  production ${status(production)}  fake ${status(fake)}  ${match ? 'match' : 'FAIL'}${sent}`);
+    out(`    image: production ${describeImage(production)}; fake ${describeImage(fake)}`);
+    return match ? 'match' : 'fail';
+  }
+  const { production, fake } = result;
   if (production.error || fake.error) {
     out(`${name}  production ${status(production)}  fake ${status(fake)}  FAIL${sent}`);
     return 'fail';
