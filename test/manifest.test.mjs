@@ -21,3 +21,18 @@ test('litres/README.md names only files that exist in litres/', async () => {
   assert.ok(named.length > 0);
   for (const file of named) await readFile(new URL('litres/' + file, root));
 });
+
+// The README describes what device.json does: its lists, where books go and
+// what they are called, and the books it can't download.
+test('litres/README.md names the reader\'s lists, the download folder and file name, and the known gaps', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const device = JSON.parse(await readFile(new URL('litres/device.json', root), 'utf8'));
+  const titles = device.browse.lists.map((list) => list.title);
+  assert.deepEqual(titles, ['Recent', 'Reading now', 'Finished', 'Archive']);
+  for (const title of titles) assert.ok(readme.includes(`**${title}**`), `the README names the ${title} list`);
+  assert.ok(readme.includes('`' + device.download.dest_dir + '`'), 'the README names ' + device.download.dest_dir);
+  const example = device.download.filename.replace('{author}', 'Leo Tolstoy').replace('{title}', 'War and Peace');
+  assert.ok(readme.includes(example), 'the README shows a file name like ' + example);
+  assert.match(readme, /PDF books/);
+  assert.match(readme, /DRM-protected books/);
+});
