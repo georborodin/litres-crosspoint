@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-10-11
+goal: "Backlog, unscheduled. Depends on: add-reader-library and a Litres API
+  filter for PDF books. Drop PDF books from the reader's lists."
