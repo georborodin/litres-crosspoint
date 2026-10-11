@@ -411,6 +411,22 @@ test('the generated books hold each kind the card can\'t send, EPUB books, audio
   assert.ok(archived(notOwn) && notOwn.is_archived);
   assert.ok(sendable({ ...epubBook, art_type: TEXT_BOOK }) && epubBook.art_type === EPUB_BOOK);
 
+  // Then three the card can send: a book without a cover, a book whose cover
+  // the fake doesn't serve, and a book in a series without numbers.
+  const [noCover, unserved, unnumbered] = generated.slice(5, 8);
+  for (const book of [noCover, unserved, unnumbered]) assert.ok(sendable(book) && !archived(book), book.title);
+  assert.deepEqual([noCover.cover_url, noCover.cover_ratio, noCover.cover_width, noCover.cover_height], [null, null, null, null]);
+  assert.match(unserved.cover_url, /^\/pub\/c\/cover\/\d+\.jpg$/);
+  assert.deepEqual([...state.unservedCovers], [unserved.id]);
+  assert.deepEqual(unnumbered.series.map((s) => [s.name, s.art_order]), [['Pocket Classics', null]]);
+  assert.deepEqual(Object.keys(unnumbered.series[0]).sort(), Object.keys(state.library.find((b) => b.series.length).series[0]).sort());
+  assert.ok(generated.filter((b) => b.cover_url === null).length === 1);
+  assert.ok(generated.filter((b) => b.series.length).length === 1);
+  // Exactly four text books the card can't send, all among the first.
+  const unsendable = state.library.filter((b) => TEXT_BOOK_TYPES.includes(b.art_type) &&
+    !((b.art_type === TEXT_BOOK || b.art_type === EPUB_BOOK) && !b.is_drm && b.release_file_id !== null && b.my_art_status === 1));
+  assert.deepEqual(unsendable, [pdf, drm, noFile, notOwn]);
+
   const rest = generated.slice(5);
   assert.ok(rest.filter((b) => sendable(b) && !archived(b)).length > 150);
   const audio = rest.filter((b) => b.art_type === AUDIOBOOK).length;

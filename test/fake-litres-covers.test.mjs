@@ -74,6 +74,22 @@ test('a cover path the fake doesn\'t serve answers 404', async () => {
   });
 });
 
+test('the generated book whose cover the fake doesn\'t serve gets 404 at every size, and the one without a cover has none', async () => {
+  await withFake(async (fake) => {
+    const { library, unservedCovers } = fake.state;
+    assert.equal(unservedCovers.size, 1);
+    const unserved = library.find((b) => unservedCovers.has(b.id));
+    assert.equal((await image(origin(fake) + unserved.cover_url)).status, 404);
+    for (const size of COVER_SIZES) {
+      assert.equal((await image(`${origin(fake)}/pub/c/cover_${size}/${unserved.id}.webp`)).status, 404, size);
+    }
+    // The book next to it has its cover.
+    assert.equal((await image(origin(fake) + library[library.indexOf(unserved) + 1].cover_url)).status, 200);
+    const noCover = library.find((b) => b.cover_url === null);
+    assert.equal((await image(`${origin(fake)}/pub/c/cover_100/${noCover.id}.webp`)).status, 404);
+  }, { generatedBooks: 8 });
+});
+
 // One request through `host`, as a client on the LAN sends it.
 function viaHost(fake, host, path, headers = {}) {
   return new Promise((resolve, reject) => {
