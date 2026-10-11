@@ -507,7 +507,7 @@ npm run contract-check
 Behind an HTTP proxy, add `NODE_USE_ENV_PROXY=1`: Node's `fetch` ignores `HTTPS_PROXY`
 otherwise.
 
-It sends every registered request that has no side effects, once to production and once
+It sends every registered request except `arts.files.link`, once to production and once
 to the fake:
 
 | Request | Sends |
@@ -524,7 +524,7 @@ to the fake:
 | `users.me.arts.archive.signed-out` | the same without `Session-Id` |
 | `arts.files.link.unknown-file` | `GET /arts/files/2147483647/link?extension=epub`, the reader's file-link request for a file id neither server has, without `Session-Id` |
 | `arts.files.link.signed-out` | the reader's file-link request for the first book in each server's Recent list, without `Session-Id` |
-| `arts.files.link` | the reader's file-link request for a book in each server's Recent list, with your session, then the file behind the link. Only when you name it |
+| `arts.files.link` | the reader's file-link request for one of your books, with your session, then the file; only when you name it (see below) |
 | `auth.logout.signed-out` | `POST /auth/logout` without `Session-Id` |
 | `oauth.authorize-device.unknown-client` | `POST /oauth/authorize-device` with `client_id=1`, a client neither server registers |
 
@@ -532,8 +532,15 @@ Sign-out is never sent with your session, because it would end that session. A
 successful device-code sign-in isn't checked until Litres registers the plugin's OAuth
 client.
 
+`arts.files.link.signed-out` needs a real file id, so the check first lists your Recent
+books with your session and takes the first one; the fake does the same with its own
+books. The link request itself goes without a session, so no download is counted. When
+your Recent list is empty, the request is reported as not compared, and doesn't fail the
+run.
+
 The output is one row per request with both statuses and a verdict, then the key paths
-that differ. Say production changed the type of one field:
+that differ. Say production changed the type of one field, and your Archive list is
+empty:
 
 ```
 Contract check: https://api.litres.ru/foundation/api against the fake API (key paths and types only; no values)
@@ -542,9 +549,18 @@ users.me                               production 200  fake 200  FAIL (95 key pa
     types differ: payload.data.account.real (production string, fake number)
 users.me.arts                          production 200  fake 200  match (143 key paths compared)
 users.me.arts.signed-out               production 403  fake 403  match (5 key paths compared)
+users.me.arts.in-progress              production 200  fake 200  match (143 key paths compared)
+users.me.arts.in-progress.signed-out   production 403  fake 403  match (5 key paths compared)
+users.me.arts.finished                 production 200  fake 200  match (143 key paths compared)
+users.me.arts.finished.signed-out      production 403  fake 403  match (5 key paths compared)
+users.me.arts.archive                  production 200  fake 200  match (8 key paths compared)
+    not compared: 135 key paths below lists production returned empty
+users.me.arts.archive.signed-out       production 403  fake 403  match (5 key paths compared)
+arts.files.link.unknown-file           production 404  fake 404  match (7 key paths compared)
+arts.files.link.signed-out             production 401  fake 401  match (7 key paths compared)
 auth.logout.signed-out                 production 403  fake 403  match (5 key paths compared)
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
-6 requests: 5 match, 1 fail
+14 requests: 13 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
@@ -552,18 +568,44 @@ lacks, or when a path holds a type in the fake that production never has. A null
 either side is compatible with any value, and so is everything below it. Paths only
 production has are listed for information, since the plugin can't depend on what the
 fake doesn't serve. Array elements are merged into one `path[]` shape, and object keys
-that look like ids collapse to `*`. The check exits with status 0 only when every
-request matches.
+that look like ids collapse to `*`.
 
-The output contains only request names, statuses, key paths, types and counts. It never
-shows response values, response headers, your session id or signed URLs.
+Below a list production returned empty, such as an empty Archive or a book in no
+series, production gives no element to compare with. The fake's key paths there are
+counted on one "not compared" line and don't fail the request. The four lists share one
+item shape, so a list that is empty in your account is covered by the others.
 
-A request with side effects on your account (later changes may register some, like
-creating a file link) runs only when you name it, and then exactly once:
+The check exits with status 0 only when no request fails. The output contains only
+request names, statuses, key paths, types and counts. It never shows response values,
+response headers, your session id, file ids or signed URLs.
+
+### Checking a download
+
+`arts.files.link` has a side effect on your account: Litres counts every file link it
+issues as one of the book's downloads, as when the reader downloads it. So it runs only
+when you name it, and then exactly once:
 
 ```bash
-npm run contract-check -- <request name>
+NODE_USE_ENV_PROXY=1 npm run contract-check -- arts.files.link
 ```
+
+It costs one download of the book it picks: the first book in your Recent list that the
+reader can download as EPUB, a text book in Litres' own format that isn't DRM-protected.
+If there is none, it fails with "no suitable book" before requesting any link. The fake
+picks from its own books the same way.
+
+It then fetches each file the way the reader does: without your session, following at
+most five redirects, and reading only the start of the file. The report adds the file's
+status, the number of redirects it followed, and whether it is an EPUB:
+
+```
+arts.files.link  production 200  fake 200  match (6 key paths compared)  (has side effects; sent once because you named it)
+    file at payload.data.link: production 200 after 0 redirects, an EPUB; fake 200 after 0 redirects, an EPUB
+```
+
+The request passes only when the link responses match and both files are EPUBs.
+
+### Another server
 
 `--target <base URL>` checks another server instead of production, such as the fake in
 LAN mode. Use a session file holding that server's session, since the session is sent
