@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-10-12
+goal: "Backlog, unscheduled. Depends on: add-reader-library and cursor paging in
+  the firmware or page-number paging in Litres. The reader's lists page past
+  their first 16 books."
