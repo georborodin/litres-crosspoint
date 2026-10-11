@@ -103,9 +103,9 @@ test('a denied or expired code keeps the reader polling', async () => {
   await withReader(async ({ fake, reader }) => {
     const code = await reader.signIn();
     fake.oauth.deny(code.userCode);
-    assert.deepEqual((await reader.poll()).pending, 'AccessDeniedError');
+    assert.equal((await reader.poll()).pending, 'AccessDeniedError');
     await sleep(80);
-    assert.deepEqual((await reader.poll()).pending, 'ExpiredTokenError');
+    assert.equal((await reader.poll()).pending, 'ExpiredTokenError');
     assert.deepEqual(reader.issues, []);
   }, { deviceLifetime: 0.05 });
 });
