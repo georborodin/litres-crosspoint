@@ -8,11 +8,13 @@
 //   headers      optional request headers, such as the body's Content-Type
 //   resolve      optional: the path comes from each server's own library.
 //                `list` is a side-effect-free request sent with the session,
-//                `pick` takes the book from its payload.data, and `path`
-//                gives the request's path for that book. When production's
-//                list holds no such book, an `optional` request isn't
-//                compared; any other fails with "no suitable book". Nothing
-//                is sent to either server unless both found one.
+//                `pick` takes what the request needs from its payload (a
+//                book, or a next page's cursor), and `path` gives the
+//                request's path for it. `what` names it in the output, "book"
+//                by default. When production's list holds none, an `optional`
+//                request isn't compared; any other fails with "no suitable
+//                book". Nothing is sent to either server unless both found
+//                one.
 //   follow       optional: the response field holding a URL, fetched the way
 //                the reader fetches a file. The request passes only when both
 //                files are EPUBs.
@@ -32,6 +34,14 @@ const list = (name, path) => [
 const RECENT = '/users/me/arts?art_groups=1&limit=16';
 const fileLink = (book) => `/arts/files/${book.release_file_id}/link?extension=epub`;
 
+// The web UI card's library pages (litres/plugin.js): "my books" at the card's
+// page size, and the `after` cursor it takes from a page's next_page.
+const LIBRARY = '/users/me/arts?art_groups=1&limit=100';
+function nextCursor(payload) {
+  const link = payload.pagination && payload.pagination.next_page;
+  return typeof link === 'string' ? new URL(link, 'https://cursor.invalid').searchParams.get('after') : null;
+}
+
 export const REQUESTS = [
   { name: 'users.me.signed-out', method: 'GET', path: '/users/me', session: false, sideEffects: false },
   { name: 'users.me', method: 'GET', path: '/users/me', session: true, sideEffects: false },
@@ -39,6 +49,29 @@ export const REQUESTS = [
   ...list('users.me.arts.in-progress', '/users/me/arts/in-progress?art_groups=1&limit=16'),
   ...list('users.me.arts.finished', '/users/me/arts/finished?art_groups=1&limit=16'),
   ...list('users.me.arts.archive', '/users/me/arts/archive?art_groups=1&limit=16'),
+  // The card's library: both lists at 100 per page, and a next page, which
+  // takes its cursor from each server's own first page of one book.
+  { name: 'users.me.arts.library', method: 'GET', path: LIBRARY, session: true, sideEffects: false },
+  {
+    name: 'users.me.arts.archive.library',
+    method: 'GET',
+    path: '/users/me/arts/archive?art_groups=1&limit=100',
+    session: true,
+    sideEffects: false,
+  },
+  {
+    name: 'users.me.arts.library.next-page',
+    method: 'GET',
+    resolve: {
+      list: '/users/me/arts?art_groups=1&limit=1',
+      pick: nextCursor,
+      path: (cursor) => LIBRARY + '&after=' + encodeURIComponent(cursor),
+      what: 'next page',
+      optional: true,
+    },
+    session: true,
+    sideEffects: false,
+  },
   // The reader's file-link request (litres/device.json, download.url) for a
   // file id beyond any production has, and without a session, so it can't
   // count a download even if the id exists.
@@ -54,7 +87,7 @@ export const REQUESTS = [
   {
     name: 'arts.files.link.signed-out',
     method: 'GET',
-    resolve: { list: RECENT, pick: (books) => books[0], path: fileLink, optional: true },
+    resolve: { list: RECENT, pick: (payload) => payload.data[0], path: fileLink, optional: true },
     session: false,
     sideEffects: false,
   },
@@ -65,7 +98,11 @@ export const REQUESTS = [
   {
     name: 'arts.files.link',
     method: 'GET',
-    resolve: { list: RECENT, pick: (books) => books.find((b) => b.art_type === 0 && b.is_drm === false), path: fileLink },
+    resolve: {
+      list: RECENT,
+      pick: (payload) => payload.data.find((b) => b.art_type === 0 && b.is_drm === false),
+      path: fileLink,
+    },
     follow: 'payload.data.link',
     session: true,
     sideEffects: true,
