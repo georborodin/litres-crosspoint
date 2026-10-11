@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { COVER_HOSTS, coverAddress } from '../dev/contract-check/registry.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { ARCHIVED, AUDIOBOOK, EPUB_BOOK, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
 import { createReader, render, sanitizeFilename } from './harness/device-json.mjs';
-import { loadPlugin } from './harness/sandbox.mjs';
+import { fireEvent, loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
 const PLUGIN = new URL('../litres/plugin.js', import.meta.url);
@@ -27,14 +28,16 @@ const IDS = [
   'litres-books-list', 'litres-books-more', 'litres-books-refresh',
 ];
 const COST = "Each send uses one of the book's downloads on Litres.";
+const PRODUCTION = 'https://api.litres.ru/foundation/api';
 
 // Renders the card against a fake, signed in with `sid(fake)` (the seeded
 // session by default; none when `sid` is null), with config.json pointing at
-// `api(fake)` (the fake itself by default). `prepare(fake, sd)` runs before
-// the card renders. `card.calls` records in order each relay() as {relay:
-// url, headers}, each fetchToSd() as {fetch: url, dest, headers} then
-// {fetched: dest} or {failed: dest}, and each device request as {device:
-// 'METHOD url'}.
+// `api(fake)` (the fake itself by default). With `api` set to production's
+// address, the device sends the card's requests on to the fake.
+// `prepare(fake, sd)` runs before the card renders. `card.calls` records in
+// order each relay() as {relay: url, headers}, each fetchToSd() as {fetch:
+// url, dest, headers} then {fetched: dest} or {failed: dest}, and each device
+// request as {device: 'METHOD url'}, with the card's own URLs.
 async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (fake) => fake.seededSession, prepare, api } = {}) {
   const fake = createFakeLitres(fakeOptions);
   await fake.listen(0);
@@ -52,14 +55,15 @@ async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (f
     });
     const calls = [];
     const { relay, fetchToSd } = plugin.api;
+    const toFake = (url) => (url.startsWith(PRODUCTION) ? fake.baseUrl + url.slice(PRODUCTION.length) : url);
     plugin.api.relay = async (method, url, headers, body) => {
       calls.push({ relay: url, headers });
-      return relay(method, url, headers, body);
+      return relay(method, toFake(url), headers, body);
     };
     plugin.api.fetchToSd = async (url, dest, headers) => {
       calls.push({ fetch: url, dest, headers });
       try {
-        const result = await fetchToSd(url, dest, headers);
+        const result = await fetchToSd(toFake(url), dest, headers);
         calls.push({ fetched: dest });
         return result;
       } catch (err) {
@@ -107,20 +111,30 @@ async function showBooks(card) {
 
 const decode = (html) => html.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
 
-// The rows the card shows now: what each says and which buttons it has.
+// A tag's attributes, as {name: value}.
+const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([\w-]+)(?:="([^"]*)")?/g)]
+  .map(([, name, value]) => [name, value === undefined ? '' : decode(value)]));
+
+// The rows the card shows now: the cover's attributes, or null without one,
+// what each row says, and which buttons it has.
 function rows(card) {
   const html = card.el('litres-books-list').innerHTML;
-  const row = /<p data-book="([^"]*)"><strong>(.*?)<\/strong>(?: — (.*?))?( <em>\(archived\)<\/em>)?<br>(.*?)<\/p>/g;
-  return [...html.matchAll(row)].map(([, id, title, author, archived, status]) => ({
-    id: decode(id),
-    title: decode(title),
-    author: author === undefined ? '' : decode(author),
-    archived: !!archived,
-    onReader: status.includes('<strong>On the reader.</strong>'),
-    reason: decode(/<em>(.*?)<\/em>/.exec(status)?.[1] ?? ''),
-    actions: [...status.matchAll(/<button data-action="(\w+)" data-id="[^"]*">/g)].map((m) => m[1]),
-    text: decode(status.replace(/<[^>]+>/g, '')).trim(),
-  }));
+  return html.split('<div data-book="').slice(1).map((row) => {
+    const image = /<img ([^>]*)>/.exec(row);
+    const [, title, author, archived] = /<strong>(.*?)<\/strong>(?: — (.*?))?( <em>\(archived\)<\/em>)?<br>/.exec(row);
+    const status = /<span data-status>(.*?)<\/span>/.exec(row)[1];
+    return {
+      id: decode(row.slice(0, row.indexOf('"'))),
+      cover: image ? attributes(image[1]) : null,
+      title: decode(title),
+      author: author === undefined ? '' : decode(author),
+      archived: !!archived,
+      onReader: status.includes('<strong>On the reader.</strong>'),
+      reason: decode(/<em>(.*?)<\/em>/.exec(status)?.[1] ?? ''),
+      actions: [...status.matchAll(/<button data-action="(\w+)" data-id="[^"]*">/g)].map((m) => m[1]),
+      text: decode(status.replace(/<[^>]+>/g, '')).trim(),
+    };
+  });
 }
 
 // Every row, pressing Show more until it goes.
@@ -501,13 +515,134 @@ test('each book shows its title and author, and Send only when the card can send
     assert.equal(row.author, '');
     assert.deepEqual(row.actions, ['send']);
     // Remote text is escaped.
-    assert.doesNotMatch(card.el('litres-books-list').innerHTML, /<img/);
+    assert.doesNotMatch(card.el('litres-books-list').innerHTML, /<img src=x/);
+    assert.ok(allRows(card).some((r) => r.title === '<img src=x onerror=alert(1)>'));
   }, {
     prepare: (fake) => {
       noAuthor = addBook(fake, { title: 'An Anonymous Tale', persons: [] });
       addBook(fake, { title: '<img src=x onerror=alert(1)>' });
     },
   });
+});
+
+// --- Covers -----------------------------------------------------------------------
+
+test('each row shows its book\'s cover from the fake\'s origin, lazily and without a referrer', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const origin = new URL(card.fake.baseUrl).origin;
+    const shown = rows(card);
+    assert.equal(shown.length, 50);
+    // The first 50 hold the generated book without a cover, which has none.
+    const noCover = card.fake.state.library.find((b) => b.cover_url === null);
+    assert.equal(shown.find((r) => r.id === String(noCover.id)).cover, null);
+    for (const row of shown.filter((r) => r.id !== String(noCover.id))) {
+      assert.ok(row.cover, row.title);
+      assert.equal(row.cover.src, `${origin}/pub/c/cover_100/${row.id}.webp`);
+      assert.equal(row.cover.alt, '');
+      assert.equal(row.cover.loading, 'lazy');
+      assert.equal(row.cover.decoding, 'async');
+      assert.equal(row.cover.referrerpolicy, 'no-referrer');
+      assert.equal(row.cover.width, '48');
+    }
+    // The fake serves them, and the card asked for none itself.
+    for (const row of shown.slice(0, 3)) assert.equal((await fetch(row.cover.src)).status, 200);
+    assert.ok(!card.calls.some((c) => String(c.relay || c.fetch || c.device || '').includes('/pub/c/')));
+  });
+});
+
+test('with production\'s address, covers come from Litres\' cover host, and an absolute address is used as it is', async () => {
+  let absolute;
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const all = allRows(card);
+    assert.equal(all.length, expectedBooks(card.fake.state).length);
+    assert.equal(rowOf(card, absolute).cover.src, 'https://images.example/covers/1.jpg');
+    for (const row of all.filter((r) => r.id !== String(absolute.id) && r.cover)) {
+      assert.equal(row.cover.src, `https://cdn.litres.ru/pub/c/cover_100/${row.id}.webp`);
+    }
+    // The card's own requests went to production's address, which the test
+    // sent on to the fake.
+    assert.ok(card.calls.filter((c) => c.fetch).every((c) => c.fetch.startsWith(PRODUCTION)));
+  }, {
+    api: () => PRODUCTION,
+    prepare: (fake) => { absolute = addBook(fake, { title: 'An Absolute Cover', cover_url: 'https://images.example/covers/1.jpg' }); },
+  });
+});
+
+test('a book without a cover, or with a cover address that isn\'t http or https, gets no image', async () => {
+  const odd = [];
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const noCover = card.fake.state.library.find((b) => b.cover_url === null);
+    for (const book of [noCover, ...odd]) assert.equal(rowOf(card, book).cover, null, String(book.cover_url));
+    // The rest of the row is as usual.
+    assert.equal(rowOf(card, noCover).title, noCover.title);
+    assert.deepEqual(rowOf(card, noCover).actions, ['send']);
+  }, {
+    prepare: (fake) => {
+      for (const cover of ['javascript:alert(1)', 'data:image/png;base64,AA', '//elsewhere.example/a.jpg', 'ftp://example.org/a.jpg',
+        'pub/c/cover/1.jpg', '', 42]) {
+        odd.push(addBook(fake, { title: 'Odd cover ' + odd.length, cover_url: cover }));
+      }
+    },
+  });
+});
+
+test('a cover that fails to load is hidden, and not asked for again', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const [first, second] = rows(card);
+    const image = { tagName: 'IMG', style: {}, getAttribute: (name) => (name === 'data-id' ? first.id : null) };
+    fireEvent(card.el('litres-books-list'), 'error', { target: image });
+    assert.equal(image.style.display, 'none');
+    // Rendered again, as on a search, the row has no image and the next keeps its own.
+    search(card, '');
+    assert.equal(rows(card)[0].id, first.id);
+    assert.equal(rows(card)[0].cover, null);
+    assert.equal(rows(card)[1].cover.src, second.cover.src);
+    // An error from anything but an image is left alone.
+    const script = { tagName: 'SCRIPT', style: {}, getAttribute: () => second.id };
+    fireEvent(card.el('litres-books-list'), 'error', { target: script });
+    assert.deepEqual(script.style, {});
+    assert.ok(rows(card)[1].cover);
+  });
+});
+
+test('only the rows shown carry a cover, and Show more adds the next ones', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const images = () => (card.el('litres-books-list').innerHTML.match(/<img /g) || []).length;
+    const books = expectedBooks(card.fake.state);
+    const withCover = (n) => books.slice(0, n).filter((b) => typeof b.cover_url === 'string').length;
+    assert.equal(images(), withCover(50));
+    card.el('litres-books-more').onclick();
+    assert.equal(images(), withCover(100));
+    assert.ok(withCover(100) > withCover(50));
+  });
+});
+
+test('the card\'s cover addresses agree with the contract check\'s copy', async () => {
+  // The table, as plugin.js declares it.
+  const table = /const COVER_HOSTS = (\{[^}]*\});/.exec(readFileSync(PLUGIN, 'utf8'))[1];
+  assert.deepEqual(new Function('return ' + table)(), COVER_HOSTS);
+  const addresses = ['/pub/c/cover/1.jpg', '/pub/c/cover/2.png', '/pub/c/cover_415/3.webp', '/static/no_cover.svg',
+    'https://images.example/a.jpg', 'http://images.example/b.jpg', 'javascript:alert(1)', '//elsewhere.example/c.jpg',
+    'pub/c/cover/4.jpg', '', null];
+  for (const api of [(fake) => fake.baseUrl, () => PRODUCTION]) {
+    let books;
+    await withLibrary(async (card) => {
+      await showBooks(card);
+      for (const book of books) {
+        const row = rowOf(card, book);
+        assert.equal(row.cover ? row.cover.src : '', coverAddress(book.cover_url, api(card.fake)), String(book.cover_url));
+      }
+    }, {
+      api,
+      fakeOptions: {},
+      prepare: (fake) => { books = addresses.map((cover, i) => addBook(fake, { title: 'Cover ' + i, cover_url: cover })); },
+    });
+  }
 });
 
 // --- Books on the reader -----------------------------------------------------------
