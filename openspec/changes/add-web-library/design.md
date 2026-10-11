@@ -13,8 +13,8 @@
   - The reader's Library screen reads an index that it rebuilds only when the index is missing or marked stale. Uploads through the web UI mark it, but neither the reader's plugin downloads nor `api.fetchToSd` do. A book either side downloads therefore shows in Browse Files at once, and in Library only after a rebuild.
 - Litres, as the plugin relies on it:
   - "My books" (`GET /users/me/arts`) leaves archived books out, and `GET /users/me/arts/archive` holds them. Both take `art_groups=1`, `limit` (at most 100) and an `after` cursor. `payload.pagination.next_page` carries the cursor in a path relative to `/foundation`, or is null on the last page.
-  - Each item carries `id`, `title`, `persons`, `art_type` (0 is Litres' own format, the one the link converts to EPUB), `is_drm` and `release_file_id`, which a pre-order may lack. Fields such as `my_art_status` describe how the user has the book. Which of them marks a book as the user's own is still open (Open Questions).
-  - Litres counts a download for each link it issues, and answers a refused link with 401. In `add-reader-library`'s production check, the content host served the EPUB directly, with no redirect. Whether it answers `Range` requests isn't known yet.
+  - Each item carries `id`, `title`, `persons`, `art_type`, `is_drm`, `release_file_id`, which a pre-order may lack, and `my_art_status`. Task 1.1 looked at the developer's own library on production. Its text books have `art_type` 0, Litres' own format, which the link converts to EPUB; 4 for PDF books; and 24 for an EPUB book. Every one of them has `my_art_status` 1.
+  - Litres counts a download for each link it issues, and answers a refused link with 401. The content host served the EPUB directly, with no redirect, in `add-reader-library`'s production check and for the EPUB book in task 1.1. In task 1.1 it also answered a second request for the same link, from byte 1024 on, with 206 and the rest of the file.
 
 ## Goals / Non-Goals
 
@@ -79,12 +79,13 @@ A book can be sent when every check holds. The first one that fails gives the re
 
 | Check | Reason shown otherwise |
 |---|---|
-| `art_type` is 0, Litres' own format | Not available as EPUB |
+| `art_type` is 0, Litres' own format, or 24, an EPUB book | Not available as EPUB |
 | `is_drm` isn't true | DRM-protected |
 | `release_file_id` is set | No file yet |
-| Litres marks the book as the user's own (Open Questions) | Named after what the field shows, settled with the field |
+| `my_art_status` is 1 | Not your own book |
 
-- **Why `art_type` 0 rather than "not a PDF".** Only Litres' own format converts to EPUB, and the contract check's download already picks books this way. Any other format gets the same answer, so the card doesn't need to know every `art_type` value.
+- **Which formats.** The link converts Litres' own format to EPUB, and in task 1.1 it gave the developer's EPUB book as an EPUB file. Every other format, such as PDF books (`art_type` 4), gets the same answer, so the card doesn't need to know every `art_type` value.
+- **Which books are the user's own.** Production gives `my_art_status` 1 to every book in the developer's "my books" list. The card requires it on both lists, and any other value, or none, can't be sent.
 - Audiobooks never arrive, because both requests ask for text books.
 - Archived books are marked as archived and can be sent like any other.
 
@@ -133,10 +134,10 @@ Alternatives considered:
 
 - `createFakeLitres({ generatedBooks: n })`, `npm run fake -- --generated-books <n>`, and the same flag on `npm run simulator`. The default is 0, so every existing test and screen keeps its books.
 - **After the seeded books.** Generated books are acquired before the oldest seeded book. Archived ones are archived before every seeded archived book. None is being read or finished, so Reading now and Finished don't change. Each list therefore starts with the books it holds without them, and the reader's first 16 stay the same.
-- **Kinds.** The first generated books are one of each kind the card can't send: a PDF book, a DRM-protected book, a book with a null `release_file_id`, and a book not marked as the user's own. The rest are drawn from the seed: mostly text books in Litres' own format, with about a tenth audiobooks and a tenth archived.
-- **Values.** Each kind carries the values production gives such a book. The PDF book's `art_type` and the ownership field come from task 1.1.
+- **Kinds.** The first generated books are one of each kind the card can't send: a PDF book, a DRM-protected book, a book with a null `release_file_id`, and an archived book not marked as the user's own. An EPUB book, which the card can send, comes next. The rest are drawn from the seed: mostly text books in Litres' own format, with about a tenth audiobooks and a tenth archived.
+- **Values.** Each kind carries the values production gives such a book: `art_type` 4 for the PDF book and 24 for the EPUB book, as in the developer's library. The book not marked as the user's own has `my_art_status` 0, since any value but 1 fails the card's check.
 - **Titles.** Invented volume titles such as "Collected Works, Volume 12", in English and in Cyrillic, by the seeded library's public-domain authors. The Cyrillic ones exercise the card's search and file names, and never reach the reader's first 16.
-- **Filters.** `art_groups=1` matches Litres' own format and PDF books, as in production, and `2` matches audiobooks.
+- **Filters.** `art_groups=1` matches Litres' own format, PDF books and EPUB books, as in production, and `2` matches audiobooks.
 - **Links.** The link endpoint treats generated books like seeded ones. The card never asks for links to the kinds it can't send, and tests check that.
 
 ### 10. Contract check
@@ -182,21 +183,15 @@ Alternatives considered:
 ## Risks / Trade-offs
 
 - [Production's pages may be larger than the fake's, or Litres may refuse 100 per page] → `fetchToSd` takes a page of any size, and 100 items at the fake's size are about 290 KB. Task 3.2 sends the card's page size to production. If production refuses it, the card uses the largest size it accepts.
-- [A book over 2 MB needs the content host to answer `Range` and the link to work more than once] → The reader's own download takes the file in one request, so it never depended on this. Task 8.3 sends a book over 2 MB from production. If it fails, the card switches to the one-request fallback in decision 7.
+- [A book over 2 MB needs the content host to answer `Range` and the link to work more than once] → The reader's own download takes the file in one request, so it never depended on this. In task 1.1 the content host answered a second request for the same link with `Range`. Task 8.3 sends a book over 2 MB from production. If it fails, the card switches to the one-request fallback in decision 7.
 - [`fetchToSd` hides Litres' status] → The card asks `GET /users/me` to tell a rejected session from an outage.
 - [The page file holds the user's library while loading] → It is deleted when loading ends, and removing the plugin removes it. Meanwhile any plugin's page can read the SD card, as with the session file.
 - [Marks go by file name] → Two books with the same author and title share a file on both sides already, so both get the mark. A renamed or moved file isn't marked, and sending that book again doesn't ask first. The README says the mark looks at `/Litres`.
 - [A send can't be stopped once the device is fetching the file] → Leaving the page stops the queue, and the running transfer completes.
 - [The reader's Library doesn't show plugin downloads until its index is rebuilt] → Books show in Browse Files at once, as the README already says. Task 8.2 confirms this in the simulator, and the README describes what it finds. Writing the index's stale marker from the plugin was rejected: it is an internal firmware file.
 - [Loading a large library takes a while] → It is one device request per 100 books, and the card shows its progress.
-- [Ownership isn't settled yet] → Task 1.1 settles it before the card's code is written.
-- [Litres may add `art_type` values] → Anything but 0 can't be sent, which never wastes a download.
+- [Litres may add `art_type` values] → Anything but 0 and 24 can't be sent, which never wastes a download.
 
 ## Migration Plan
 
 Nothing has been published yet. Version 0.4.0 adds to `plugin.js` and leaves `device.json` and the session file alone. Rolling back means reinstalling 0.3.0. Books already in `/Litres` stay, whichever side downloaded them.
-
-## Open Questions
-
-- Which item field and value mark a book as the user's own, rather than one available only through a subscription? Task 1.1 settles this with the developer against their own library on production. This design then records the field, its values and what production shows for them, and nothing about Litres' internals. Decision 4 uses it, and the fake's not-own book gets the other value.
-- Which `art_type` production gives PDF books, for the fake's PDF book. The card doesn't depend on it: it sends only `art_type` 0.

@@ -89,11 +89,15 @@ The card SHALL filter the loaded library to the books whose title or author cont
 - **THEN** the card says that nothing matches
 
 ### Requirement: Books that can't be sent
-The card SHALL list a book the plugin can't deliver as EPUB without offering to send it, and say why: it isn't in Litres' own format, such as a PDF book; it is DRM-protected; it has no file yet, such as a pre-order; or Litres doesn't mark it as the user's own, such as a book available only through a subscription.
+The card SHALL list a book the plugin can't deliver as EPUB without offering to send it, and say why: it is neither in Litres' own format nor an EPUB book, such as a PDF book; it is DRM-protected; it has no file yet, such as a pre-order; or Litres doesn't mark it as the user's own, such as a book available only through a subscription.
 
-#### Scenario: Not in Litres' own format
+#### Scenario: Not available as EPUB
 - **WHEN** a book in the library is a PDF book
 - **THEN** its row says it isn't available as EPUB, and offers no Send
+
+#### Scenario: EPUB book
+- **WHEN** a book in the library is an EPUB book that passes the other checks
+- **THEN** its row offers Send, as for a book in Litres' own format
 
 #### Scenario: DRM-protected
 - **WHEN** a book in the library is DRM-protected

@@ -2,21 +2,22 @@
 
 ## 1. Settle the open questions
 
-- [ ] 1.1 With the developer, settle the two open questions in `design.md` against their own library on production:
+- [x] 1.1 With the developer, settle the two open questions in `design.md` against their own library on production:
   - which item field and value mark a book as the user's own, rather than one available only through a subscription;
   - which `art_type` production gives PDF books.
 
   The developer looks at their own responses, for example in a signed-in litres.ru browser session. Nothing from those responses goes into the repository except the field names, the values and what production shows for them. Record the answers in decisions 4 and 9 of `design.md` and remove them from Open Questions. If the reason a row shows changes, update the `web-library` delta to match. Done when `design.md` has no open question left.
+  - Outcome on 2026-10-11: the developer loaded their "my books" and archive lists with `art_groups=1&limit=100`, as the card will, and shared only field names, values and counts. Production accepted 100 per page. "My books" held 20 text books, and the archive none. Every book had `my_art_status` 1, so the card requires 1. The developer confirmed that the 3 books with `art_type` 4 are their PDF books. The 16 others have 0, and one has 24, an EPUB book. With the developer's agreement, one download of that EPUB book was spent on a scratch run of the reader's file-link request. The link came back 200, and the file was an EPUB of 481 KB, served directly. A second request for the same link with `Range: bytes=1024-` got 206. So the card sends `art_type` 0 and 24. Decisions 4 and 9, the `web-library` and `fake-litres-api` deltas, the proposal and tasks 2.1, 2.2 and 5.2 now say so.
 
 ## 2. Fake API: the generated library
 
 - [ ] 2.1 Add a `generatedBooks` option to `createState` in `dev/fake-litres/state.mjs` and to `createFakeLitres`, per design §9. The books are invented volume titles in English and Cyrillic by the seeded library's public-domain authors, drawn from the seed, after the seeded books in every list's order. They start with one book of each kind the card can't send, using the values from task 1.1. Verify with tests:
   - the same seed and count give the same books in the same order;
-  - each kind the card can't send is present, and so are own-format text books, audiobooks and archived books;
+  - each kind the card can't send is present, and so are own-format text books, EPUB books, audiobooks and archived books;
   - each of the four lists starts with the books it holds without the option, in the same order;
   - with 250 generated books, "my books" filtered to text books spans more than one page of 100, and following `next_page` to the end returns every book once;
   - without the option the library is unchanged, and the existing tests pass as they are.
-- [ ] 2.2 Make `art_groups=1` match PDF books as well as Litres' own format, in `dev/fake-litres/routes/arts.mjs`. Verify with a test that the generated PDF book is listed under `art_groups=1` and audiobooks aren't.
+- [ ] 2.2 Make `art_groups=1` match PDF books and EPUB books as well as Litres' own format, in `dev/fake-litres/routes/arts.mjs`. Verify with a test that the generated PDF and EPUB books are listed under `art_groups=1` and audiobooks aren't.
 - [ ] 2.3 Add `--generated-books <n>` to `npm run fake`. Describe the option and the generated books in "The seeded library", the options list and "On a real reader (LAN mode)" in `docs/development.md`. Verify by starting `npm run fake -- --port 8787 --generated-books 250` and requesting "my books" at 100 per page, then its next page, with the documented `curl` commands.
 
 ## 3. Contract check
@@ -64,7 +65,7 @@
   - no file link is requested.
 - [ ] 5.2 Show each book's title and first listed person, and offer Send only to books that pass the checks of design §4, with the ownership check from task 1.1. Every other book shows its reason. Verify with tests against the fake's generated library:
   - each kind the card can't send shows its reason and no Send;
-  - own-format books show Send;
+  - own-format books and EPUB books show Send;
   - a book without an author shows its title alone.
 - [ ] 5.3 Mark the books on the reader, per design §6: the firmware's sanitizer, the `/Litres` folder and the `{author} - {title}.epub` pattern in `plugin.js`, and one folder listing per load. Verify with tests in which the SD card holds files at the names the checker gives, rendering `download.filename` from `litres/device.json` and passing it through `sanitizeFilename`:
   - books with such files are marked, including a Cyrillic title, a title with `?` and `:`, a name over 100 bytes and a book without an author;
