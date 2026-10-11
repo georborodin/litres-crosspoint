@@ -4,7 +4,8 @@ An unofficial plugin that connects a CrossPoint reader to your [Litres](https://
 account. It isn't an official Litres product.
 
 This release shows your Litres books on the reader in four lists, and downloads the one
-you select as an EPUB file.
+you select as an EPUB file. In the CrossPoint web UI, it shows your whole library, lets you
+search it, and sends any book you choose to the reader.
 
 > **Sign-in doesn't work with Litres yet.** Litres has to register the plugin as an app
 > before it can sign anyone in. Until then the plugin uses a placeholder that Litres
@@ -20,6 +21,8 @@ you select as an EPUB file.
 - Selecting a book downloads it as an EPUB file into the `/Litres` folder on the SD card.
 - On the plugin's card in the CrossPoint web UI, shows who is signed in and lets you sign
   in, sign out and change the API address.
+- On the same card, lists every text book in your Litres library, archived ones included,
+  searches them, and sends the book you choose to the reader.
 
 The reader needs Wi-Fi for all of this.
 
@@ -81,6 +84,65 @@ If Litres refuses a download, for example because the book's downloads are used 
 reader says "Download failed". A copy already on the SD card stays as it was, and you stay
 signed in.
 
+## Your whole library in the web UI
+
+The reader's lists show 16 books each and can't search. The Litres card in the CrossPoint
+web UI lists all your text books instead, archived ones included, and sends any of them to
+the reader.
+
+1. On the reader, open **File Transfer**, then open the CrossPoint web UI in your browser at
+   the address the reader shows. The Litres card is on the **Settings** page.
+2. Once the card shows who is signed in, press **Show my books**. The card loads your books
+   from Litres, 100 at a time, and says how many it has so far. A large library takes a
+   while, because the reader fetches each page itself.
+3. To find a book, type part of its title or author in the search box. Case doesn't matter,
+   and ё matches е. The search runs in your browser and asks Litres for nothing.
+
+Each book shows its title and author, and archived books say "(archived)". **Refresh**
+loads the library again.
+
+A book whose file is already on the reader says **On the reader**. The card looks for the
+file in the `/Litres` folder, under the name the reader gives the book. A file you renamed
+or moved doesn't count.
+
+### Sending a book
+
+Press **Send** on a book. The reader saves it as an EPUB file in the `/Litres` folder,
+which it creates the first time. The file gets the same name as the reader's own download,
+such as **Leo Tolstoy - War and Peace.epub**, so the two never keep two copies of a book.
+The book's row says when it is on the reader.
+
+You can press Send on several books in a row. They go one at a time, in order, and leaving
+the page stops the ones that haven't started.
+
+**Each send uses one of the book's downloads on Litres**, as a download on the reader does.
+So for a book already on the reader, the card asks first: "Already on the reader. Sending it
+again uses another download." Press **Send again** to replace the file, or **Cancel**.
+
+If Litres refuses the download, for example because the book's downloads are used up, the
+row says so, and you stay signed in. If the file can't be saved, a copy already on the
+reader stays as it was.
+
+The reader refuses a file name with two or more dots in a row, which a title such as
+"Wait... What" gives. The card saves such a book with each run of dots replaced by `_`, as
+**Leo Tolstoy - Wait_ What.epub**. The reader itself can't download it.
+
+### Books the card can't send
+
+Every text book is listed, but some have no Send button and say why instead:
+
+- **Not available as EPUB**: the book is in another format, such as a PDF book.
+- **DRM-protected**: the book can't be downloaded as a plain EPUB file, as on the reader.
+- **No file yet**: Litres has no file for the book yet, as for a pre-order.
+- **Not your own book**: Litres doesn't count the book as yours, for example one you read
+  through a subscription.
+
+### Finding sent books on the reader
+
+Sent books show in **Browse Files** right away, in the Litres folder. **Library** lists them
+only once it rebuilds its index: in Library, hold down the confirm button on any book and
+choose **Refresh library**. On a touch screen, tap the refresh button at the top instead.
+
 ## Russian titles
 
 The reader's menus use a built-in font that has no Cyrillic letters, so Russian titles
@@ -94,11 +156,16 @@ The books themselves read fine with the reader's built-in fonts.
 
 ## Known gaps
 
-- Each list shows only its first 16 books, and the reader has no search.
+- Each list on the reader shows only its first 16 books, and the reader has no search. The
+  web UI card lists and searches all of them (see
+  [Your whole library in the web UI](#your-whole-library-in-the-web-ui)).
 - PDF books appear in the lists, because Litres counts them as text books, but they can't
   be downloaded as EPUB. Selecting one uses up one of its downloads and then fails.
 - DRM-protected books appear in the lists but can't be downloaded: selecting one says
   "Download failed".
+- The reader refuses the file name of a title with two or more dots in a row, such as
+  "Wait... What". Selecting such a book uses up one of its downloads and then says "Download
+  failed". The web UI card can send it.
 
 ## Signing out
 
