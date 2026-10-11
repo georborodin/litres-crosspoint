@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util';
 import { sanitizeFilename } from '../../test/harness/device-json.mjs';
 import { PLACEHOLDER_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
-import { ARCHIVED, PDF_BOOK, TEXT_BOOK_TYPES, readingState } from '../fake-litres/state.mjs';
+import { ARCHIVED, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../fake-litres/state.mjs';
 import { findChrome, launchBrowser } from './browser.mjs';
 import { PLUGIN_DIR, SESSION_FILE, cacheDir, installPlugin, layout, runSteps } from './lib.mjs';
 
@@ -144,12 +144,57 @@ function libraryBooks() {
   return [...text.filter((b) => !archived(b)), ...text.filter(archived).sort((a, b) => at(b).localeCompare(at(a)))];
 }
 
-// The rows the card shows, as {id, text, actions}.
+// The rows the card shows, as {id, text, actions}. The actions leave out
+// Details, which every row has.
 const cardRows = (page) => page.evaluate(`[...document.querySelectorAll('#litres-books-list [data-book]')].map((row) => ({
   id: row.getAttribute('data-book'),
   text: row.innerText,
-  actions: [...row.querySelectorAll('button[data-action]')].map((button) => button.getAttribute('data-action')),
+  actions: [...row.querySelectorAll('[data-status] button[data-action]')].map((button) => button.getAttribute('data-action'))
+    .filter((action) => action !== 'details'),
 }))`);
+
+// The fake's text books on each of the card's shelves, as it counts them.
+function shelfCounts() {
+  const books = libraryBooks();
+  const on = (wanted) => books.filter((book) => readingState(fake.state, book).state === wanted).length;
+  return { all: books.length, reading: on(READING), unread: on(NOT_STARTED), finished: on(FINISHED), archive: on(ARCHIVED) };
+}
+
+// A book's place by title, as the card sorts: folded, Russian order, numbers
+// by value, untitled last; equal titles keep the library's order.
+function byTitle(books) {
+  const collator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
+  const fold = (text) => text.toLowerCase().replace(/ё/g, 'е');
+  return [...books].sort((a, b) => {
+    const [x, y] = [fold(a.title), fold(b.title)];
+    return x && y ? collator.compare(x, y) : Number(!x) - Number(!y);
+  });
+}
+
+// A file's size, as the card shows it.
+const sizeText = (bytes) => (bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB');
+
+// Scrolls each cover on the card into view, so the browser loads it, and
+// waits until it has loaded or failed. Resolves to {id, src, width, hidden}
+// for each.
+const loadCovers = (page) => page.evaluate(`(async () => {
+  const images = [...document.querySelectorAll('#litres-books-list img')];
+  for (const image of images) {
+    image.scrollIntoView({ block: 'center' });
+    if (image.complete) continue;
+    await new Promise((resolve) => {
+      image.addEventListener('load', resolve, { once: true });
+      image.addEventListener('error', resolve, { once: true });
+      setTimeout(resolve, 5000);
+    });
+  }
+  return images.map((image) => ({
+    id: image.getAttribute('data-id'),
+    src: image.getAttribute('src'),
+    width: image.naturalWidth,
+    hidden: image.style.display === 'none',
+  }));
+})()`);
 const cardRow = async (page, book) => (await cardRows(page)).find((row) => row.id === String(book.id));
 
 // Searches the card for a book's title, as a user would, and returns its row.
@@ -352,11 +397,11 @@ const webLibrary = {
       fake.clearRequests();
       const count = await loadLibrary(page);
       await page.screenshot(path.join(out, '8-web-library.png'));
-      // Each page of both lists, at 100 with the session, the way a client
-      // following each next_page's cursor pages them.
+      // Each page of the four lists, at 100 with the session, the way a
+      // client following each next_page's cursor pages them.
       const sent = listsSent().map((r) => [r.path, r.query.art_groups, r.query.limit, r.query.after || '', r.headers['session-id']]);
       const expected = [];
-      for (const endpoint of ['/users/me/arts', '/users/me/arts/archive']) {
+      for (const endpoint of ['/users/me/arts', '/users/me/arts/archive', '/users/me/arts/in-progress', '/users/me/arts/finished']) {
         let after = '';
         do {
           expected.push([api(endpoint), '1', '100', after, sid]);
@@ -369,7 +414,7 @@ const webLibrary = {
       }
       check(JSON.stringify(sent) === JSON.stringify(expected),
         `the card requested ${sent.length ? sent.map(([p, , , a]) => p + (a ? ' (next page)' : '')).join(', ') : 'no list'}, ` +
-        `not ${expected.length} pages of both lists at 100 with the session`);
+        `not ${expected.length} pages of my books, the archive, Reading now and Finished at 100 with the session`);
       const books = libraryBooks();
       check(count === books.length, `the card counts ${count} books, not the fake's ${books.length} text books`);
       // The last archived book comes from the last page loaded.
@@ -386,6 +431,73 @@ const webLibrary = {
       check(linksSent().length === 0, 'the card requested a file link without a book being sent');
       const pageFile = path.join(sd, PLUGIN_DIR, 'library-page.json');
       check(!existsSync(pageFile) && !existsSync(pageFile + '.part'), `the card left ${path.relative(sd, pageFile)} on the SD card`);
+
+      // Covers: the browser loads each shown row's from the fake, with no
+      // session or referrer. The cover the fake doesn't serve ends hidden, or
+      // gone once the card has seen it fail.
+      await page.type('litres-books-search', '');
+      const covers = new Map((await loadCovers(page)).map((cover) => [cover.id, cover]));
+      const origin = new URL(fake.baseUrl).origin;
+      const shown = (await cardRows(page)).map((row) => fake.state.library.find((b) => String(b.id) === row.id));
+      const unserved = shown.find((b) => fake.state.unservedCovers.has(b.id));
+      check(unserved, 'no row shows the book whose cover the fake doesn\'t serve');
+      for (const shownBook of shown) {
+        const cover = covers.get(String(shownBook.id));
+        if (!shownBook.cover_url) check(!cover, `"${shownBook.title}" has no cover, but its row shows an image`);
+        else if (shownBook === unserved) check(!cover || cover.hidden, 'the cover the fake doesn\'t serve isn\'t hidden');
+        else {
+          check(cover && cover.src === `${origin}/pub/c/cover_100/${shownBook.id}.webp`, `"${shownBook.title}" shows no cover from the fake`);
+          check(cover.width > 0 && !cover.hidden, `the cover of "${shownBook.title}" didn't load`);
+        }
+      }
+      // Every cover request since the library loaded.
+      const coverRequests = fake.requests.filter((r) => r.path.startsWith('/pub/c/'));
+      check(coverRequests.some((r) => r.path === `/pub/c/cover_100/${unserved.id}.webp`), 'the browser never asked for the unserved cover');
+      check(coverRequests.every((r) => r.headers['session-id'] === undefined && r.headers.referer === undefined),
+        'a cover request carried a Session-Id or a Referer');
+      await page.evaluate(`document.getElementById('litres-books-list').scrollIntoView()`);
+      await page.screenshot(path.join(out, '8-web-covers.png'));
+
+      // Shelves: each says how many books it holds, and shows that many.
+      const counts = shelfCounts();
+      for (const [shelf, count] of Object.entries(counts)) {
+        await page.choose('litres-books-shelf', shelf);
+        const text = (await page.text('litres-books-count')).trim();
+        const wanted = count ? `${count} book${count === 1 ? '' : 's'}.` : 'No books on this shelf.';
+        check(text === wanted, `the ${shelf} shelf says "${text}", not "${wanted}"`);
+        if (shelf === 'reading') await page.screenshot(path.join(out, '8-web-shelf.png'));
+      }
+      const labels = await page.evaluate(`[...document.querySelectorAll('#litres-books-shelf option')].map((o) => o.textContent)`);
+      check(JSON.stringify(labels) === JSON.stringify([`All (${counts.all})`, `Reading now (${counts.reading})`,
+        `Not started (${counts.unread})`, `Finished (${counts.finished})`, `Archive (${counts.archive})`]),
+      `the shelves are ${labels.join(', ')}, not the fake's counts`);
+
+      // Sorting by title puts the first title first.
+      await page.choose('litres-books-shelf', 'all');
+      await page.choose('litres-books-sort', 'title');
+      const first = byTitle(books)[0];
+      check((await cardRows(page))[0].id === String(first.id), `sorting by title doesn't put "${first.title}" first`);
+      await page.choose('litres-books-sort', 'acquired');
+
+      // Details: one request for the book and one for its files, with the
+      // session, no file link, and the size of the fake's EPUB.
+      const book = books.find((b) => b.art_type === TEXT_BOOK && !b.is_drm && b.release_file_id !== null && b.my_art_status === 1);
+      await findRow(page, book);
+      fake.clearRequests();
+      await page.clickSelector(`#litres-books-list button[data-action="details"][data-id="${book.id}"]`);
+      const details = await waitFor(async () => {
+        const row = await cardRow(page, book);
+        return row && /EPUB file: |No EPUB file|Couldn't load/.test(row.text) ? row.text : null;
+      }, 'the card to show the book\'s details', 60000);
+      await page.screenshot(path.join(out, '8-web-details.png'));
+      const size = 'EPUB file: ' + sizeText(fake.files.epub(book).length);
+      check(details.includes(size), `the details don't say "${size}"`);
+      const asked = fake.requests.filter((r) => r.path.startsWith(api('/'))).map((r) => [r.path, r.headers['session-id']]);
+      check(JSON.stringify(asked) === JSON.stringify([[api(`/arts/${book.id}`), sid], [api(`/arts/${book.id}/files/grouped`), sid]]),
+        `Details sent ${asked.length ? asked.map(([p]) => p).join(', ') : 'nothing'}, not one details and one files request with the session`);
+      check(linksSent().length === 0, 'Details requested a file link');
+      const detailsFile = path.join(sd, PLUGIN_DIR, 'book-details.json');
+      check(!existsSync(detailsFile) && !existsSync(detailsFile + '.part'), `the card left ${path.relative(sd, detailsFile)} on the SD card`);
     } finally {
       await browser.close();
       await sim.stop();
