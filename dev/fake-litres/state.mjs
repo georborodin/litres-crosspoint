@@ -196,6 +196,12 @@ function pickReadingStates(prng) {
 // contract check sees it. Where production answered null or an empty list,
 // the fake does too: there was no type to copy. `readingPrng` draws the
 // reading states, apart from the rest of the library.
+//
+// The reading state shows in the item fields as it does in production:
+// read_percent is how far the user has read, read_at when they last read the
+// book, and is_finished their mark that they finished it. purchased_at is
+// when the book was acquired, and interacted_at when it was archived, or
+// acquired if it wasn't.
 function createLibrary(prng, readingPrng) {
   const order = shuffle(prng, TEXT_BOOKS).map((book) => [...book, TEXT_BOOK]);
   // Audiobooks land among the 16 most recent books, so a list that forgot the
@@ -249,7 +255,8 @@ function createLibrary(prng, readingPrng) {
     acquired -= prng.int(1, 20) * 24 * 60 * 60 * 1000;
     const updated = new Date(acquired - prng.int(1, 400) * 24 * 60 * 60 * 1000);
     const state = states.get(title);
-    readingStates.set(id, { state, at: state === NOT_STARTED ? null : timeAfter(acquired) });
+    const at = state === NOT_STARTED ? null : timeAfter(acquired);
+    readingStates.set(id, { state, at });
     const persons = [person(author, 'author')];
     if (artType === AUDIOBOOK) persons.push(person(prng.pick(NARRATORS), 'reader'));
     const votes = Array.from({ length: 5 }, () => prng.int(0, 400));
@@ -295,7 +302,7 @@ function createLibrary(prng, readingPrng) {
       last_updated_at: timestamp(updated),
       last_released_at: timestamp(updated),
       read_percent: state === READING ? readingPrng.int(1, 99) : state === FINISHED ? 100 : 0,
-      is_finished: true,
+      is_finished: state === FINISHED,
       is_free: false,
       is_promo: false,
       is_advertising: false,
@@ -341,9 +348,9 @@ function createLibrary(prng, readingPrng) {
       labels: { is_bestseller: false, is_litres_exclusive: false, is_new: false, is_sales_hit: false, is_audio_series: false },
       in_folders: null,
       is_archived: state === ARCHIVED,
-      interacted_at: null,
-      read_at: null,
-      purchased_at: null,
+      interacted_at: state === ARCHIVED ? at : timestamp(new Date(acquired)),
+      read_at: state === READING || state === FINISHED ? at : null,
+      purchased_at: timestamp(new Date(acquired)),
       is_hidden: false,
       synchronized_arts: synced ? [{ id: synced }] : [],
       synchronizations: synced ? [{ id: prng.int(100000, 999999), text_art_id: id, audio_art_id: synced }] : [],
@@ -360,6 +367,11 @@ function createLibrary(prng, readingPrng) {
       is_audio_serial_completed: false,
     };
   });
+  // The most recently finished text book was marked finished before its end,
+  // drawn last so every other draw stays as it was.
+  const finished = library.filter((book) => book.art_type === TEXT_BOOK && readingStates.get(book.id).state === FINISHED);
+  const latest = finished.reduce((a, b) => (readingStates.get(b.id).at > readingStates.get(a.id).at ? b : a));
+  latest.read_percent = readingPrng.int(70, 95);
   return { library, readingStates };
 }
 
@@ -442,6 +454,7 @@ function generateBooks(prng, library, readingStates, count) {
       last_updated_at: timestamp(updated),
       last_released_at: timestamp(updated),
       read_percent: 0,
+      is_finished: false,
       my_art_status: kind.notOwn ? 0 : 1,
       is_drm: !!kind.drm,
       available_from: timestamp(updated),
@@ -460,6 +473,8 @@ function generateBooks(prng, library, readingStates, count) {
       date_written_at: prng.int(1830, 1905) + '-01-01',
       release_file_id: kind.noFile ? null : unique(fileIds, 100000000, 999999999),
       is_archived: !!kind.archived,
+      read_at: null,
+      purchased_at: timestamp(new Date(acquired)),
       synchronized_arts: [],
       synchronizations: [],
       alternative_version: null,
@@ -468,6 +483,7 @@ function generateBooks(prng, library, readingStates, count) {
     book.url = '/book/' + slug(author.full_name) + '/' + (slug(book.title) || 'book') + '-' + id + '/';
     if (kind.archived) archivedAt -= prng.int(1, 24 * 60) * MINUTE;
     readingStates.set(id, kind.archived ? { state: ARCHIVED, at: timestamp(new Date(archivedAt)) } : { state: NOT_STARTED, at: null });
+    book.interacted_at = kind.archived ? readingStates.get(id).at : book.purchased_at;
     books.push(book);
   }
   return books;
