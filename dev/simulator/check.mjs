@@ -1,9 +1,9 @@
 // npm run simulator:check -- [--reader-only] [--plugin <dir>]
 // Runs the plugin on the simulator without a window, against a fake API it
-// starts, through the device scenarios of sign-in and of the reader's library:
-// on the reader, and on the web UI card in headless Chrome. Saves screenshots
-// and the simulator's logs, and exits 0 only when every step passes. See
-// docs/development.md, "Running in the simulator".
+// starts, through the device scenarios of sign-in, of the reader's library and
+// of the card's library: on the reader, and on the web UI card in headless
+// Chrome. Saves screenshots and the simulator's logs, and exits 0 only when
+// every step passes. See docs/development.md, "Running in the simulator".
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,8 +13,9 @@ import { parseArgs } from 'node:util';
 import { sanitizeFilename } from '../../test/harness/device-json.mjs';
 import { PLACEHOLDER_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
+import { ARCHIVED, PDF_BOOK, TEXT_BOOK_TYPES, readingState } from '../fake-litres/state.mjs';
 import { findChrome, launchBrowser } from './browser.mjs';
-import { SESSION_FILE, cacheDir, installPlugin, layout, runSteps } from './lib.mjs';
+import { PLUGIN_DIR, SESSION_FILE, cacheDir, installPlugin, layout, runSteps } from './lib.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -56,6 +57,15 @@ const LISTS = [
   ['Archive', '/users/me/arts/archive'],
 ];
 
+// The simulator's requests go through curl. Anything but the fake goes to a
+// closed proxy, so the check can't reach Litres even if the card loses its
+// settings and falls back to production's address.
+const CLOSED_PROXY = 'http://127.0.0.1:9';
+const LOCAL_ONLY = {
+  HTTPS_PROXY: CLOSED_PROXY, https_proxy: CLOSED_PROXY, HTTP_PROXY: CLOSED_PROXY, http_proxy: CLOSED_PROXY,
+  NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
+};
+
 // One windowless simulator process. `shots` are [ms, file] screenshots.
 function simulator(name, inputs, shots = []) {
   const log = openSync(path.join(out, name + '.log'), 'w');
@@ -64,6 +74,7 @@ function simulator(name, inputs, shots = []) {
     stdio: ['ignore', log, log],
     env: {
       ...process.env,
+      ...LOCAL_ONLY,
       SDL_VIDEODRIVER: 'dummy',
       CROSSPOINT_SIM_HTTP_PORT: webPort,
       CROSSPOINT_SIM_INPUT_SCRIPT: inputs.join(';'),
@@ -107,7 +118,9 @@ function storedSession() {
   }
 }
 
-const fake = createFakeLitres();
+// 150 generated books after the seeded ones, so the card's "my books" spans
+// two pages of 100.
+const fake = createFakeLitres({ generatedBooks: 150 });
 await fake.listen(0, '127.0.0.1');
 const api = (endpoint) => '/foundation/api' + endpoint;
 const sent = (endpoint) => fake.requests.filter((r) => r.path === api(endpoint));
@@ -115,11 +128,69 @@ const listsSent = () => fake.requests.filter((r) => r.path.startsWith(api('/user
 const linksSent = () => fake.requests.filter((r) => r.path.startsWith(api('/arts/files/')));
 const filesSent = () => fake.requests.filter((r) => r.path.startsWith('/files/'));
 
-// The web UI is up once its plugin list answers.
+// Where the reader and the card save a book: its name through the device.json
+// checker's sanitizeFilename, in fs_/Litres.
+const bookFile = (book) => path.join(sd, 'fs_', 'Litres', sanitizeFilename(`${book.persons[0].full_name} - ${book.title}.epub`));
+// The book "reader download" saves: the first one in Recent.
+let downloaded = null;
+
+// The fake's text books as the card lists them: "my books" in its order, then
+// the archive, the most recently archived first.
+function libraryBooks() {
+  const { state } = fake;
+  const at = (book) => readingState(state, book).at;
+  const archived = (book) => readingState(state, book).state === ARCHIVED;
+  const text = state.library.filter((book) => TEXT_BOOK_TYPES.includes(book.art_type));
+  return [...text.filter((b) => !archived(b)), ...text.filter(archived).sort((a, b) => at(b).localeCompare(at(a)))];
+}
+
+// The rows the card shows, as {id, text, actions}.
+const cardRows = (page) => page.evaluate(`[...document.querySelectorAll('#litres-books-list [data-book]')].map((row) => ({
+  id: row.getAttribute('data-book'),
+  text: row.innerText,
+  actions: [...row.querySelectorAll('button[data-action]')].map((button) => button.getAttribute('data-action')),
+}))`);
+const cardRow = async (page, book) => (await cardRows(page)).find((row) => row.id === String(book.id));
+
+// Searches the card for a book's title, as a user would, and returns its row.
+async function findRow(page, book) {
+  await page.type('litres-books-search', book.title);
+  const row = await cardRow(page, book);
+  check(row, `searching the card for "${book.title}" does not show the book`);
+  return row;
+}
+
+// Loads the library on the open card. Resolves to the card's count of books.
+async function loadLibrary(page) {
+  await page.click('litres-books-load');
+  const count = await page.waitForText('litres-books-count', (t) => /^\d+ books?\.$/.test(t.trim()), 'the card to load the library', 120000);
+  return Number(count.trim().split(' ')[0]);
+}
+
+// Opens the card once the web UI's plugin list answers, and resolves to its
+// account text. The simulator's web server now and then mishandles the page's
+// first requests: the card's script never arrives, the card can't read its
+// settings and shows production's address, or its first relay fails. So a
+// card that isn't ready within 10 s, rendered with the fake's address and its
+// session checked, is loaded once more.
 async function openCard(page) {
   await waitFor(() => fetch(webUi + '/api/plugins').then((r) => r.ok, () => false), 'the simulator\'s web UI', 20000);
-  await page.goto(webUi + '/settings');
-  return page.waitForText('litres-account', (text) => text && !/Checking/.test(text), 'the card to load', 20000);
+  let shows = '';
+  const ready = async () => {
+    const text = (await page.text('litres-account')).replace(/\s+/g, ' ').trim();
+    const address = await page.evaluate(`(document.getElementById('litres-api') || {}).value || ''`);
+    shows = `#litres-account shows "${text}" and the API address is "${address}"`;
+    return text && !/Checking|Could not check/.test(text) && address === fake.baseUrl ? text : null;
+  };
+  for (let load = 1; ; load++) {
+    await page.goto(webUi + '/settings');
+    try {
+      return await waitFor(ready, 'the card to load', load === 1 ? 10000 : 20000);
+    } catch {
+      if (load === 2) throw new Error(`timed out waiting for the card to load; ${shows}`);
+      console.log(`      the card wasn't ready (${shows}); loading the page again`);
+    }
+  }
 }
 
 const readerSignIn = {
@@ -183,7 +254,8 @@ const readerDownload = {
       headers: { 'Session-Id': sid },
     })).json();
     const book = fake.state.library.find((b) => b.id === recent.payload.data[0].id);
-    const file = path.join(sd, 'fs_', 'Litres', sanitizeFilename(`${book.persons[0].full_name} - ${book.title}.epub`));
+    const file = bookFile(book);
+    downloaded = book;
     fake.clearRequests();
     // Recent, then its first book.
     const sim = simulator('3-reader-download', [...TO_PLUGIN, '7000:ENTER', '9000:ENTER', '13000:QUIT'],
@@ -266,6 +338,109 @@ const webSignIn = {
   },
 };
 
+const webLibrary = {
+  name: 'web UI library',
+  async run() {
+    const sid = storedSession();
+    check(sid, 'no session is stored');
+    const sim = simulator('8-web-library', TO_WEB_UI);
+    const browser = await launchBrowser(chrome);
+    try {
+      const { page } = browser;
+      check(/Signed in as/.test(await openCard(page)), 'the card does not show the sign-in');
+      await page.screenshot(path.join(out, '8-web-offer.png'));
+      fake.clearRequests();
+      const count = await loadLibrary(page);
+      await page.screenshot(path.join(out, '8-web-library.png'));
+      // Each page of both lists, at 100 with the session, the way a client
+      // following each next_page's cursor pages them.
+      const sent = listsSent().map((r) => [r.path, r.query.art_groups, r.query.limit, r.query.after || '', r.headers['session-id']]);
+      const expected = [];
+      for (const endpoint of ['/users/me/arts', '/users/me/arts/archive']) {
+        let after = '';
+        do {
+          expected.push([api(endpoint), '1', '100', after, sid]);
+          const res = await fetch(fake.baseUrl + endpoint + '?art_groups=1&limit=100' + (after ? '&after=' + after : ''), {
+            headers: { 'Session-Id': sid },
+          });
+          const next = (await res.json()).payload.pagination.next_page;
+          after = next ? new URL(next, 'http://next-page.invalid').searchParams.get('after') : '';
+        } while (after);
+      }
+      check(JSON.stringify(sent) === JSON.stringify(expected),
+        `the card requested ${sent.length ? sent.map(([p, , , a]) => p + (a ? ' (next page)' : '')).join(', ') : 'no list'}, ` +
+        `not ${expected.length} pages of both lists at 100 with the session`);
+      const books = libraryBooks();
+      check(count === books.length, `the card counts ${count} books, not the fake's ${books.length} text books`);
+      // The last archived book comes from the last page loaded.
+      await findRow(page, books.at(-1));
+      const mark = await findRow(page, downloaded);
+      check(/On the reader\./.test(mark.text), 'the book "reader download" saved is not marked as on the reader');
+      await page.screenshot(path.join(out, '8-web-search.png'));
+      const unsendable = books.filter((b) => b.art_type === PDF_BOOK || b.is_drm || b.release_file_id === null || b.my_art_status !== 1);
+      check(unsendable.length === 4, `the fake has ${unsendable.length} books the card can't send, not 4`);
+      for (const book of unsendable) {
+        const row = await findRow(page, book);
+        check(row.actions.length === 0, `the card offers to send "${book.title}", which it can't send`);
+      }
+      check(linksSent().length === 0, 'the card requested a file link without a book being sent');
+      const pageFile = path.join(sd, PLUGIN_DIR, 'library-page.json');
+      check(!existsSync(pageFile) && !existsSync(pageFile + '.part'), `the card left ${path.relative(sd, pageFile)} on the SD card`);
+    } finally {
+      await browser.close();
+      await sim.stop();
+    }
+  },
+};
+
+const webSend = {
+  name: 'web UI send',
+  async run() {
+    const sid = storedSession();
+    check(sid, 'no session is stored');
+    const sim = simulator('9-web-send', TO_WEB_UI);
+    const browser = await launchBrowser(chrome);
+    try {
+      const { page } = browser;
+      check(/Signed in as/.test(await openCard(page)), 'the card does not show the sign-in');
+      await loadLibrary(page);
+      // The second book in "my books", which isn't on the reader.
+      const book = libraryBooks()[1];
+      check(!existsSync(bookFile(book)), `${path.relative(sd, bookFile(book))} is on the simulated SD card already`);
+      check((await findRow(page, book)).actions.join() === 'send', `the card offers no Send for "${book.title}"`);
+      fake.clearRequests();
+      await page.clickSelector(`#litres-books-list button[data-action="send"][data-id="${book.id}"]`);
+      await waitFor(async () => /On the reader\./.test((await cardRow(page, book))?.text || ''), 'the card to mark the sent book', 60000);
+      await page.screenshot(path.join(out, '9-web-sent.png'));
+      const links = linksSent();
+      check(links.length === 1, `the card requested ${links.length} file links for one send`);
+      check(links[0].path === api(`/arts/files/${book.release_file_id}/link`) && links[0].query.extension === 'epub',
+        'the file link was not requested for the sent book\'s EPUB');
+      check(links[0].headers['session-id'] === sid, 'the file link was requested without the session');
+      const files = filesSent();
+      check(files.length === 1, `the device fetched ${files.length} files for one send`);
+      check(files[0].headers['session-id'] === undefined, 'the file request carried the session');
+      const file = bookFile(book);
+      check(existsSync(file), `no ${path.relative(sd, file)} on the simulated SD card`);
+      check(readFileSync(file).equals(fake.files.epub(book)), `${path.relative(sd, file)} doesn't hold the bytes the fake served`);
+      // Send on the book "reader download" saved asks first, and Cancel sends
+      // nothing.
+      await findRow(page, downloaded);
+      await page.clickSelector(`#litres-books-list button[data-action="send"][data-id="${downloaded.id}"]`);
+      const asking = await cardRow(page, downloaded);
+      check(/Already on the reader\. Sending it again uses another download\./.test(asking.text) && asking.actions.join() === 'again,cancel',
+        'Send on a book on the reader did not ask first');
+      await page.screenshot(path.join(out, '9-web-send-again.png'));
+      await page.clickSelector(`#litres-books-list button[data-action="cancel"][data-id="${downloaded.id}"]`);
+      check((await cardRow(page, downloaded)).actions.join() === 'send', 'Cancel did not put Send back');
+      check(linksSent().length === 1, 'Cancel requested a file link');
+    } finally {
+      await browser.close();
+      await sim.stop();
+    }
+  },
+};
+
 const readerSignedIn = {
   name: 'reader opens to the lists',
   async run() {
@@ -285,7 +460,7 @@ console.log(`Simulator check against the fake API at ${fake.baseUrl}`);
 console.log(`Screenshots and simulator logs: ${out}`);
 const status = await runSteps(values['reader-only']
   ? [readerSignIn, readerLists, readerDownload, readerSignedIn]
-  : [readerSignIn, readerLists, readerDownload, webSignOut, readerSignedOut, webSignIn, readerSignedIn]);
+  : [readerSignIn, readerLists, readerDownload, webSignOut, readerSignedOut, webSignIn, webLibrary, webSend, readerSignedIn]);
 await fake.close();
 console.log(status === 0 ? 'Every step passed.' : 'The check failed; see the screenshots and logs above.');
 process.exit(status);
