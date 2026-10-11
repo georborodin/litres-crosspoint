@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 
+import { crc32 } from '../dev/fake-litres/epub.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { TEXT_BOOK } from '../dev/fake-litres/state.mjs';
 
@@ -99,5 +100,100 @@ test('a known file without a valid session gets 401 Unauthorized', async () => {
       assert.equal(res.body.error.type, 'Unauthorized');
       assert.equal(res.body.error.code, 'ANONYMOUS_ACCESS_DENIED');
     }
+  });
+});
+
+// --- Files -------------------------------------------------------------------------
+
+// Fetches a link the way the reader does: no session, no other header.
+async function download(url) {
+  const res = await fetch(url);
+  return { status: res.status, type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) };
+}
+
+const issue = async (fake, book, extension) => (await link(fake, book.release_file_id, fake.seededSession, extension)).body.payload.data.link;
+
+// Reads a ZIP back through its central directory: each entry's name,
+// compression method, offset, data, and whether its CRC-32 holds.
+function unzip(bytes) {
+  const end = bytes.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
+  assert.ok(end >= 0, 'the ZIP has an end of central directory');
+  const entries = [];
+  let at = bytes.readUInt32LE(end + 16);
+  for (let i = 0; i < bytes.readUInt16LE(end + 10); i++) {
+    assert.equal(bytes.readUInt32LE(at), 0x02014b50);
+    const nameLength = bytes.readUInt16LE(at + 28);
+    const offset = bytes.readUInt32LE(at + 42);
+    assert.equal(bytes.readUInt32LE(offset), 0x04034b50);
+    const start = offset + 30 + bytes.readUInt16LE(offset + 26) + bytes.readUInt16LE(offset + 28);
+    const data = bytes.subarray(start, start + bytes.readUInt32LE(at + 20));
+    entries.push({
+      name: bytes.toString('utf8', at + 46, at + 46 + nameLength),
+      method: bytes.readUInt16LE(at + 10),
+      offset,
+      text: data.toString('utf8'),
+      crcHolds: crc32(data) === bytes.readUInt32LE(at + 16),
+    });
+    at += 46 + nameLength + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
+  }
+  return entries;
+}
+
+test('crc32 is the CRC-32 ZIP uses', () => {
+  assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926);
+  assert.equal(crc32(Buffer.alloc(0)), 0);
+});
+
+test('a link requested with extension=epub serves the book as an EPUB, without a session', async () => {
+  await withFake(async (fake) => {
+    const book = firstBook(fake);
+    const file = await download(await issue(fake, book, 'epub'));
+    assert.equal(file.status, 200);
+    assert.equal(file.type, 'application/epub+zip');
+
+    // An EPUB reader's first check: a stored `mimetype` entry first, with no
+    // extra field, holding the media type.
+    assert.equal(file.bytes.toString('latin1', 30, 58), 'mimetypeapplication/epub+zip');
+    const entries = unzip(file.bytes);
+    assert.deepEqual(entries.map((e) => e.name),
+      ['mimetype', 'META-INF/container.xml', 'OEBPS/content.opf', 'OEBPS/nav.xhtml', 'OEBPS/text.xhtml']);
+    assert.equal(entries[0].offset, 0);
+    assert.equal(entries[0].text, 'application/epub+zip');
+    assert.ok(entries.every((e) => e.method === 0 && e.crcHolds));
+
+    // The container points at the package document, which names the book.
+    const opfPath = /full-path="([^"]+)"/.exec(entries[1].text)[1];
+    const opf = entries.find((e) => e.name === opfPath);
+    assert.ok(opf, 'the container points at ' + opfPath);
+    assert.ok(opf.text.includes(`<dc:title>${book.title}</dc:title>`), opf.text);
+    assert.ok(opf.text.includes(`<dc:creator>${book.persons[0].full_name}</dc:creator>`), opf.text);
+    assert.ok(opf.text.includes(`<dc:identifier id="book-id">urn:uuid:${book.uuid}</dc:identifier>`));
+    assert.ok(entries.find((e) => e.name === 'OEBPS/text.xhtml').text.includes(`<h1>${book.title}</h1>`));
+  });
+});
+
+test('the same book always gives the same bytes', async () => {
+  await withFake(async (fake) => {
+    const [book, other] = fake.state.library.filter((b) => b.art_type === TEXT_BOOK);
+    const first = await download(await issue(fake, book, 'epub'));
+    const second = await download(await issue(fake, book, 'epub'));
+    assert.deepEqual(second.bytes, first.bytes);
+    assert.notDeepEqual((await download(await issue(fake, other, 'epub'))).bytes, first.bytes);
+    await withFake(async (twin) => {
+      assert.deepEqual((await download(await issue(twin, firstBook(twin), 'epub'))).bytes, first.bytes);
+    });
+  });
+});
+
+test('a link for another format, or one the fake never issued, gets 404', async () => {
+  await withFake(async (fake) => {
+    const book = firstBook(fake);
+    for (const extension of ['fb2', '']) {
+      const file = await download(await issue(fake, book, extension));
+      assert.equal(file.status, 404, extension || 'no extension');
+      assert.equal(file.bytes.length, 0);
+    }
+    const unknown = await download(new URL('/files/' + '0'.repeat(32), fake.baseUrl).href);
+    assert.equal(unknown.status, 404);
   });
 });

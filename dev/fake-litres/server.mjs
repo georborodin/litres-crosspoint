@@ -31,7 +31,7 @@ export function createFakeLitres({
   const state = createState(seed);
   const sessions = createSessionStore();
   const router = createRouter();
-  // Outside the API base path only the approval page exists.
+  // Outside the API base path: the approval page and the book files.
   const pages = createRouter();
   const env = { state, sessions, pages, options: { clients, deviceInterval, deviceLifetime } };
   const controls = {};
