@@ -107,6 +107,13 @@ function createUser(prng) {
 export const TEXT_BOOK = 0;
 export const AUDIOBOOK = 1;
 
+// Reading states. In the fake, an archived book is neither being read nor
+// finished.
+export const NOT_STARTED = 'not-started';
+export const READING = 'reading';
+export const FINISHED = 'finished';
+export const ARCHIVED = 'archived';
+
 // Public-domain Russian classics with the year each was written, for the
 // seeded library. English titles keep them readable in the reader's built-in
 // font. Titles and authors are real; everything else about a book is invented.
@@ -163,16 +170,45 @@ function uuid(prng) {
 
 const timestamp = (date) => date.toISOString().slice(0, 19);
 
+// The time the seeded library is as of: just after the latest acquisition.
+const NOW = Date.UTC(2026, 8, 30, 12);
+const MINUTE = 60 * 1000;
+
+// Who reads what: an audiobook in each state, and among the text books six
+// being read, six finished and five archived, so more than 16 text books stay
+// out of the archive.
+function pickReadingStates(prng) {
+  const states = new Map();
+  const audio = shuffle(prng, AUDIOBOOKS);
+  [NOT_STARTED, READING, FINISHED, ARCHIVED].forEach((state, i) => states.set(audio[i][0], state));
+  const text = shuffle(prng, TEXT_BOOKS);
+  text.forEach(([title], i) => states.set(title, i < 6 ? READING : i < 12 ? FINISHED : i < 17 ? ARCHIVED : NOT_STARTED));
+  return states;
+}
+
 // The seeded user's books, most recently acquired first, as GET
-// /users/me/arts returns them under payload.data. The keys and value types
-// follow production's response, as the contract check sees it. Where
-// production answered null or an empty list, the fake does too: there was no
-// type to copy.
-function createLibrary(prng) {
+// /users/me/arts returns them under payload.data, and each book's reading
+// state. The keys and value types follow production's response, as the
+// contract check sees it. Where production answered null or an empty list,
+// the fake does too: there was no type to copy. `readingPrng` draws the
+// reading states, apart from the rest of the library.
+function createLibrary(prng, readingPrng) {
   const order = shuffle(prng, TEXT_BOOKS).map((book) => [...book, TEXT_BOOK]);
   // Audiobooks land among the 16 most recent books, so a list that forgot the
   // text-only filter would show them on the reader's one page.
   for (const book of shuffle(prng, AUDIOBOOKS)) order.splice(prng.int(0, 15), 0, [...book, AUDIOBOOK]);
+  const states = pickReadingStates(readingPrng);
+  // book id -> {state, at}: `at` is when the book was last read (reading,
+  // finished) or archived, some time after it was acquired; null when not
+  // started. No two books share a time, so every list has one order.
+  const readingStates = new Map();
+  const times = new Set();
+  const timeAfter = (acquired) => {
+    let at;
+    do at = timestamp(new Date(acquired + readingPrng.int(1, (NOW - acquired) / MINUTE) * MINUTE)); while (times.has(at));
+    times.add(at);
+    return at;
+  };
 
   const people = new Map();
   const person = (fullName, role) => {
@@ -187,7 +223,7 @@ function createLibrary(prng) {
     ids.add(id);
     return id;
   };
-  let acquired = Date.UTC(2026, 8, 30, 12);
+  let acquired = NOW;
 
   // An invented publisher series holding about a third of the text books.
   const members = new Set(order.filter(([, , , artType]) => artType === TEXT_BOOK && prng.int(0, 2) === 0)
@@ -202,12 +238,14 @@ function createLibrary(prng) {
   };
   let position = 0;
 
-  return order.map(([title, author, year, artType]) => {
+  const library = order.map(([title, author, year, artType]) => {
     const id = newId();
     // Some text books have a synced audio version, which the user needn't own.
     const synced = artType === TEXT_BOOK && prng.int(0, 3) === 0 ? newId() : null;
     acquired -= prng.int(1, 20) * 24 * 60 * 60 * 1000;
     const updated = new Date(acquired - prng.int(1, 400) * 24 * 60 * 60 * 1000);
+    const state = states.get(title);
+    readingStates.set(id, { state, at: state === NOT_STARTED ? null : timeAfter(acquired) });
     const persons = [person(author, 'author')];
     if (artType === AUDIOBOOK) persons.push(person(prng.pick(NARRATORS), 'reader'));
     const votes = Array.from({ length: 5 }, () => prng.int(0, 400));
@@ -252,7 +290,7 @@ function createLibrary(prng) {
       podcast_serial_number: null,
       last_updated_at: timestamp(updated),
       last_released_at: timestamp(updated),
-      read_percent: prng.pick([0, 0, 12, 47, 100]),
+      read_percent: state === READING ? readingPrng.int(1, 99) : state === FINISHED ? 100 : 0,
       is_finished: true,
       is_free: false,
       is_promo: false,
@@ -298,7 +336,7 @@ function createLibrary(prng) {
       preview_file_id: null,
       labels: { is_bestseller: false, is_litres_exclusive: false, is_new: false, is_sales_hit: false, is_audio_series: false },
       in_folders: null,
-      is_archived: false,
+      is_archived: state === ARCHIVED,
       interacted_at: null,
       read_at: null,
       purchased_at: null,
@@ -318,11 +356,19 @@ function createLibrary(prng) {
       is_audio_serial_completed: false,
     };
   });
+  return { library, readingStates };
 }
 
 // `library` belongs to the seeded user; every other user owns no books.
+// `readingStates` maps each of its book ids to the book's {state, at}.
 export function createState(seed) {
   const user = createUser(createPrng(seed));
-  const library = createLibrary(createPrng('library:' + seed));
-  return { seed, users: [user], user, library };
+  const { library, readingStates } = createLibrary(createPrng('library:' + seed), createPrng('reading:' + seed));
+  return { seed, users: [user], user, library, readingStates };
+}
+
+// A book's reading state as {state, at}. A book without one, such as one a
+// test added to the library, isn't started.
+export function readingState(state, book) {
+  return state.readingStates.get(book.id) || { state: NOT_STARTED, at: null };
 }
