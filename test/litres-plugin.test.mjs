@@ -22,7 +22,7 @@ const IDS = [
   'litres-account', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
   'litres-signin', 'litres-signout', 'litres-cancel', 'litres-retry',
   'litres-library', 'litres-books-load', 'litres-books-status', 'litres-books-search', 'litres-books-count',
-  'litres-books-list', 'litres-books-more', 'litres-books-refresh',
+  'litres-books-list', 'litres-books-more', 'litres-books-refresh', 'litres-books-shelf', 'litres-books-sort',
 ];
 // The card's timers run this much faster, so waiting interval + 1 seconds
 // between polls takes (interval + 1) * 10 ms.
