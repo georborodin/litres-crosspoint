@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-10-11
+goal: "Roadmap 4/5. Depends on: add-sign-in, ordered after add-reader-library.
+  Whole library and send-to-reader in the web UI."
