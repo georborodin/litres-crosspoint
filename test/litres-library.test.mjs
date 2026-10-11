@@ -662,15 +662,40 @@ test('another refused link says Litres refused it, with the status', async () =>
   });
 });
 
-test('a failed transfer says the send failed and keeps the old copy', async () => {
+// Makes the transfers into /Litres fail, as a file host answering 500 does,
+// while `failing(n)` holds for the nth of them. Returns the links the card
+// asked the device to fetch, in order.
+function failTransfers(card, failing) {
+  card.fake.router.add('GET', '/test/broken', () => raw({ status: 500, body: 'broken' }));
+  const fetchToSd = card.plugin.api.fetchToSd;
+  const asked = [];
+  card.plugin.api.fetchToSd = (url, dest, headers) => {
+    if (!dest.startsWith('/Litres/')) return fetchToSd(url, dest, headers);
+    asked.push(url);
+    return fetchToSd(failing(asked.length) ? card.fake.baseUrl + '/test/broken' : url, dest, headers);
+  };
+  return asked;
+}
+
+test('a transfer that fails once is fetched again from the same link, and costs no second link', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    const asked = failTransfers(card, (n) => n === 1);
+    await press(card, 'send', book);
+    assert.deepEqual(card.sd.read(readerPath(book)), card.fake.files.epub(book));
+    assert.ok(rowOf(card, book).onReader);
+    assert.equal(card.links().length, 1);
+    assert.equal(asked.length, 2);
+    assert.equal(asked[1], asked[0]);
+  });
+});
+
+test('a transfer that fails twice says the send failed and keeps the old copy', async () => {
   let book;
   await withLibrary(async (card) => {
     await showBooks(card);
-    // The file's host answers 500.
-    card.fake.router.add('GET', '/test/broken', () => raw({ status: 500, body: 'broken' }));
-    const fetchToSd = card.plugin.api.fetchToSd;
-    card.plugin.api.fetchToSd = (url, dest, headers) =>
-      fetchToSd(dest.startsWith('/Litres/') ? card.fake.baseUrl + '/test/broken' : url, dest, headers);
+    const asked = failTransfers(card, () => true);
     press(card, 'send', book);
     await press(card, 'again', book);
     const row = rowOf(card, book);
@@ -678,11 +703,32 @@ test('a failed transfer says the send failed and keeps the old copy', async () =
     assert.equal(card.sd.readText(readerPath(book)), 'the old copy');
     assert.equal(card.sd.exists(readerPath(book) + '.part'), false);
     assert.equal(card.links().length, 1);
+    assert.equal(asked.length, 2);
+    assert.equal(asked[1], asked[0]);
   }, {
     prepare: (fake, sd) => {
       book = expectedBooks(fake.state)[0];
       sd.write(readerPath(book), 'the old copy');
     },
+  });
+});
+
+test('a library dropped during a failed transfer makes no second try', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    let signOut;
+    const asked = failTransfers(card, () => {
+      // Signing out drops the library while the device is still fetching.
+      signOut = card.el('litres-signout').onclick();
+      return true;
+    });
+    await press(card, 'send', book);
+    await signOut;
+    assert.equal(asked.length, 1);
+    assert.equal(card.links().length, 1);
+    assert.equal(card.sd.exists(readerPath(book)), false);
+    assert.equal(card.library(), '');
   });
 });
 

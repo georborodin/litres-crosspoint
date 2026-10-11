@@ -31,6 +31,8 @@
   const EPUB_TYPES = [0, 24];
   // Search results shown at a time.
   const SHOWN = 50;
+  // The pause before a failed transfer is tried once more, in milliseconds.
+  const RETRY_WAIT = 2000;
 
   function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -664,11 +666,16 @@
       const data = dataOf(res);
       const link = data && typeof data.link === 'string' ? data.link : '';
       if (!link) return failed('Litres sent no link to the file.');
-      try {
-        await api.fetchToSd(link, DEST_DIR + '/' + book.file, {});
-      } catch (e) {
-        return failed('the file could not be saved. A copy already on the reader stays as it was.');
+      const save = () => api.fetchToSd(link, DEST_DIR + '/' + book.file, {}).then(() => true, () => false);
+      const current = () => run === libraryRun && container.isConnected !== false;
+      // A failed transfer is tried once more with the same link: Litres counts
+      // the links it issues, so the second try costs no download.
+      let saved = await save();
+      if (!saved && current()) {
+        await sleep(RETRY_WAIT);
+        if (current()) saved = await save();
       }
+      if (!saved) return failed('the file could not be saved. A copy already on the reader stays as it was.');
       if (run !== libraryRun) return;
       library.files.add(book.file);
       book.state = 'sent';
