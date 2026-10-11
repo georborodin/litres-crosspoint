@@ -72,11 +72,11 @@ The shelves, the progress on each row and the Recently read order all come from 
 
 - **The address**, from the item's `cover_url`:
   - an absolute `http` or `https` URL is used as it is;
-  - a path is resolved against a cover origin: the one `COVER_HOSTS` in `plugin.js` gives for the API address's origin, or else the API address's own origin;
+  - a path is resolved against a cover origin: the one `COVER_HOSTS` in `plugin.js` gives for the API address's origin, or else the API address's own origin. A path of the form `/pub/c/cover/{name}.{extension}` first becomes the small size, `/pub/c/cover_100/{name}.webp` (see Size);
   - anything else, or no `cover_url`, gives no image.
-- **`COVER_HOSTS`** maps production's API origin to the host task 1.2 finds serving production's cover paths. If production's covers come from `api.litres.ru` itself, or `cover_url` is absolute, the table stays empty. Any other API address, such as the fake's, gets covers from its own origin, so tests and simulator runs never reach Litres.
-- **Size.** The fake's covers are 1000 × 1500. If task 1.2 finds a smaller size at an address derived from `cover_url`, which Litres' web site uses, the card loads the smallest one at least twice the thumbnail's size. Otherwise it loads the full one.
-- **The image** is `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` with a fixed width, on the rows the card renders only. `alt=""` marks it as decorative, and lazy loading leaves the covers below the screen until the user scrolls to them.
+- **`COVER_HOSTS`** is `{ 'https://api.litres.ru': 'https://cdn.litres.ru' }`. In task 1.2, production gave `cover_url` as a path such as `/pub/c/cover/{id}.jpg`, both in book details and in search results, where 476 of 476 books had one. `api.litres.ru` answers such a path with 404, and `cdn.litres.ru` serves it; `www.litres.ru` redirects there. `cdn.litres.ru` served covers to an image request marked cross-site and sent without a referrer: 200 with the image, no `Cross-Origin-Resource-Policy`, and `Access-Control-Allow-Origin: *`. Any other API address, such as the fake's, gets covers from its own origin, so tests and simulator runs never reach Litres.
+- **Size.** The thumbnail is 48 px wide. The cover host serves widths of 30, 37, 89, 95, 100, 120, 123, 185, 200, 250, 330 and 415 px at `/pub/c/cover_{width}/{id}.jpg` and `.webp`, and heights at `cover_h{height}`; other sizes get 404. Litres' web site shows `cover_415/{id}.webp` on a book's page. The card loads `cover_100`, the smallest at least twice the thumbnail's width, as WebP: about 3.5 KB, where the full cover of the same book was 800 KB. Some `cover_url`s end in `.png`, and in task 1.2 two of four such paths answered 404 at their own extension, while every sized `.webp` and `.jpg` of 20 books answered 200. So the card takes the sized WebP whatever the extension of `cover_url`. The fake's covers are 1000 × 1500.
+- **The image** is `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` 48 px wide, on the rows the card renders only. `alt=""` marks it as decorative, and lazy loading leaves the covers below the screen until the user scrolls to them.
 - **Failure.** One `error` listener on `#litres-books-list`, in the capture phase, hides an image that fails to load. Image errors don't bubble, the rows are re-rendered on every change, and an inline `onerror` would stop working if CrossPoint ever adds a CSP. The harness's fake elements gain `addEventListener`, and tests a way to fire an event at them.
 - **Why the browser loads them.** Through the device, each cover would be a device request, written to the SD card and read back. The browser loads them in parallel straight from the cover host, which is public: covers need no session, and none is sent. The cost is that without internet access, such as on the reader's own hotspot, there are no covers. The README says so.
 
@@ -98,15 +98,20 @@ The shelves, the progress on each row and the Recently read order all come from 
 - Every row gets **Details**, after Send or the reason the book can't be sent. Pressing it opens a panel under the row, which says "Loading details..." and then shows:
   - the annotation, in paragraphs;
   - "Genres: " and the genre names, joined by ", ";
-  - "Written: 1869", the year from the item's `date_written_at`;
+  - "Written: 1869", the year from the item's `date_written_at`, left out when it is null;
   - "EPUB file: 1.4 MB", or "No EPUB file".
 
   The button becomes **Hide details**.
 - **The requests**, with the session, one after the other:
-  1. `GET {api}/arts/{id}`, for the annotation and genres;
-  2. `GET {api}/arts/{id}/files/grouped`, for the size of the EPUB file.
+  1. `GET {api}/arts/{id}`. The annotation is `payload.data.html_annotation`, HTML in `<p>` paragraphs, or null. The genres are the `name` of each entry in `payload.data.genres`.
+  2. `GET {api}/arts/{id}/files/grouped`. `payload.data` lists groups of files, each with its `file_type` and `files`, and each file has its `extension`, `mime` and `size` in bytes.
 
-  These are the requests task 1.3 expects Litres' web site to send for a book's page. Task 1.3 confirms the paths and keys, and the deltas follow what it finds. Neither request issues a file link.
+  In task 1.3, production answered both with these keys for books of each kind, and an unknown id with 404 `ResourceNotFoundByID` on both. Litres' web site renders a book's page on its server, so which requests it sends couldn't be seen from outside: these are the API's own requests for a book and for its files. Neither issues a file link. Both answer without a session too, but the files list may hold more with one, so the card sends the session.
+- **The EPUB file** is the one a send saves:
+  - for a book in Litres' own format (`art_type` 0), the file whose `extension` is `epub`, a conversion Litres makes;
+  - for an EPUB book (`art_type` 24), the file in the group whose `file_type` is `epub_book`. Its `extension` is null;
+  - a group whose `file_type` starts with `introductory_fragment` holds the free fragment, and never counts;
+  - any other book has no EPUB file the card can send, and says "No EPUB file". A PDF book's groups were `pdf_book` and its fragment.
 - **Through the SD card**, as the library's pages: `api.fetchToSd` into `book-details.json` in the plugin folder, read back with `/download`, and deleted with `/delete` once both answers are read or one has failed. An annotation has no length limit, and the relay fails above 32 KB. A file of its own keeps details clear of a library load's page file.
 - **Kept on the book.** Hiding and showing the details again sends nothing. Dropping the library drops them.
 - **Failure.** Any failure shows "Couldn't load the details from Litres." with **Try again** in the panel. Unlike a library load, it doesn't check the session: the next load or send does that.
@@ -118,14 +123,14 @@ The shelves, the progress on each row and the Recently read order all come from 
 ### 7. Fake API
 
 - **Reading state**, per task 1.1: the fields production uses are filled from the reading states the fake already keeps, and `is_finished` gets production's meaning. One seeded finished book gets a `read_percent` below 100, as a book the user marked finished before the end. The reader's `device.json` reads none of these fields.
-- **Covers.** The fake serves the cover path production uses, per task 1.2, through `pages`. Each cover is an SVG with the book's title and author on a colour drawn from its id, served as `image/svg+xml`. SVG needs nothing beyond Node, and the title in the picture shows in screenshots which row has which cover. Production may serve JPEG, and the card doesn't look at the type. If production's `cover_url` is absolute, the fake builds it from the request's `Host` header, as it does file links.
+- **Covers.** The fake serves production's cover paths through `pages`, on its own origin: `/pub/c/cover/{id}.jpg`, the path in `cover_url`, and `/pub/c/cover_{size}/{id}.jpg` and `.webp` for each of the cover host's sizes (decision 4). Any other path gets 404. Each cover is an SVG with the book's title and author on a colour drawn from its id, served as `image/svg+xml`. SVG needs nothing beyond Node, and the title in the picture shows in screenshots which row has which cover. Production serves JPEG and WebP, and the card doesn't look at the type. `cover_url` stays a path, as in production, so a browser on the LAN resolves it against the address it reached the fake on.
 - **New generated kinds**, after the five first kinds `add-web-library` added:
-  - a book without a cover, carrying what task 1.2 finds production gives one;
-  - a book whose `cover_url` the fake doesn't serve;
-  - a book in a second invented series, with `art_order` null.
+  - a book without a cover, with null in `cover_url`, `cover_ratio`, `cover_width` and `cover_height`. Task 1.2 found no book without a cover in production to copy, and the card shows no image for a null, an empty string or no key alike;
+  - a book whose cover the fake doesn't serve: its `cover_url` is like any other, and every size of it gets 404, as two of production's `.png` paths did;
+  - a book in a second invented series, with `art_order` null, as production gives a book in a series without numbers.
 
   All three can be sent, so the tests that count four books the card can't send stay as they are.
-- **Details and files**, in a new route module. Both are built from the library item. The details add an invented annotation of a few sentences about the test library in `<p>` markup, and genres from a short invented list. The files list gives the EPUB's size as the length of `epub(book)`, the bytes the fake serves through a link. A test can then compare the size the card shows with the file a send saves. An unknown id gets production's error, per task 1.3.
+- **Details and files**, in a new route module, in production's shapes (decision 6). Both are built from the library item. The details add an invented annotation of a few sentences about the test library in `<p>` markup, and genres from a short invented list. A book in Litres' own format gets one group of conversions, `epub` among them. An EPUB book gets an `epub_book` group and an `introductory_fragment_epub` group, and a PDF book a `pdf_book` group and an `introductory_fragment_pdf` group. The EPUB's size is the length of `epub(book)`, the bytes the fake serves through a link, so a test can compare the size the card shows with the file a send saves. An unknown id gets 404 `ResourceNotFoundByID` on both, with `resource_type` `art`, as in production.
 
 ### 8. Contract check
 
