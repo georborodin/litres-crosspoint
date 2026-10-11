@@ -16,6 +16,29 @@ It serves the same paths as production under `/foundation/api`, uses the same re
 envelope (`status`, `payload`, `error`) and the same error format, and identifies the
 user from the `Session-Id` header. Everything it serves is invented test data.
 
+### The seeded library
+
+The seeded user owns 24 text books and 4 audiobooks: public-domain Russian classics with
+invented details. Each book has a reading state drawn from the seed: not started, being
+read, finished, or archived. A book being read or finished has a last-read time, and an
+archived one the time it was archived. Six text books are being read, six are finished
+and five are archived, and each state also holds an audiobook. That leaves 19 text books
+out of the archive, more than the reader's 16 per list.
+
+The four "my books" lists serve them, each in its own order:
+
+| Request | Books |
+|---|---|
+| `GET /users/me/arts` | all but the archived ones, most recently acquired first |
+| `GET /users/me/arts/in-progress` | being read, most recently read first |
+| `GET /users/me/arts/finished` | finished, most recently read first |
+| `GET /users/me/arts/archive` | archived, most recently archived first |
+
+Each list takes `art_groups` (`1` for text books, `2` for audiobooks), `limit` (10 by
+default, at most 100), and the `after` or `before` cursor from its paging links, which are
+relative to `/foundation` as in production's. Without a valid session it answers 403
+`PermissionMissing`. Any other user owns no books.
+
 ### In tests
 
 ```js
@@ -40,6 +63,9 @@ The object also exposes:
 
 - `seededSession`: the seeded user's session id. The same seed always gives the same id
   and the same data.
+- `state`: the seeded data. `state.user` is the seeded user, and `state.library` their
+  books, most recently acquired first, as the lists serve them. `readingState(state, book)`
+  from `dev/fake-litres/state.mjs` gives a book's `{state, at}`.
 - `sessions`: `issue(user)` for another session, `revoke(id)` to end one.
 - `oauth.approve(userCode, user?)` and `oauth.deny(userCode)`: decide a pending device
   code, as the approval page does. `approve` signs the device in as the seeded user unless
@@ -110,10 +136,12 @@ firewall must allow incoming connections on the port. Plain HTTP is fine: the re
 picks the transport from the URL scheme.
 
 `--seed <text>` changes the seeded data and session id. The seeded session id is for
-`curl` and the contract check. To check the fake from another machine:
+`curl` and the contract check. To check the fake from another machine, ask for the user
+or for one of the lists:
 
 ```bash
 curl -H 'Session-Id: <seeded session id>' http://<address>:8787/foundation/api/users/me
+curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts/in-progress?art_groups=1&limit=16'
 ```
 
 ## Testing plugin.js
