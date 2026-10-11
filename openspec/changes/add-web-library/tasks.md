@@ -136,7 +136,7 @@
 
 ## 9. Settings and a session the card can't read
 
-- [ ] 9.1 Read `config.json`, the session file and the page file through one reader that tells a missing file, a broken one and a failed read apart, and tries a broken or failed read three times in all, a second apart, per design §14. Verify with tests in which the device's `/download` fails as asked:
+- [x] 9.1 Read `config.json`, the session file and the page file through one reader that tells a missing file, a broken one and a failed read apart, and tries a broken or failed read three times in all, a second apart, per design §14. Verify with tests in which the device's `/download` fails as asked:
   - a settings read that fails once, with no answer or with HTTP 500, is tried again, and the card uses the file's address;
   - a settings read that fails three times says so and offers Try again, sends no request to the fake, and leaves the address field, Save and Restore default locked. Try again, once the SD card answers, signs the card in as usual;
   - a missing settings file, one that isn't JSON or an object, or one without a valid address: no request to the fake, a message, an empty address field, and Restore default writes production's address, keeping the file's `client_id` when it had one;
