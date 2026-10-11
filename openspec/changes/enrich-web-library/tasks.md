@@ -80,7 +80,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - an `error` event fired at a row's image hides it;
   - only the rows shown carry an image, and Show more adds the next ones;
   - `COVER_HOSTS` and the address rule agree with the contract check's copy.
-- [ ] 5.3 Add the row's second line, per design §5. Verify with tests against the fake:
+- [x] 5.3 Add the row's second line, per design §5. Verify with tests against the fake:
   - a book being read says "43% read" for 43, a finished book says "Finished" also below 100, and a book at 0 shows no progress;
   - a numbered book in a series shows "Russian Classics, book 3", a book in the series without numbers shows its name alone, and a book in no series shows none;
   - a book with neither has no second line.
