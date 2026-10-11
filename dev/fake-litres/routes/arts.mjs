@@ -1,11 +1,12 @@
 import { malformedCursor } from '../errors.mjs';
-import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK, readingState } from '../state.mjs';
+import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK_TYPES, readingState } from '../state.mjs';
 
-// art_groups values: any book, text books, audiobooks. The fake knows no
-// others, so they match nothing.
+// art_groups values: any book, text books (Litres' own format, PDF books and
+// EPUB books, as in production), audiobooks. The fake knows no others, so
+// they match nothing.
 const ART_GROUPS = {
   0: () => true,
-  1: (book) => book.art_type === TEXT_BOOK,
+  1: (book) => TEXT_BOOK_TYPES.includes(book.art_type),
   2: (book) => book.art_type === AUDIOBOOK,
 };
 

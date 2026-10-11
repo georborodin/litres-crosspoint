@@ -11,13 +11,13 @@
 
 ## 2. Fake API: the generated library
 
-- [ ] 2.1 Add a `generatedBooks` option to `createState` in `dev/fake-litres/state.mjs` and to `createFakeLitres`, per design §9. The books are invented volume titles in English and Cyrillic by the seeded library's public-domain authors, drawn from the seed, after the seeded books in every list's order. They start with one book of each kind the card can't send, using the values from task 1.1. Verify with tests:
+- [x] 2.1 Add a `generatedBooks` option to `createState` in `dev/fake-litres/state.mjs` and to `createFakeLitres`, per design §9. The books are invented volume titles in English and Cyrillic by the seeded library's public-domain authors, drawn from the seed, after the seeded books in every list's order. They start with one book of each kind the card can't send, using the values from task 1.1. Verify with tests:
   - the same seed and count give the same books in the same order;
   - each kind the card can't send is present, and so are own-format text books, EPUB books, audiobooks and archived books;
   - each of the four lists starts with the books it holds without the option, in the same order;
   - with 250 generated books, "my books" filtered to text books spans more than one page of 100, and following `next_page` to the end returns every book once;
   - without the option the library is unchanged, and the existing tests pass as they are.
-- [ ] 2.2 Make `art_groups=1` match PDF books and EPUB books as well as Litres' own format, in `dev/fake-litres/routes/arts.mjs`. Verify with a test that the generated PDF and EPUB books are listed under `art_groups=1` and audiobooks aren't.
+- [x] 2.2 Make `art_groups=1` match PDF books and EPUB books as well as Litres' own format, in `dev/fake-litres/routes/arts.mjs`. Verify with a test that the generated PDF and EPUB books are listed under `art_groups=1` and audiobooks aren't.
 - [ ] 2.3 Add `--generated-books <n>` to `npm run fake`. Describe the option and the generated books in "The seeded library", the options list and "On a real reader (LAN mode)" in `docs/development.md`. Verify by starting `npm run fake -- --port 8787 --generated-books 250` and requesting "my books" at 100 per page, then its next page, with the documented `curl` commands.
 
 ## 3. Contract check

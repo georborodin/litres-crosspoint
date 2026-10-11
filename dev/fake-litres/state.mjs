@@ -103,9 +103,13 @@ function createUser(prng) {
   };
 }
 
-// art_type values.
+// art_type values: Litres' own format, audiobooks, PDF books and EPUB books.
 export const TEXT_BOOK = 0;
 export const AUDIOBOOK = 1;
+export const PDF_BOOK = 4;
+export const EPUB_BOOK = 24;
+// The art_type values Litres lists as text books (art_groups=1).
+export const TEXT_BOOK_TYPES = [TEXT_BOOK, PDF_BOOK, EPUB_BOOK];
 
 // Reading states. In the fake, an archived book is neither being read nor
 // finished.
@@ -359,11 +363,123 @@ function createLibrary(prng, readingPrng) {
   return { library, readingStates };
 }
 
+// Invented volume titles for the generated books, numbered per author. The
+// Cyrillic ones exercise search and file names on the web UI card; the long
+// one makes a file name over the reader's 100 bytes.
+const ENGLISH_TITLES = ['Collected Works, Volume %d', 'Selected Writings, Volume %d', 'Letters and Diaries, Volume %d'];
+const CYRILLIC_TITLES = ['Собрание сочинений. Том %d', 'Избранные произведения. Том %d',
+  'Полное собрание сочинений в двадцати томах. Том %d'];
+
+// The first generated books: one of each kind the web UI card can't send,
+// then an EPUB book, which it can.
+const FIRST_KINDS = [
+  { artType: PDF_BOOK },
+  { artType: TEXT_BOOK, drm: true },
+  { artType: TEXT_BOOK, noFile: true },
+  { artType: TEXT_BOOK, notOwn: true, archived: true },
+  { artType: EPUB_BOOK },
+];
+
+// `count` books after the seeded ones in every list, drawn from `prng` alone,
+// so the seeded library is the same with or without them. They are acquired
+// before the oldest seeded book, and the archived ones are archived before
+// every seeded archived book. None is being read or finished. Each starts as a
+// copy of a seeded book, so it has the same keys and value types. Adds their
+// reading states to `readingStates`.
+function generateBooks(prng, library, readingStates, count) {
+  const textTemplate = library.find((b) => b.art_type === TEXT_BOOK);
+  const audioTemplate = library.find((b) => b.art_type === AUDIOBOOK);
+  const distinct = (people) => [...new Map(people.map((p) => [p.full_name, p])).values()];
+  const authors = distinct(library.map((b) => b.persons[0]));
+  const narrators = distinct(library.filter((b) => b.art_type === AUDIOBOOK).map((b) => b.persons[1]));
+
+  const ids = new Set(library.flatMap((b) => [b.id, ...b.synchronized_arts.map((s) => s.id)]));
+  const fileIds = new Set(library.map((b) => b.release_file_id));
+  const unique = (used, min, max) => {
+    let id;
+    do id = prng.int(min, max); while (used.has(id));
+    used.add(id);
+    return id;
+  };
+  const volumes = new Map();
+  const title = (author, patterns) => {
+    const pattern = prng.pick(patterns);
+    const key = author.full_name + '|' + pattern;
+    volumes.set(key, (volumes.get(key) || 0) + 1);
+    return pattern.replace('%d', String(volumes.get(key)));
+  };
+
+  const DAY = 24 * 60 * 60 * 1000;
+  let acquired = Math.min(...library.map((b) => Date.parse(b.available_from + 'Z')));
+  const archivedTimes = library.map((b) => readingStates.get(b.id)).filter((s) => s.state === ARCHIVED).map((s) => s.at);
+  let archivedAt = archivedTimes.length ? Math.min(...archivedTimes.map((at) => Date.parse(at + 'Z'))) : NOW;
+
+  const books = [];
+  for (let i = 0; i < count; i++) {
+    const kind = FIRST_KINDS[i] || {
+      artType: prng.int(0, 9) === 0 ? AUDIOBOOK : TEXT_BOOK,
+      archived: prng.int(0, 9) === 0,
+    };
+    const author = prng.pick(authors);
+    // Archived ones stay in English: they follow the seeded books in the
+    // reader's Archive list, whose menus have no Cyrillic letters.
+    const cyrillic = !kind.archived && prng.int(0, 1) === 1;
+    const book = structuredClone(kind.artType === AUDIOBOOK ? audioTemplate : textTemplate);
+    const id = unique(ids, 10000000, 99999999);
+    acquired -= prng.int(1, 20) * DAY;
+    const updated = new Date(acquired - prng.int(1, 400) * DAY);
+    const votes = Array.from({ length: 5 }, () => prng.int(0, 400));
+    const total = votes.reduce((a, b) => a + b, 0);
+    Object.assign(book, {
+      id,
+      uuid: uuid(prng),
+      cover_url: '/pub/c/cover/' + id + '.jpg',
+      title: title(author, cyrillic ? CYRILLIC_TITLES : ENGLISH_TITLES),
+      art_type: kind.artType,
+      min_age: prng.pick([0, 12, 16]),
+      language_code: cyrillic ? 'ru' : 'en',
+      symbols_count: prng.int(20000, 3000000),
+      last_updated_at: timestamp(updated),
+      last_released_at: timestamp(updated),
+      read_percent: 0,
+      my_art_status: kind.notOwn ? 0 : 1,
+      is_drm: !!kind.drm,
+      available_from: timestamp(updated),
+      persons: kind.artType === AUDIOBOOK ? [{ ...author }, { ...prng.pick(narrators) }] : [{ ...author }],
+      rating: {
+        user_rating: null,
+        rated_1_count: votes[0],
+        rated_2_count: votes[1],
+        rated_3_count: votes[2],
+        rated_4_count: votes[3],
+        rated_5_count: votes[4],
+        rated_avg: total ? Math.round((votes.reduce((sum, n, k) => sum + n * (k + 1), 0) / total) * 10) / 10 : 0,
+        rated_total_count: total,
+      },
+      series: [],
+      date_written_at: prng.int(1830, 1905) + '-01-01',
+      release_file_id: kind.noFile ? null : unique(fileIds, 100000000, 999999999),
+      is_archived: !!kind.archived,
+      synchronized_arts: [],
+      synchronizations: [],
+      alternative_version: null,
+      alternative_versions: [],
+    });
+    book.url = '/book/' + slug(author.full_name) + '/' + (slug(book.title) || 'book') + '-' + id + '/';
+    if (kind.archived) archivedAt -= prng.int(1, 24 * 60) * MINUTE;
+    readingStates.set(id, kind.archived ? { state: ARCHIVED, at: timestamp(new Date(archivedAt)) } : { state: NOT_STARTED, at: null });
+    books.push(book);
+  }
+  return books;
+}
+
 // `library` belongs to the seeded user; every other user owns no books.
 // `readingStates` maps each of its book ids to the book's {state, at}.
-export function createState(seed) {
+// Options: generatedBooks, how many generated books follow the seeded ones.
+export function createState(seed, { generatedBooks = 0 } = {}) {
   const user = createUser(createPrng(seed));
   const { library, readingStates } = createLibrary(createPrng('library:' + seed), createPrng('reading:' + seed));
+  library.push(...generateBooks(createPrng('generated:' + seed), library, readingStates, generatedBooks));
   return { seed, users: [user], user, library, readingStates };
 }
 
