@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-10-11
+goal: "Roadmap 1/5. Depends on: none. Test tooling, fake Litres API core and
+  production shape check that later changes build on."
