@@ -40,7 +40,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - each kind is among the generated books, and the second one's cover answers 404;
   - the generated library still holds exactly four books the card can't send;
   - each of the four lists still starts with the books it holds without generated books.
-- [ ] 2.4 Serve `GET /arts/{id}` and `GET /arts/{id}/files/grouped`, at the paths task 1.3 confirmed, from a new module in `dev/fake-litres/routes/`, per design §7. Verify with tests:
+- [x] 2.4 Serve `GET /arts/{id}` and `GET /arts/{id}/files/grouped`, at the paths task 1.3 confirmed, from a new module in `dev/fake-litres/routes/`, per design §7. Verify with tests:
   - a book's details hold its invented annotation, in `<p>` markup, and its genres, the same for the same seed;
   - the files of a book in Litres' own format and of an EPUB book list an EPUB whose size is `fake.files.epub(book).length`, and a PDF book's list none;
   - an unknown id gets the status and error type task 1.3 found;

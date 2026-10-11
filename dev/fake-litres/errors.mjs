@@ -84,6 +84,17 @@ export function fileNotFound(fileId) {
   });
 }
 
+// A book the catalog doesn't have, on its details and on its files, with or
+// without a session.
+export function artNotFound(artId) {
+  return new ApiError(404, 'ResourceNotFoundByID', {
+    title: 'Resource not found',
+    detail: 'The fake has no art with the id ' + artId,
+    resource_type: 'art',
+    resource_id: /^\d+$/.test(artId) ? Number(artId) : artId,
+  });
+}
+
 // The refusals of a known file's link share one type and title, and differ in
 // their code.
 const refuseLink = (detail, code) => new ApiError(401, 'Unauthorized', { title: 'No link to this file', detail, code });
