@@ -130,7 +130,7 @@ test('a signed-in reader lists the 16 most recent text books with titles and aut
     assert.equal(page.request.url, 'https://api.litres.ru/foundation/api/users/me/arts?art_groups=1&limit=16');
     assert.deepEqual(page.request.headers, [['Session-Id', fake.seededSession]]);
 
-    const text = fake.state.library.filter((b) => b.art_type === TEXT_BOOK);
+    const text = fake.state.library.filter((b) => b.art_type === TEXT_BOOK && !b.is_archived);
     assert.ok(text.length > 16);
     assert.deepEqual(page.items, text.slice(0, 16).map((b) => ({
       title: b.title, author: b.persons[0].full_name, id: String(b.id), url: '',

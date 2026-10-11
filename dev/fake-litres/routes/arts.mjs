@@ -1,5 +1,5 @@
 import { malformedCursor } from '../errors.mjs';
-import { AUDIOBOOK, TEXT_BOOK } from '../state.mjs';
+import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK, readingState } from '../state.mjs';
 
 // art_groups values: any book, text books, audiobooks. The fake knows no
 // others, so they match nothing.
@@ -12,8 +12,25 @@ const ART_GROUPS = {
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
 
-// A cursor is base64 of a position in the library, so it pages the same way
-// whatever the filter, like production's keyset cursors.
+// The books in one reading state, the most recently read or archived first.
+function inState(state, wanted) {
+  const at = (book) => readingState(state, book).at;
+  return state.library
+    .filter((book) => readingState(state, book).state === wanted)
+    .sort((a, b) => (at(a) < at(b) ? 1 : at(a) > at(b) ? -1 : 0));
+}
+
+// The seeded user's lists, each with its books in its own order. "My books"
+// is the library, most recently acquired first, without the archived books.
+const LISTS = {
+  '/users/me/arts': (state) => state.library.filter((book) => readingState(state, book).state !== ARCHIVED),
+  '/users/me/arts/in-progress': (state) => inState(state, READING),
+  '/users/me/arts/finished': (state) => inState(state, FINISHED),
+  '/users/me/arts/archive': (state) => inState(state, ARCHIVED),
+};
+
+// A cursor is base64 of a position in the list's own order, so it pages the
+// same way whatever the filter, like production's keyset cursors.
 const encodeCursor = (index) => Buffer.from(String(index)).toString('base64url');
 
 function decodeCursor(cursor) {
@@ -31,36 +48,40 @@ function pageLink(ctx, key, index) {
   return '/api' + ctx.path + '?' + query;
 }
 
-// The signed-in user's books, most recently acquired first.
-export function register(router, { state }) {
-  router.add('GET', '/users/me/arts', (ctx) => {
-    const groups = ctx.query.getAll('art_groups');
-    const filters = (groups.length ? groups : ['0']).map((g) => ART_GROUPS[g] || (() => false));
-    const asked = Number.parseInt(ctx.query.get('limit'), 10);
-    const limit = Number.isNaN(asked) ? DEFAULT_LIMIT : Math.min(Math.max(asked, 1), MAX_LIMIT);
-    const after = ctx.query.get('after');
-    const before = ctx.query.get('before');
-    if (after !== null && before !== null) throw malformedCursor();
+// One page of a list of the signed-in user's books.
+function page(ctx, books) {
+  const groups = ctx.query.getAll('art_groups');
+  const filters = (groups.length ? groups : ['0']).map((g) => ART_GROUPS[g] || (() => false));
+  const asked = Number.parseInt(ctx.query.get('limit'), 10);
+  const limit = Number.isNaN(asked) ? DEFAULT_LIMIT : Math.min(Math.max(asked, 1), MAX_LIMIT);
+  const after = ctx.query.get('after');
+  const before = ctx.query.get('before');
+  if (after !== null && before !== null) throw malformedCursor();
 
-    const books = ctx.user === state.user ? state.library : [];
-    // [position in the library, book] for every book the filter keeps.
-    const matching = books.map((book, i) => [i, book]).filter(([, book]) => filters.some((f) => f(book)));
-    let page;
-    if (before !== null) {
-      const end = decodeCursor(before);
-      page = matching.filter(([i]) => i < end).slice(-limit);
-    } else {
-      const start = after === null ? -1 : decodeCursor(after);
-      page = matching.filter(([i]) => i > start).slice(0, limit);
-    }
-    const first = page.length ? page[0][0] : null;
-    const last = page.length ? page[page.length - 1][0] : null;
-    return {
-      data: page.map(([, book]) => book),
-      pagination: {
-        next_page: last !== null && matching.some(([i]) => i > last) ? pageLink(ctx, 'after', last) : null,
-        previous_page: first !== null && matching.some(([i]) => i < first) ? pageLink(ctx, 'before', first) : null,
-      },
-    };
-  }, { session: true });
+  // [position in the list, book] for every book the filter keeps.
+  const matching = books.map((book, i) => [i, book]).filter(([, book]) => filters.some((f) => f(book)));
+  let slice;
+  if (before !== null) {
+    const end = decodeCursor(before);
+    slice = matching.filter(([i]) => i < end).slice(-limit);
+  } else {
+    const start = after === null ? -1 : decodeCursor(after);
+    slice = matching.filter(([i]) => i > start).slice(0, limit);
+  }
+  const first = slice.length ? slice[0][0] : null;
+  const last = slice.length ? slice[slice.length - 1][0] : null;
+  return {
+    data: slice.map(([, book]) => book),
+    pagination: {
+      next_page: last !== null && matching.some(([i]) => i > last) ? pageLink(ctx, 'after', last) : null,
+      previous_page: first !== null && matching.some(([i]) => i < first) ? pageLink(ctx, 'before', first) : null,
+    },
+  };
+}
+
+// The signed-in user's book lists. Every other user owns no books.
+export function register(router, { state }) {
+  for (const [path, books] of Object.entries(LISTS)) {
+    router.add('GET', path, (ctx) => page(ctx, ctx.user === state.user ? books(state) : []), { session: true });
+  }
 }
