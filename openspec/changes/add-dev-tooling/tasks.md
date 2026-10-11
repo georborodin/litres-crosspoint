@@ -2,8 +2,8 @@
 
 ## 1. Project setup
 
-- [ ] 1.1 Add `package.json` with `"type": "module"`, `engines.node >= 22`, the scripts `test` (`node --test`), `fake` and `contract-check`, and no dependencies; verify `npm test` runs without errors on a fresh checkout.
-- [ ] 1.2 Add `litres/manifest.json` (title, `settings` mount, one-line description, author `georborodin`, version `0.1.0`) and a test for the sd-plugins manifest contract (non-empty title, valid mount, `MAJOR.MINOR.PATCH` version); verify with `npm test`.
+- [x] 1.1 Add `package.json` with `"type": "module"`, `engines.node >= 22`, the scripts `test` (`node --test`), `fake` and `contract-check`, and no dependencies; verify `npm test` runs without errors on a fresh checkout.
+- [x] 1.2 Add `litres/manifest.json` (title, `settings` mount, one-line description, author `georborodin`, version `0.1.0`) and a test for the sd-plugins manifest contract (non-empty title, valid mount, `MAJOR.MINOR.PATCH` version); verify with `npm test`.
 
 ## 2. Fake Litres API core
 
