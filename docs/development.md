@@ -36,8 +36,31 @@ The four "my books" lists serve them, each in its own order:
 
 Each list takes `art_groups` (`1` for text books, `2` for audiobooks), `limit` (10 by
 default, at most 100), and the `after` or `before` cursor from its paging links, which are
-relative to `/foundation` as in production's. Without a valid session it answers 403
-`PermissionMissing`. Any other user owns no books.
+relative to `/foundation` as in production's. As in production, text books include PDF
+books (`art_type` 4) and EPUB books (`art_type` 24) besides Litres' own format (0).
+Without a valid session it answers 403 `PermissionMissing`. Any other user owns no books.
+
+Tests and LAN mode can add generated books to the seeded library: `generatedBooks` in
+tests, `--generated-books <n>` in LAN mode. They are invented volumes by the seeded
+authors, such as "Collected Works, Volume 3" or "Собрание сочинений. Том 2", drawn from
+the seed. They come after the seeded books in every list: they were acquired before the
+oldest seeded book, the archived ones were archived before every seeded archived book, and
+none is being read or finished. So each list starts with the books it holds without them.
+
+The first five are the kinds the plugin's web UI card can't send, then one it can:
+
+| Book | Item fields |
+|---|---|
+| a PDF book | `art_type: 4` |
+| a DRM-protected book | `is_drm: true` |
+| a book without a file, like a pre-order | `release_file_id: null` |
+| an archived book not marked as the user's own | `my_art_status: 0` |
+| an EPUB book | `art_type: 24` |
+
+The rest are mostly text books in Litres' own format, with about a tenth audiobooks and a
+tenth archived. Archived ones have English titles, because they follow the seeded books in
+the reader's Archive list, whose menus have no Cyrillic letters. With 250 generated books,
+"my books" holds 216 text books, three pages of 100, and the archive 33.
 
 ### Book files
 
@@ -75,6 +98,8 @@ await fake.close();
   gets 429, so a test that polls in a loop passes a small interval.
 - `downloadLimit`: how many links a user gets for each book. A further link request for
   that book gets 401 `Unauthorized`. There is no limit unless you set one.
+- `generatedBooks`: how many generated books follow the seeded ones (see "The seeded
+  library"). There are none unless you set it.
 
 The object also exposes:
 
@@ -156,13 +181,24 @@ The reader, the phone and the computer must be on the same network, and the comp
 firewall must allow incoming connections on the port. Plain HTTP is fine: the reader
 picks the transport from the URL scheme.
 
-`--seed <text>` changes the seeded data and session id. The seeded session id is for
-`curl` and the contract check. To check the fake from another machine, ask for the user
-or for one of the lists:
+`--seed <text>` changes the seeded data and session id. `--generated-books <n>` adds n
+generated books to the seeded library (see "The seeded library"), for a library larger
+than one page. The seeded session id is for `curl` and the contract check. To check the
+fake from another machine, ask for the user or for one of the lists:
 
 ```bash
 curl -H 'Session-Id: <seeded session id>' http://<address>:8787/foundation/api/users/me
 curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts/in-progress?art_groups=1&limit=16'
+```
+
+To page through a larger library, start the fake with generated books, ask for "my books"
+at 100 per page, and append the path under `payload.pagination.next_page`, which is
+relative to `/foundation`, for the next page:
+
+```bash
+npm run fake -- --port 8787 --generated-books 250
+curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&limit=100'
+curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation<the path under payload.pagination.next_page>'
 ```
 
 To download a book, take a `release_file_id` from a list, ask for its link, and fetch the

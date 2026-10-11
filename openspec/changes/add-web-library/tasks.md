@@ -18,7 +18,7 @@
   - with 250 generated books, "my books" filtered to text books spans more than one page of 100, and following `next_page` to the end returns every book once;
   - without the option the library is unchanged, and the existing tests pass as they are.
 - [x] 2.2 Make `art_groups=1` match PDF books and EPUB books as well as Litres' own format, in `dev/fake-litres/routes/arts.mjs`. Verify with a test that the generated PDF and EPUB books are listed under `art_groups=1` and audiobooks aren't.
-- [ ] 2.3 Add `--generated-books <n>` to `npm run fake`. Describe the option and the generated books in "The seeded library", the options list and "On a real reader (LAN mode)" in `docs/development.md`. Verify by starting `npm run fake -- --port 8787 --generated-books 250` and requesting "my books" at 100 per page, then its next page, with the documented `curl` commands.
+- [x] 2.3 Add `--generated-books <n>` to `npm run fake`. Describe the option and the generated books in "The seeded library", the options list and "On a real reader (LAN mode)" in `docs/development.md`. Verify by starting `npm run fake -- --port 8787 --generated-books 250` and requesting "my books" at 100 per page, then its next page, with the documented `curl` commands.
 
 ## 3. Contract check
 
