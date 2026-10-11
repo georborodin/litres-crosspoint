@@ -25,6 +25,13 @@ archived one the time it was archived. Six text books are being read, six are fi
 and five are archived, and each state also holds an audiobook. That leaves 19 text books
 out of the archive, more than the reader's 16 per list.
 
+Each book's record shows its reading state in the fields production uses: `read_percent`
+is how far the user has read, 1–99 while they read it, 100 once they finished it, and 0
+otherwise; `read_at` is when they last read it, or null; and `is_finished` is true once
+they finished it. The most recently finished text book gives less than 100, as a book
+marked finished before its end. `purchased_at` is when the book was acquired, and
+`interacted_at` when it was archived, or acquired if it isn't.
+
 The four "my books" lists serve them, each in its own order:
 
 | Request | Books |
@@ -47,7 +54,7 @@ the seed. They come after the seeded books in every list: they were acquired bef
 oldest seeded book, the archived ones were archived before every seeded archived book, and
 none is being read or finished. So each list starts with the books it holds without them.
 
-The first five are the kinds the plugin's web UI card can't send, then one it can:
+The first four are the kinds the plugin's web UI card can't send, then four it can:
 
 | Book | Item fields |
 |---|---|
@@ -56,11 +63,14 @@ The first five are the kinds the plugin's web UI card can't send, then one it ca
 | a book without a file, like a pre-order | `release_file_id: null` |
 | an archived book not marked as the user's own | `my_art_status: 0` |
 | an EPUB book | `art_type: 24` |
+| a book without a cover | `cover_url`, `cover_ratio`, `cover_width` and `cover_height` null |
+| a book whose cover the fake doesn't serve | its `cover_url` gets 404, in every size |
+| a book in a series without numbers | `series[0].art_order: null` |
 
 The rest are mostly text books in Litres' own format, with about a tenth audiobooks and a
 tenth archived. Archived ones have English titles, because they follow the seeded books in
 the reader's Archive list, whose menus have no Cyrillic letters. With 250 generated books,
-"my books" holds 216 text books, three pages of 100, and the archive 33.
+"my books" holds 230 text books, three pages of 100, and the archive 23.
 
 ### Book files
 
@@ -76,6 +86,32 @@ The link is `http://<the request's Host>/files/<token>`, outside `/foundation/ap
 needs no session, and serves a small EPUB of the book with its title, its author and one
 invented sentence. The same book always gives the same bytes. A link requested without
 `extension=epub` serves 404, since the fake has no other format.
+
+`GET /arts/{id}` answers with a book's details under `payload.data`: its record from the
+lists, plus the keys only the details have, in production's shapes. Among them are an
+invented annotation of two `<p>` paragraphs in `html_annotation`, and one to three invented
+genres in `genres`. `GET /arts/{id}/files/grouped` lists the book's files in groups, each
+file with its `size` in bytes, as production groups them:
+
+| Book | Groups |
+|---|---|
+| in Litres' own format | `unknown`: conversions, the EPUB among them with `extension` `epub` |
+| an EPUB book | `epub_book`: the EPUB, with `extension` null; `introductory_fragment_epub`: its free fragment |
+| a PDF book | `pdf_book` and `introductory_fragment_pdf` |
+| an audiobook | `standard_quality_mp3` and `introductory_fragment_mp3` |
+| without a file | none |
+
+The EPUB's size is that of the file a link serves for the book. Neither request needs a
+session or counts a download, and an unknown id gets 404 `ResourceNotFoundByID` on both.
+
+### Covers
+
+Each book's `cover_url` is a path, `/pub/c/cover/{id}.jpg`, as in production, where Litres'
+cover host serves it. The fake serves it on its own origin, with no session, and so each
+size of it the cover host serves, such as `/pub/c/cover_100/{id}.webp`. Every cover is an
+SVG of the book's title and author on a colour drawn from its id, the same each time,
+whatever the extension. A book the fake doesn't have, a size the cover host doesn't serve,
+and the generated book whose cover the fake doesn't serve get 404.
 
 ### In tests
 
@@ -107,7 +143,8 @@ The object also exposes:
   and the same data.
 - `state`: the seeded data. `state.user` is the seeded user, and `state.library` their
   books, most recently acquired first, as the lists serve them. `readingState(state, book)`
-  from `dev/fake-litres/state.mjs` gives a book's `{state, at}`.
+  from `dev/fake-litres/state.mjs` gives a book's `{state, at}`. `state.unservedCovers`
+  holds the ids of the books whose cover gets 404.
 - `sessions`: `issue(user)` for another session, `revoke(id)` to end one.
 - `oauth.approve(userCode, user?)` and `oauth.deny(userCode)`: decide a pending device
   code, as the approval page does. `approve` signs the device in as the seeded user unless
@@ -116,6 +153,8 @@ The object also exposes:
 - `files.downloads(bookId, user?)`: how many links the fake issued for a book, to the
   seeded user unless you pass another. `files.epub(book)`: the bytes it serves for a book,
   for comparing with a downloaded file.
+- `details.annotation(book)`: the invented annotation of a book's details.
+  `details.annotations`: a `Map` from a book id to the `html_annotation` to serve instead.
 - `requests` and `clearRequests()`: the request log, one `{method, path, query, headers}`
   entry per request (header names are lowercase, so read `headers['session-id']`).
 - `router.add(method, path, handler, { session })`: a test-only endpoint.
@@ -207,6 +246,15 @@ link without a session:
 ```bash
 curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/arts/files/<release_file_id>/link?extension=epub'
 curl -o book.epub '<the link under payload.data.link>'
+```
+
+To look at a book's cover, details and files, take its `id` from a list. The cover is the
+size the web UI card shows, and none of these needs a session:
+
+```bash
+curl -o cover.svg 'http://<address>:8787/pub/c/cover_100/<id>.webp'
+curl 'http://<address>:8787/foundation/api/arts/<id>'
+curl 'http://<address>:8787/foundation/api/arts/<id>/files/grouped'
 ```
 
 ## Testing plugin.js
