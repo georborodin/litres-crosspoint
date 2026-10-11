@@ -20,8 +20,8 @@
 
 ## 3. Interactive runs
 
-- [ ] 3.1 Prepare the simulated SD card for a target: copy the plugin's files from `litres/`, write `config.json`, and keep the session file. Verify with tests on a temporary directory that the files and settings are written, that an existing session file survives, and that the fake and production cards are separate directories.
-- [ ] 3.2 Add `npm run simulator` (`dev/simulator/run.mjs`) for the fake. It:
+- [x] 3.1 Prepare the simulated SD card for a target: copy the plugin's files from `litres/`, write `config.json`, and keep the session file. Verify with tests on a temporary directory that the files and settings are written, that an existing session file survives, and that the fake and production cards are separate directories.
+- [x] 3.2 Add `npm run simulator` (`dev/simulator/run.mjs`) for the fake. It:
   - starts the fake on `127.0.0.1:8787`;
   - prints each new code with its approval link;
   - approves the newest code on Enter, or every code with `--approve`;
@@ -29,8 +29,8 @@
   - stops the fake when the window closes.
 
   Verify by running it windowless with an input script and `--approve`, and checking that the reader lists books.
-- [ ] 3.3 Add `--production` with `--client-id` or `LITRES_CLIENT_ID`. Without an id the runner refuses. The id goes only to the production card, and on exit the runner says how to sign out. Verify the refusal, and that a run with a made-up id writes the production card's `config.json` and changes nothing in the repository.
-- [ ] 3.4 Add interactive runs to the docs section: the commands, the keys and the menu path to the plugin, approving codes, the web UI address, and production with a test client and its live session. Verify the documented commands as written.
+- [x] 3.3 Add `--production` with `--client-id` or `LITRES_CLIENT_ID`. Without an id the runner refuses. The id goes only to the production card, and on exit the runner says how to sign out. Verify the refusal, and that a run with a made-up id writes the production card's `config.json` and changes nothing in the repository.
+- [x] 3.4 Add interactive runs to the docs section: the commands, the keys and the menu path to the plugin, approving codes, the web UI address, and production with a test client and its live session. Verify the documented commands as written.
 
 ## 4. Scripted check
 

@@ -3,6 +3,7 @@
 // into the firmware checkout. See docs/development.md, "Running in the
 // simulator".
 import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,4 +91,24 @@ export function simulatorEnvironment(sample, simulatorDir) {
     '',
   ].join('\n'));
   return '; Written by npm run simulator:setup in litres-sd-plugin; rewritten on every setup.\n' + env;
+}
+
+export const PRODUCTION_API = 'https://api.litres.ru/foundation/api';
+// Where the firmware looks for plugins and keeps the session, inside the
+// simulated SD card's `fs_` folder.
+export const PLUGIN_DIR = path.join('fs_', '.crosspoint', 'plugins', 'litres');
+export const SESSION_FILE = path.join('fs_', '.crosspoint', 'litres-session.json');
+
+// Installs the plugin's current files on the simulated SD card at `sdRoot`
+// (the folder the simulator runs in), with config.json for `api` and
+// `clientId`. The session file isn't touched.
+export function installPlugin(sdRoot, { api, clientId }, repoRoot = REPO_ROOT) {
+  const source = path.join(repoRoot, 'litres');
+  const target = path.join(sdRoot, PLUGIN_DIR);
+  mkdirSync(target, { recursive: true });
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name !== 'config.json') copyFileSync(path.join(source, entry.name), path.join(target, entry.name));
+  }
+  writeFileSync(path.join(target, 'config.json'), JSON.stringify({ api, client_id: String(clientId) }) + '\n');
+  return target;
 }
