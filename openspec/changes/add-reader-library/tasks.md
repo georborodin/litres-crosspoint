@@ -64,7 +64,7 @@
 
 ## 6. Plugin documentation
 
-- [ ] 6.1 Update `litres/README.md`, per design §9 and the README requirements in `reader-downloads`: what this release does, signing in on the reader (the code shows at once), the four lists, downloads (folder, file names, and that every selection counts one of the book's downloads), Cyrillic titles with the font sizes the menus need and a link to CrossPoint's font guide, and the known gaps. Verify with a test that the README names each list title and the download folder as `device.json` declares them, and mentions PDF and DRM-protected books.
+- [x] 6.1 Update `litres/README.md`, per design §9 and the README requirements in `reader-downloads`: what this release does, signing in on the reader (the code shows at once), the four lists, downloads (folder, file names, and that every selection counts one of the book's downloads), Cyrillic titles with the font sizes the menus need and a link to CrossPoint's font guide, and the known gaps. Verify with a test that the README names each list title and the download folder as `device.json` declares them, and mentions PDF and DRM-protected books.
 - [ ] 6.2 Bump `litres/manifest.json` to `0.3.0`. Verify with `npm test` (the manifest contract test).
 
 ## 7. Simulator check
