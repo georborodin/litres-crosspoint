@@ -17,7 +17,7 @@ export function createFakeLitres({ seed = DEFAULT_SEED } = {}) {
   const router = createRouter();
   for (const mod of ROUTE_MODULES) mod.register(router, state);
 
-  const seededSession = sessions.issue({ profile: state.user }, seededSessionId(seed));
+  const seededSession = sessions.issue(state.user, seededSessionId(seed));
   const requests = [];
 
   const server = http.createServer(async (req, res) => {

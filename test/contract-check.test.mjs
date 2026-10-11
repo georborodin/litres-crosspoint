@@ -210,11 +210,12 @@ test('a default run sends only side-effect-free requests; a named one is sent on
 
 // --- The command ------------------------------------------------------------------
 
-// Every string and number in a value, for searching the output.
+// The distinctive strings and numbers in a value, for searching the output.
+// Short ones ('', 0, 'XX') would match the counts and labels by chance.
 function leaves(value, out = []) {
   if (value === null || value === undefined) return out;
   if (typeof value === 'object') for (const v of Object.values(value)) leaves(v, out);
-  else out.push(String(value));
+  else if ((typeof value === 'string' || typeof value === 'number') && String(value).length >= 4) out.push(String(value));
   return out;
 }
 
@@ -224,8 +225,9 @@ test('the output holds no response values and no session ids', async () => {
   await target.listen(0);
   const local = createFakeLitres();
   try {
-    target.state.user.phone = '+7 000 000-00-00';
+    target.state.user.note = 'a known value only the stand-in has';
     const known = [...leaves(target.state.user), ...leaves(local.state.user), target.seededSession, local.seededSession];
+    assert.ok(known.length > 20);
     const sidFile = writeSid(tempDir(), target.seededSession);
     const lines = [];
     const status = await runContractCheck({
@@ -233,7 +235,7 @@ test('the output holds no response values and no session ids', async () => {
     });
     const output = lines.join('\n');
     assert.equal(status, 0, output);
-    assert.match(output, /only in production, for information: payload\.data\.phone \(string\)/);
+    assert.match(output, /only in production, for information: payload\.data\.note \(string\)/);
     for (const value of known) assert.ok(!output.includes(value), 'output contains ' + value);
     assert.equal(target.requests[1].headers['session-id'], target.seededSession);
   } finally {

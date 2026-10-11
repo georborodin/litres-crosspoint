@@ -37,7 +37,7 @@
 - [x] 5.3 Implement the request registry with session and side-effect flags, and register `GET /users/me` without and with a session; verify that a default run sends only side-effect-free requests and that an explicitly named request with side effects is sent once.
 - [x] 5.4 Implement the command: refusal when `CI` is set, a configurable target defaulting to production, an in-process fake, table output without values, and the exit status; verify with a test that runs it against a second fake holding known values and asserts that none of them or the session id appear in the output, and that `CI=1` exits non-zero without sending a request.
 - [x] 5.5 Write the "Contract check" section of `docs/development.md` (creating the session file with `chmod 600`, what the check sends, what it never prints); verify the documented command runs with the fake as its target.
-- [ ] 5.6 Run the check against production with the developer's session and align the fake's `GET /users/me` fields until it passes; verify the check exits with status zero.
+- [x] 5.6 Run the check against production with the developer's session and align the fake's `GET /users/me` fields until it passes; verify the check exits with status zero.
 
 ## 6. Integration
 
