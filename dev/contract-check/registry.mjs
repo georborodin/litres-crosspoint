@@ -18,6 +18,11 @@
 //   follow       optional: the response field holding a URL, fetched the way
 //                the reader fetches a file. The request passes only when both
 //                files are EPUBs.
+//   image        optional, with `resolve` instead of `path`: image(book,
+//                baseUrl) gives the absolute address of an image, which is
+//                fetched the way a browser fetches one, without the session or
+//                any other header of the plugin's. The request passes only
+//                when both answers are 200 and hold an image.
 //
 // Sign-out with a session is never registered: it would end the developer's
 // own Litres session.
@@ -41,6 +46,33 @@ function nextCursor(payload) {
   const link = payload.pagination && payload.pagination.next_page;
   return typeof link === 'string' ? new URL(link, 'https://cursor.invalid').searchParams.get('after') : null;
 }
+
+// A copy of the web UI card's cover address (litres/plugin.js, COVER_HOSTS
+// and coverAddress), which a test keeps in step with the card. Production's
+// cover paths are served by Litres' cover host, and any other API address
+// serves its own. A cover path becomes the 100 px WebP the card shows.
+export const COVER_HOSTS = { 'https://api.litres.ru': 'https://cdn.litres.ru' };
+
+// The address the card loads a book's cover from, or '' for none: an
+// absolute http(s) URL as it is, or a path on the API address's cover host.
+export function coverAddress(coverUrl, api) {
+  if (typeof coverUrl !== 'string' || !coverUrl) return '';
+  let url;
+  try {
+    if (/^https?:\/\//i.test(coverUrl)) url = new URL(coverUrl);
+    else if (coverUrl.startsWith('/') && !coverUrl.startsWith('//')) {
+      const origin = new URL(api).origin;
+      url = new URL(coverUrl.replace(/^\/pub\/c\/cover\/([^/]+?)\.\w+$/, '/pub/c/cover_100/$1.webp'),
+        COVER_HOSTS[origin] || origin);
+    }
+  } catch {
+    return '';
+  }
+  return url && (url.protocol === 'http:' || url.protocol === 'https:') ? url.href : '';
+}
+
+// The first book in a list whose cover the card shows.
+const withCover = (payload) => payload.data.find((book) => coverAddress(book && book.cover_url, 'https://api.invalid'));
 
 export const REQUESTS = [
   { name: 'users.me.signed-out', method: 'GET', path: '/users/me', session: false, sideEffects: false },
@@ -70,6 +102,48 @@ export const REQUESTS = [
       optional: true,
     },
     session: true,
+    sideEffects: false,
+  },
+  // The card's Reading now and Finished lists, which mark the books in the
+  // library, at the card's page size.
+  {
+    name: 'users.me.arts.in-progress.library',
+    method: 'GET',
+    path: '/users/me/arts/in-progress?art_groups=1&limit=100',
+    session: true,
+    sideEffects: false,
+  },
+  {
+    name: 'users.me.arts.finished.library',
+    method: 'GET',
+    path: '/users/me/arts/finished?art_groups=1&limit=100',
+    session: true,
+    sideEffects: false,
+  },
+  // The card's details of the first book in each server's Recent list: the
+  // book, then its files. Neither issues a file link.
+  {
+    name: 'arts.details',
+    method: 'GET',
+    resolve: { list: RECENT, pick: (payload) => payload.data[0], path: (book) => `/arts/${book.id}`, optional: true },
+    session: true,
+    sideEffects: false,
+  },
+  {
+    name: 'arts.files.grouped',
+    method: 'GET',
+    resolve: { list: RECENT, pick: (payload) => payload.data[0], path: (book) => `/arts/${book.id}/files/grouped`, optional: true },
+    session: true,
+    sideEffects: false,
+  },
+  // The cover the card shows for the first book in each server's Recent list
+  // that has one, fetched as the browser does.
+  {
+    name: 'arts.cover',
+    method: 'GET',
+    resolve: { list: RECENT, pick: withCover, what: 'book with a cover', optional: true },
+    image: (book, baseUrl) => coverAddress(book.cover_url, baseUrl),
+    session: false,
     sideEffects: false,
   },
   // The reader's file-link request (litres/device.json, download.url) for a
