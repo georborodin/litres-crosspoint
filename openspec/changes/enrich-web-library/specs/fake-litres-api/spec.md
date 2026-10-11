@@ -22,31 +22,31 @@ The fake SHALL serve an image at the cover address of each book it lists, on its
 - **THEN** the fake responds 404
 
 ### Requirement: Reading state on each book
-The fake's book records SHALL give each book's reading state in the fields and values production uses, in agreement with the fake's Reading now and Finished lists. Every other field, `is_finished` included, SHALL hold what production gives such a book.
+The fake's book records SHALL give each book's reading state in the fields production uses, in agreement with the fake's Reading now and Finished lists: `read_percent` for how far the user has read, `read_at` for when they last read the book, and `is_finished` for the user's mark that they finished it. `purchased_at` and `interacted_at` SHALL hold times, as in production.
 
 #### Scenario: Book being read
 - **WHEN** a book in the fake's Reading now list is listed
-- **THEN** its record gives a read percent above 0 and below 100, and doesn't mark it finished
+- **THEN** its record gives `read_percent` above 0 and below 100, a time in `read_at`, and `is_finished` false
 
 #### Scenario: Finished book
 - **WHEN** a book in the fake's Finished list is listed
-- **THEN** its record marks it finished wherever production's records mark a finished book
+- **THEN** its record gives `is_finished` true and a time in `read_at`
 
 #### Scenario: Finished before the end
 - **WHEN** the seeded user's finished books are listed
-- **THEN** at least one of them gives a read percent below 100
+- **THEN** at least one of them gives `read_percent` below 100
 
 #### Scenario: Not started
 - **WHEN** a book in neither list is listed
-- **THEN** its record gives a read percent of 0 and doesn't mark it finished
+- **THEN** its record gives `read_percent` 0, `read_at` null and `is_finished` false
 
 #### Scenario: Same record in every list
 - **WHEN** a book appears both in "my books" and in the Reading now or Finished list
 - **THEN** its record is the same in both
 
-#### Scenario: Fields with production's meaning
+#### Scenario: Times of acquiring and archiving
 - **WHEN** any book is listed
-- **THEN** `is_finished` holds the value production gives a book like it
+- **THEN** `purchased_at` gives when it was acquired, and `interacted_at` when it was archived, or when it was acquired if it isn't archived
 
 ### Requirement: Book details endpoint
 `GET /arts/{art id}` SHALL return the details of a book in the fake's library in the success envelope under `payload.data`, with production's key paths and value types. They SHALL include an invented annotation with paragraph markup, and the book's genres. An id the fake doesn't know SHALL get the error production gives.
