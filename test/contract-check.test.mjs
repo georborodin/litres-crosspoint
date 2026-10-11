@@ -195,8 +195,9 @@ test('the session file is read only when a selected request needs a session', as
 
 // --- Registry ------------------------------------------------------------------
 
-test('the registry covers the requests the plugin relies on, all without side effects', () => {
-  assert.deepEqual(REQUESTS.map((r) => [r.name, r.method, r.path, r.session, r.sideEffects]), [
+test('the registry covers the requests the plugin relies on', () => {
+  // A resolved request has no path of its own: it shows the list it resolves from.
+  assert.deepEqual(REQUESTS.map((r) => [r.name, r.method, r.path || 'from ' + r.resolve.list, r.session, r.sideEffects]), [
     ['users.me.signed-out', 'GET', '/users/me', false, false],
     ['users.me', 'GET', '/users/me', true, false],
     ['users.me.arts', 'GET', '/users/me/arts?art_groups=1&limit=16', true, false],
@@ -208,6 +209,8 @@ test('the registry covers the requests the plugin relies on, all without side ef
     ['users.me.arts.archive', 'GET', '/users/me/arts/archive?art_groups=1&limit=16', true, false],
     ['users.me.arts.archive.signed-out', 'GET', '/users/me/arts/archive?art_groups=1&limit=16', false, false],
     ['arts.files.link.unknown-file', 'GET', '/arts/files/2147483647/link?extension=epub', false, false],
+    ['arts.files.link.signed-out', 'GET', 'from /users/me/arts?art_groups=1&limit=16', false, false],
+    ['arts.files.link', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, true],
     ['auth.logout.signed-out', 'POST', '/auth/logout', false, false],
     ['oauth.authorize-device.unknown-client', 'POST', '/oauth/authorize-device', false, false],
   ]);
@@ -219,7 +222,7 @@ test('the registry covers the requests the plugin relies on, all without side ef
 
 test('no registered request signs out with a session', () => {
   // It would end the developer's own Litres session.
-  assert.deepEqual(REQUESTS.filter((r) => r.path.startsWith('/auth/logout') && r.session), []);
+  assert.deepEqual(REQUESTS.filter((r) => (r.path || '').startsWith('/auth/logout') && r.session), []);
 });
 
 test('a request body and headers reach both servers intact', async () => {
@@ -272,7 +275,8 @@ test('a default run sends only side-effect-free requests; a named one is sent on
     const sidFile = writeSid(tempDir(), target.seededSession);
     const options = { target: target.baseUrl, sidFile, env: {}, registry, createFake: () => touch(createFakeLitres()) };
     assert.equal(await runContractCheck({ ...options, out: () => {} }), 0);
-    assert.deepEqual(target.requests.map((r) => r.method), DEFAULT_RUN.map((r) => r.method));
+    // A resolved request first lists the books it picks from.
+    assert.deepEqual(target.requests.map((r) => r.method), DEFAULT_RUN.flatMap((r) => (r.resolve ? ['GET', r.method] : [r.method])));
 
     target.clearRequests();
     const lines = [];
@@ -419,4 +423,157 @@ test('docs/development.md lists exactly the registered requests', () => {
   const table = section.slice(section.indexOf('| Request | Sends |'));
   const rows = table.slice(0, table.indexOf('\n\n')).split('\n').slice(2);
   assert.deepEqual(rows.map((row) => /^\| `([^`]+)` \|/.exec(row)?.[1]), REQUESTS.map((r) => r.name));
+});
+
+// --- Real books: resolved paths and followed links ----------------------------------------
+
+// The books in a fake's Recent list, as the reader requests it.
+const recentBooks = (fake) => fake.state.library.filter((b) => b.art_type === TEXT_BOOK && !b.is_archived).slice(0, 16);
+const linkRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/foundation/api/arts/files/'));
+const fileRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/files/'));
+const totalDownloads = (fake) => fake.state.library.reduce((sum, b) => sum + fake.files.downloads(b.id), 0);
+
+// Runs the check against a stand-in for production, with `local` as the fake.
+// Returns the exit status and the output.
+async function checkAgainstStandin({ names, sid, edit = () => {}, local = createFakeLitres() } = {}) {
+  const target = createFakeLitres({ seed: 'production-standin' });
+  edit(target);
+  await target.listen(0);
+  try {
+    const sidFile = writeSid(tempDir(), sid ? sid(target) : target.seededSession);
+    const lines = [];
+    const status = await runContractCheck({ target: target.baseUrl, sidFile, names, env: {}, out: (l) => lines.push(l), createFake: () => local });
+    return { status, output: lines.join('\n'), target, local };
+  } finally {
+    await target.close();
+  }
+}
+
+test('arts.files.link picks the first book the reader can download as EPUB', () => {
+  const { pick } = REQUESTS.find((r) => r.name === 'arts.files.link').resolve;
+  const pdf = { art_type: 4, is_drm: false };
+  const drm = { art_type: 0, is_drm: true };
+  const ok = { art_type: 0, is_drm: false };
+  assert.equal(pick([pdf, drm, ok, { ...ok }]), ok);
+  assert.equal(pick([pdf, drm]), undefined);
+  assert.equal(REQUESTS.find((r) => r.name === 'arts.files.link.signed-out').resolve.pick([drm, ok]), drm);
+});
+
+test('a default run requests the first Recent book\'s link without a session, and counts no download', async () => {
+  const { status, output, target, local } = await checkAgainstStandin();
+  assert.equal(status, 0, output);
+  assert.match(output, /^arts\.files\.link\.signed-out +production 401 +fake 401 +match/m);
+  assert.doesNotMatch(output, /^arts\.files\.link /m);
+  for (const fake of [target, local]) {
+    assert.deepEqual(linkRequests(fake).map((r) => [r.path, r.headers['session-id']]), [
+      ['/foundation/api/arts/files/2147483647/link', undefined],
+      [`/foundation/api/arts/files/${recentBooks(fake)[0].release_file_id}/link`, undefined],
+    ]);
+    assert.equal(totalDownloads(fake), 0);
+    assert.deepEqual(fileRequests(fake), []);
+  }
+});
+
+test('naming arts.files.link counts one download on each server and fetches each file as the reader does', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({
+    names: ['arts.files.link'],
+    // The first Recent book is DRM-protected, so the second is picked.
+    edit: (standin) => { recentBooks(standin)[0].is_drm = true; },
+  });
+  assert.equal(status, 0, output);
+  assert.match(output, /^arts\.files\.link +production 200 +fake 200 +match \(\d+ key paths compared\) +\(has side effects; sent once because you named it\)$/m);
+  assert.match(output, /^ {4}file at payload\.data\.link: production 200 after 0 redirects, an EPUB; fake 200 after 0 redirects, an EPUB$/m);
+  assert.match(output, /^1 requests: 1 match, 0 fail$/m);
+  for (const [fake, book] of [[target, recentBooks(target)[1]], [local, recentBooks(local)[0]]]) {
+    assert.equal(fake.files.downloads(book.id), 1);
+    assert.equal(totalDownloads(fake), 1);
+    assert.deepEqual(linkRequests(fake).map((r) => [r.path, r.query.extension, r.headers['session-id']]),
+      [[`/foundation/api/arts/files/${book.release_file_id}/link`, 'epub', fake.seededSession]]);
+    assert.equal(fileRequests(fake).length, 1);
+    assert.equal(fileRequests(fake)[0].headers['session-id'], undefined);
+  }
+
+  // Nothing about the books reaches the output: no file id, link or content.
+  const secrets = [target, local].flatMap((fake) => [
+    ...books(fake.state.library), ...fileRequests(fake).map((r) => r.path.slice('/files/'.length)),
+  ]);
+  for (const value of [...secrets.map(String), 'mimetype', 'epub+zip', 'PK']) assert.ok(!output.includes(value), 'output contains ' + value);
+});
+
+test('without a suitable book in production, arts.files.link fails before any link is requested', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({
+    names: ['arts.files.link'],
+    edit: (standin) => { for (const book of standin.state.library) book.is_drm = true; },
+  });
+  assert.equal(status, 1);
+  assert.match(output, /^arts\.files\.link +FAIL: no suitable book in production's \/users\/me\/arts\?art_groups=1&limit=16, so nothing else was sent/m);
+  for (const fake of [target, local]) {
+    assert.deepEqual(linkRequests(fake), []);
+    assert.equal(totalDownloads(fake), 0);
+  }
+});
+
+test('an empty Recent list in production leaves arts.files.link.signed-out not compared', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({
+    names: ['arts.files.link.signed-out'],
+    // A developer whose library is empty.
+    sid: (standin) => standin.sessions.issue({ ...standin.state.user, id: 1 }),
+  });
+  assert.equal(status, 0, output);
+  assert.match(output, /^arts\.files\.link\.signed-out +not compared: no book in production's \/users\/me\/arts\?art_groups=1&limit=16$/m);
+  assert.match(output, /^1 requests: 0 match, 0 fail, 1 not compared$/m);
+  assert.deepEqual([...linkRequests(target), ...linkRequests(local)], []);
+});
+
+// A followed link that redirects `hops` times before the file, on both servers.
+function redirectingLink(hops, file = (fake) => fake.files.epub(fake.state.library[0])) {
+  const routes = (fake) => {
+    fake.router.add('GET', '/test/link', () => ({ data: { link: fake.baseUrl + '/test/hop/' + hops } }), { session: true });
+    fake.router.add('GET', '/test/hop/:n', (ctx) => {
+      const n = Number(ctx.params.n);
+      if (n > 0) return raw({ status: 302, headers: { location: String(n - 1) } });
+      return raw({ headers: { 'content-type': 'application/epub+zip' }, body: file(fake) });
+    });
+    return fake;
+  };
+  return {
+    routes,
+    registry: [{ name: 'test.link', method: 'GET', path: '/test/link', follow: 'payload.data.link', session: true, sideEffects: true }],
+  };
+}
+
+async function followCheck(link) {
+  const target = link.routes(createFakeLitres({ seed: 'production-standin' }));
+  await target.listen(0);
+  try {
+    const local = link.routes(createFakeLitres());
+    const lines = [];
+    const status = await runContractCheck({
+      target: target.baseUrl, sidFile: writeSid(tempDir(), target.seededSession), names: ['test.link'], env: {},
+      registry: link.registry, out: (l) => lines.push(l), createFake: () => local,
+    });
+    return { status, output: lines.join('\n'), target };
+  } finally {
+    await target.close();
+  }
+}
+
+test('a followed link may redirect up to five times, and redirects drop the session', async () => {
+  const { status, output, target } = await followCheck(redirectingLink(5));
+  assert.equal(status, 0, output);
+  assert.match(output, /file at payload\.data\.link: production 200 after 5 redirects, an EPUB; fake 200 after 5 redirects, an EPUB/);
+  const hops = target.requests.filter((r) => r.path.includes('/test/hop/'));
+  assert.equal(hops.length, 6);
+  assert.ok(hops.every((r) => r.headers['session-id'] === undefined));
+});
+
+test('a followed link that redirects more than five times, or to something else than an EPUB, fails', async () => {
+  const tooFar = await followCheck(redirectingLink(6));
+  assert.equal(tooFar.status, 1);
+  assert.match(tooFar.output, /^test\.link +production 200 +fake 200 +FAIL/m);
+  assert.match(tooFar.output, /file at payload\.data\.link: production 302 after 5 redirects, not an EPUB/);
+
+  const notEpub = await followCheck(redirectingLink(0, () => Buffer.from('PK\x03\x04 but not an EPUB at all, padded past thirty bytes')));
+  assert.equal(notEpub.status, 1);
+  assert.match(notEpub.output, /file at payload\.data\.link: production 200 after 0 redirects, not an EPUB; fake 200 after 0 redirects, not an EPUB/);
 });

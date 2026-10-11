@@ -6,6 +6,16 @@
 //                so it is sent only when named on the command line
 //   body         optional request body, sent as is to both servers
 //   headers      optional request headers, such as the body's Content-Type
+//   resolve      optional: the path comes from each server's own library.
+//                `list` is a side-effect-free request sent with the session,
+//                `pick` takes the book from its payload.data, and `path`
+//                gives the request's path for that book. When production's
+//                list holds no such book, an `optional` request isn't
+//                compared; any other fails with "no suitable book". Nothing
+//                is sent to either server unless both found one.
+//   follow       optional: the response field holding a URL, fetched the way
+//                the reader fetches a file. The request passes only when both
+//                files are EPUBs.
 //
 // Sign-out with a session is never registered: it would end the developer's
 // own Litres session.
@@ -17,6 +27,10 @@ const list = (name, path) => [
   { name, method: 'GET', path, session: true, sideEffects: false },
   { name: name + '.signed-out', method: 'GET', path, session: false, sideEffects: false },
 ];
+
+// The reader's Recent list, and its file-link request for a book in it.
+const RECENT = '/users/me/arts?art_groups=1&limit=16';
+const fileLink = (book) => `/arts/files/${book.release_file_id}/link?extension=epub`;
 
 export const REQUESTS = [
   { name: 'users.me.signed-out', method: 'GET', path: '/users/me', session: false, sideEffects: false },
@@ -34,6 +48,27 @@ export const REQUESTS = [
     path: '/arts/files/2147483647/link?extension=epub',
     session: false,
     sideEffects: false,
+  },
+  // The same for the first book in each server's Recent list. Without a
+  // session no download is counted.
+  {
+    name: 'arts.files.link.signed-out',
+    method: 'GET',
+    resolve: { list: RECENT, pick: (books) => books[0], path: fileLink, optional: true },
+    session: false,
+    sideEffects: false,
+  },
+  // The reader's download: a link to a book's EPUB, with a session, and the
+  // file behind it. Each link counts one of the book's downloads on Litres.
+  // The book is the first one the reader can download as EPUB: a text book in
+  // Litres' own format (art_type 0) that isn't DRM-protected.
+  {
+    name: 'arts.files.link',
+    method: 'GET',
+    resolve: { list: RECENT, pick: (books) => books.find((b) => b.art_type === 0 && b.is_drm === false), path: fileLink },
+    follow: 'payload.data.link',
+    session: true,
+    sideEffects: true,
   },
   { name: 'auth.logout.signed-out', method: 'POST', path: '/auth/logout', session: false, sideEffects: false },
   // A client_id neither server registers, so the device-code error shape is
