@@ -54,8 +54,9 @@ Accepted trade-off: an update resets the settings to the defaults. This is docum
   - Body `client_id={cfg.client_id}`, sent with the form content type.
 - `auth.poll`:
   - `POST {cfg.api}/oauth/token`
-  - Body `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code={device_code}&client_id={cfg.client_id}`
-  - A `User-Agent` naming the plugin. Litres uses it as the device name in the account's device list, which makes revoking it easier.
+  - Body `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code={device_code}&client_id={cfg.client_id}`, also with the form content type.
+- **No `User-Agent` header.** At the pinned firmware the reader's HTTP client always sends `User-Agent: CrossPoint` and appends the manifest's headers after it, and the web UI's relay does the same. A manifest `User-Agent` would be a second header, and servers read the first. The harness sends headers the way the firmware does and reports a manifest `User-Agent` in `reader.issues`.
+- **The form content type is required.** Litres reads form fields only from a form-encoded body. Without the header it answers 422 as if `client_id` were missing, and so does the fake.
 - Response paths:
 
   | Field | Path |
