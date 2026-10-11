@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-10-12
+goal: "Backlog, unscheduled. Depends on: add-book-sidecar and a Litres endpoint
+  for e-reader positions. The Litres app opens a book where the reader stopped."
