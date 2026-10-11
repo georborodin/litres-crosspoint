@@ -490,13 +490,16 @@ function generateBooks(prng, library, readingStates, count) {
 }
 
 // `library` belongs to the seeded user; every other user owns no books.
-// `readingStates` maps each of its book ids to the book's {state, at}.
-// Options: generatedBooks, how many generated books follow the seeded ones.
+// `readingStates` maps each of its book ids to the book's {state, at}, and
+// `unservedCovers` holds the ids of books whose cover the fake answers with
+// 404. Options: generatedBooks, how many generated books follow the seeded
+// ones.
 export function createState(seed, { generatedBooks = 0 } = {}) {
   const user = createUser(createPrng(seed));
   const { library, readingStates } = createLibrary(createPrng('library:' + seed), createPrng('reading:' + seed));
+  const unservedCovers = new Set();
   library.push(...generateBooks(createPrng('generated:' + seed), library, readingStates, generatedBooks));
-  return { seed, users: [user], user, library, readingStates };
+  return { seed, users: [user], user, library, readingStates, unservedCovers };
 }
 
 // A book's reading state as {state, at}. A book without one, such as one a

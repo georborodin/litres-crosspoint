@@ -3,6 +3,7 @@ import http from 'node:http';
 import { createRouter } from './router.mjs';
 import * as arts from './routes/arts.mjs';
 import * as auth from './routes/auth.mjs';
+import * as covers from './routes/covers.mjs';
 import * as files from './routes/files.mjs';
 import * as oauth from './routes/oauth.mjs';
 import * as users from './routes/users.mjs';
@@ -14,7 +15,7 @@ export const DEFAULT_SEED = 'litres-sd-plugin';
 
 // Each later change adds its endpoints as one more module here. A module's
 // register() may return test controls, which become properties of the fake.
-const ROUTE_MODULES = [users, oauth, auth, arts, files];
+const ROUTE_MODULES = [users, oauth, auth, arts, files, covers];
 
 // Options:
 //   seed            the seeded data and session id
@@ -37,7 +38,7 @@ export function createFakeLitres({
   const state = createState(seed, { generatedBooks });
   const sessions = createSessionStore();
   const router = createRouter();
-  // Outside the API base path: the approval page and the book files.
+  // Outside the API base path: the approval page, the book files and covers.
   const pages = createRouter();
   const env = { state, sessions, pages, options: { clients, deviceInterval, deviceLifetime, downloadLimit } };
   const controls = {};
