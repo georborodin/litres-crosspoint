@@ -1,6 +1,7 @@
 // Litres card for the CrossPoint web UI: device-code sign-in, sign-out, the
-// API address setting, and the user's whole library of text books, to search
-// and to send books from to the reader. The reader's side of the plugin is
+// API address setting, and the user's whole library of text books, with
+// covers, reading progress, shelves and details, to search, sort, and send
+// books from to the reader. The reader's side of the plugin is
 // device.json. Both sides read the settings from config.json in the plugin
 // folder and the session from /.crosspoint/litres-session.json, so signing in
 // or out on either side applies to both.
@@ -55,6 +56,13 @@
   // this many milliseconds apart: the device's web server can drop a request.
   const READ_TRIES = 3;
   const READ_WAIT = 1000;
+  // The named character references an annotation may hold, besides numeric
+  // ones.
+  const ENTITIES = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', shy: '', laquo: '\u00ab', raquo: '\u00bb',
+    ndash: '\u2013', mdash: '\u2014', hellip: '\u2026', lsquo: '\u2018', rsquo: '\u2019', ldquo: '\u201c',
+    rdquo: '\u201d', bdquo: '\u201e', copy: '\u00a9',
+  };
 
   function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -168,6 +176,50 @@
     return sanitizeFilename(name).replace(/\.{2,}/g, '_');
   }
 
+  // --- Details ---------------------------------------------------------------
+
+  // An annotation's text, in paragraphs. Litres gives HTML: closing p, div
+  // and li tags and br end a paragraph, every other tag goes, character
+  // references become their characters, and runs of white space collapse.
+  // The card escapes the text it shows, so no markup from Litres reaches the
+  // page.
+  function annotationParagraphs(html) {
+    return String(html)
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<\/(?:p|div|li)\s*>|<br\b[^>]*>/gi, '\n')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (reference, name) => {
+        if (name[0] !== '#') {
+          const key = name.toLowerCase();
+          return Object.prototype.hasOwnProperty.call(ENTITIES, key) ? ENTITIES[key] : reference;
+        }
+        const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+        return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\ufffd';
+      })
+      .split('\n')
+      .map((text) => text.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+  }
+
+  // The size in bytes of the EPUB a send saves, from a book's grouped files,
+  // or null when it has none: for a book in Litres' own format the
+  // conversion whose extension is "epub", and for an EPUB book the file in
+  // the epub_book group. A free fragment never counts.
+  function epubSize(artType, groups) {
+    const whole = groups.filter((group) => group && Array.isArray(group.files) &&
+      !String(group.file_type || '').startsWith('introductory_fragment'));
+    let file = null;
+    if (artType === 0) file = whole.flatMap((group) => group.files).find((f) => f && f.extension === 'epub');
+    else if (artType === 24) file = (whole.find((group) => group.file_type === 'epub_book') || { files: [] }).files[0];
+    return file && typeof file.size === 'number' && file.size > 0 ? file.size : null;
+  }
+
+  // A file's size: in KB below 1 MB, and in MB with one decimal from there.
+  function sizeText(bytes) {
+    const MB = 1024 * 1024;
+    return bytes < MB ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / MB).toFixed(1) + ' MB';
+  }
+
   // --- Books -------------------------------------------------------------------
 
   // The address the browser loads a book's cover from, or '' for none: an
@@ -212,6 +264,8 @@
   // now and Finished lists, or -1. `cover` is where its cover loads from on
   // the API address `api`, or ''. `series` names the first series Litres
   // lists for the book, with its number there when it has one, or is ''.
+  // `details` holds what Litres said about the book once asked, and `open`
+  // whether they are shown.
   function toBook(item, archived, api) {
     const person = Array.isArray(item.persons) ? item.persons[0] : null;
     const entry = Array.isArray(item.series) ? item.series[0] : null;
@@ -231,6 +285,10 @@
       cover: coverAddress(item.cover_url, api),
       series: name ? name + order : '',
       percent: typeof item.read_percent === 'number' && Number.isFinite(item.read_percent) ? item.read_percent : 0,
+      year: typeof item.date_written_at === 'string' && /^\d{4}/.test(item.date_written_at) ? item.date_written_at.slice(0, 4) : '',
+      artType: item.art_type,
+      details: null,
+      open: false,
       text: fold(title) + '\n' + fold(author),
       readingRank: -1,
       finishedRank: -1,
@@ -318,8 +376,10 @@
 
   CrossPoint.registerPlugin(async (container, api) => {
     const configFile = api.dir + '/config.json';
-    // Where the device puts each page of a list for the card to read back.
+    // Where the device puts each page of a list for the card to read back,
+    // and a book's details.
     const pageFile = api.dir + '/library-page.json';
+    const detailsFile = api.dir + '/book-details.json';
     // The settings file over the defaults once read; null until then, or when
     // it couldn't be read.
     let settings = null;
@@ -336,6 +396,8 @@
     // being worked through.
     const queue = [];
     let draining = null;
+    // Details load one book at a time, since they share the details file.
+    let detailsLoads = Promise.resolve();
     let query = '';
     let shelf = 'all';
     let sort = 'acquired';
@@ -591,25 +653,30 @@
       el('litres-books-load').onclick = loadLibrary;
     }
 
-    // A page of a list. The device fetches it into the page file with the
-    // session, since a page is far over the relay's 32 KB, and the card reads
-    // it back. Its payload, or null when the page failed.
-    async function fetchPage(url) {
+    // A Litres answer the device fetches into `dest` with the session, since
+    // it can be far over the relay's 32 KB, and the card reads back. Its
+    // payload, or null when the request or the read failed.
+    async function fetchPayload(url, dest) {
       try {
-        await api.fetchToSd(url, pageFile, { 'Session-Id': session });
+        await api.fetchToSd(url, dest, { 'Session-Id': session });
       } catch (e) {
         return null;
       }
-      const read = await readJsonFile(pageFile);
-      const payload = read.doc && read.doc.payload;
+      const read = await readJsonFile(dest);
+      return read.doc && read.doc.payload ? read.doc.payload : null;
+    }
+
+    // A page of a list, or null when the page failed.
+    async function fetchPage(url) {
+      const payload = await fetchPayload(url, pageFile);
       return payload && Array.isArray(payload.data) ? payload : null;
     }
 
-    // The page file goes as soon as loading ends, so the user's library
-    // doesn't stay on the SD card.
-    async function deletePageFile() {
+    // The page file and the details file go as soon as the card has read
+    // them, so the user's library doesn't stay on the SD card.
+    async function deleteFile(path) {
       try {
-        await fetch('/delete', { method: 'POST', headers: FORM, body: 'path=' + encodeURIComponent(pageFile) });
+        await fetch('/delete', { method: 'POST', headers: FORM, body: 'path=' + encodeURIComponent(path) });
       } catch (e) {
         // The next load replaces the file, and removing the plugin removes it.
       }
@@ -694,7 +761,7 @@
           loaded = await loadReadingList(list, run, byId);
         }
       } finally {
-        await deletePageFile();
+        await deleteFile(pageFile);
       }
       if (run !== libraryRun) return;
       if (!loaded) return libraryFailed(run);
@@ -794,6 +861,7 @@
       } else if (book.state === 'queued') status = 'Waiting to send...';
       else if (book.state === 'sending') status = 'Sending to the reader...';
       else status = mark + (book.state === 'failed' ? escapeHtml(book.message) + ' ' : '') + button('send', 'Send');
+      status += ' ' + button('details', book.open ? 'Hide details' : 'Details');
       // The browser loads the cover itself, sending no referrer; lazily, so
       // covers below the screen wait until the user scrolls to them.
       const cover = book.cover ? '<img src="' + escapeHtml(book.cover) + '" data-id="' + id + '" alt="" width="48" ' +
@@ -805,7 +873,26 @@
         (book.author ? ' \u2014 ' + escapeHtml(book.author) : '') +
         (book.archived ? ' <em>(archived)</em>' : '') + '<br>' +
         (about ? '<span data-about>' + escapeHtml(about) + '</span><br>' : '') +
-        '<span data-status>' + status + '</span></div></div>';
+        '<span data-status>' + status + '</span>' + (book.open ? detailsHtml(book) : '') + '</div></div>';
+    }
+
+    // A book's details under its row: the annotation, the genres, the year it
+    // was written and its EPUB file's size, or where loading them stands.
+    function detailsHtml(book) {
+      const id = escapeHtml(book.id);
+      const details = book.details || { loading: true };
+      let html;
+      if (details.loading) html = '<p>Loading details...</p>';
+      else if (details.failed) {
+        html = '<p>Couldn\'t load the details from Litres.</p>' +
+          '<p><button data-action="details-again" data-id="' + id + '">Try again</button></p>';
+      } else {
+        html = details.paragraphs.map((text) => '<p>' + escapeHtml(text) + '</p>').join('') +
+          (details.genres.length ? '<p>Genres: ' + escapeHtml(details.genres.join(', ')) + '</p>' : '') +
+          (book.year ? '<p>Written: ' + escapeHtml(book.year) + '</p>' : '') +
+          '<p>' + (details.size ? 'EPUB file: ' + sizeText(details.size) : 'No EPUB file') + '</p>';
+      }
+      return '<div data-details="' + id + '">' + html + '</div>';
     }
 
     // The books on the chosen shelf that match the search, in the chosen
@@ -835,11 +922,61 @@
       const action = button.getAttribute('data-action');
       if (action === 'send') return send(book, false);
       if (action === 'again') return send(book, true);
+      if (action === 'details') return toggleDetails(book);
+      if (action === 'details-again') return loadDetails(book);
       if (action === 'cancel' && book.state === 'confirm') {
         book.state = '';
         renderBooks();
       }
       return null;
+    }
+
+    // Shows or hides a book's details. Litres is asked only the first time:
+    // the details stay on the book while the library does.
+    function toggleDetails(book) {
+      book.open = !book.open;
+      if (book.open && !book.details) return loadDetails(book);
+      renderBooks();
+      return null;
+    }
+
+    // Loads a book's details, after any other book's. Returns the promise of
+    // the load.
+    function loadDetails(book) {
+      const run = libraryRun;
+      book.details = { loading: true };
+      book.open = true;
+      renderBooks();
+      const load = detailsLoads.then(() => fetchDetails(book, run)).catch(() => ({ failed: true })).then((details) => {
+        if (run !== libraryRun) return;
+        book.details = details;
+        renderBooks();
+      });
+      detailsLoads = load.catch(() => {});
+      return load;
+    }
+
+    // What Litres says about a book, through the details file: the book, then
+    // its files, neither of which issues a file link. {failed: true} when
+    // either request fails. Unlike a library load, a failure doesn't check
+    // the session: the next load or send does that.
+    async function fetchDetails(book, run) {
+      if (run !== libraryRun) return { failed: true };
+      const path = settings.api + '/arts/' + encodeURIComponent(book.id);
+      try {
+        const art = await fetchPayload(path, detailsFile);
+        const data = art && art.data && typeof art.data === 'object' ? art.data : null;
+        const files = data && run === libraryRun ? await fetchPayload(path + '/files/grouped', detailsFile) : null;
+        if (!data || !files || !Array.isArray(files.data)) return { failed: true };
+        return {
+          paragraphs: typeof data.html_annotation === 'string' ? annotationParagraphs(data.html_annotation) : [],
+          genres: (Array.isArray(data.genres) ? data.genres : [])
+            .map((genre) => (genre && typeof genre.name === 'string' ? genre.name.trim() : '')).filter(Boolean),
+          size: epubSize(book.artType, files.data),
+        };
+      } finally {
+        await deleteFile(detailsFile);
+      }
     }
 
     // Queues a book, after asking first when it is on the reader already.

@@ -96,7 +96,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - equal keys keep the library's order;
   - a search on a shelf shows only that shelf's matches, in the chosen order, and changing the sort keeps both;
   - sorting sends no request.
-- [ ] 5.6 Add the details, per design §6. Verify with tests against the fake:
+- [x] 5.6 Add the details, per design §6. Verify with tests against the fake:
   - Details sends one details request and one files request for the book, with the session, and shows its annotation in paragraphs, its genres, its year and the size of `fake.files.epub(book)`;
   - no file link is requested, and `fake.files.downloads` is unchanged;
   - hiding and showing the details again sends no request;
