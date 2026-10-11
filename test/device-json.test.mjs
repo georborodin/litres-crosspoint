@@ -347,8 +347,8 @@ test('a manifest runs sign-in, every list, search and a download against the fak
   await withCatalog(async ({ fake, control, sd }) => {
     const reader = createReader({ manifest: CATALOG, sd });
 
-    // Signed out: the reader goes to the device-code sign-in.
-    assert.deepEqual(await reader.browse(), { state: 'signed-out' });
+    // Signed out: the list picker goes straight to the device-code sign-in.
+    assert.deepEqual(await reader.browse(), { state: 'signing-in' });
     const code = await reader.signIn();
     assert.equal(code.userCode, 'FAKE-1234');
     assert.equal(code.verifyUrl, fake.baseUrl + '/test/device');
@@ -402,6 +402,32 @@ test('a manifest runs sign-in, every list, search and a download against the fak
     });
 
     assert.deepEqual(reader.issues, []);
+  });
+});
+
+test('signed out, the list picker starts device-code sign-in at once, and sends nothing', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    fake.clearRequests();
+    assert.deepEqual(await createReader({ manifest: CATALOG, sd }).browse(), { state: 'signing-in' });
+    // Without device-code sign-in the reader shows its sign-in screen.
+    const noAuth = createReader({ manifest: variant((m) => { delete m.auth; }), sd });
+    assert.deepEqual(await noAuth.browse(), { state: 'signed-out' });
+    const noPoll = createReader({ manifest: variant((m) => { delete m.auth.poll; }), sd });
+    assert.deepEqual(await noPoll.browse(), { state: 'signed-out' });
+    assert.deepEqual(fake.requests, []);
+  });
+});
+
+test('signed out, a list, a search or a catalog without lists shows the sign-in screen', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    fake.clearRequests();
+    const reader = createReader({ manifest: CATALOG, sd });
+    assert.deepEqual(await reader.browse({ list: 0 }), { state: 'signed-out' });
+    assert.deepEqual(await reader.browse({ list: 1 }), { state: 'signed-out' });
+    assert.deepEqual(await reader.browse({ query: 'Onegin' }), { state: 'signed-out' });
+    const noLists = createReader({ manifest: variant((m) => { delete m.browse.lists; }), sd });
+    assert.deepEqual(await noLists.browse(), { state: 'signed-out' });
+    assert.deepEqual(fake.requests, []);
   });
 });
 

@@ -435,19 +435,26 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     }
   }
 
+  // PluginCatalogActivity::Manifest::hasDeviceCode.
+  const hasDeviceCode = () => manifest.auth.type === 'device_code' && !!manifest.auth.request.url && !!manifest.auth.poll.url;
+
   // One page of a list, of the search results, or (with browse lists and no
-  // list chosen) the list picker. States: 'lists', 'browsing', 'signed-out',
-  // 'error'.
+  // list chosen) the list picker. States: 'lists', 'browsing', 'signing-in',
+  // 'signed-out', 'error'.
   async function browse({ list, page = 1, query } = {}) {
     const { browse: b } = manifest;
     const searching = query !== undefined && query !== '';
     if (searching && !b.search.url && !b.search.body) throw new Error('device.json has no browse.search');
     if (list !== undefined && !searching && !b.lists[list]) throw new Error('device.json has no browse list ' + list);
+    const picker = b.lists.length > 0 && list === undefined && !searching;
 
     loadConfig();
     const signedIn = loadToken();
-    if (!signedIn) return { state: 'signed-out' };
-    if (b.lists.length && list === undefined && !searching) return { state: 'lists', lists: b.lists.map((l) => l.title) };
+    // The picker has its own sign-in gate (PluginCatalogActivity::startBrowse):
+    // with device-code sign-in the reader asks for a code at once, without its
+    // sign-in screen. A list or a search shows the sign-in screen.
+    if (!signedIn) return { state: picker && hasDeviceCode() ? 'signing-in' : 'signed-out' };
+    if (picker) return { state: 'lists', lists: b.lists.map((l) => l.title) };
 
     state.page = page;
     state.query = searching ? query : '';
