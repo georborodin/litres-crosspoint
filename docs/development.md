@@ -44,6 +44,7 @@ The object also exposes:
 - `oauth.approve(userCode, user?)` and `oauth.deny(userCode)`: decide a pending device
   code, as the approval page does. `approve` signs the device in as the seeded user unless
   you pass another user.
+- `oauth.pending()`: the codes awaiting approval, as `{userCode, expiresAt}`, newest last.
 - `requests` and `clearRequests()`: the request log, one `{method, path, query, headers}`
   entry per request (header names are lowercase, so read `headers['session-id']`).
 - `router.add(method, path, handler, { session })`: a test-only endpoint.

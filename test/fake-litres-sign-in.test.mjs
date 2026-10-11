@@ -284,6 +284,20 @@ test('the controls refuse codes that are unknown or already decided', async () =
   });
 });
 
+test('pending() lists the codes awaiting approval, newest last', async () => {
+  await withFake(async (fake) => {
+    assert.deepEqual(fake.oauth.pending(), []);
+    const [a, b, c] = [await newCode(fake), await newCode(fake), await newCode(fake)];
+    assert.deepEqual(fake.oauth.pending().map((p) => p.userCode), [a.user_code, b.user_code, c.user_code]);
+    assert.ok(fake.oauth.pending().every((p) => p.expiresAt > Date.now()));
+    fake.oauth.approve(a.user_code);
+    fake.oauth.deny(b.user_code);
+    assert.deepEqual(fake.oauth.pending().map((p) => p.userCode), [c.user_code]);
+    await sleep(350);
+    assert.deepEqual(fake.oauth.pending(), []);
+  }, { deviceLifetime: 0.3 });
+});
+
 // --- Approval page ----------------------------------------------------------------------
 
 const pageUrl = (fake, query = '') => new URL('/connect' + query, fake.baseUrl).href;
