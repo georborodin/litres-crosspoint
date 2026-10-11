@@ -134,13 +134,80 @@ test('the seeded books are read, finished, archived or not started, with an audi
   assert.ok(times.every((at) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(at)), times.join(' '));
   assert.equal(new Set(times).size, times.length);
 
-  // The item fields agree with the state.
+  // The item fields agree with the state: when a book was last read, the
+  // user's mark that they finished it, and when it was acquired and archived.
   for (const book of library) {
-    const s = readingState(state, book).state;
+    const { state: s, at } = readingState(state, book);
     assert.equal(book.is_archived, s === ARCHIVED, book.title);
+    assert.equal(book.is_finished, s === FINISHED, book.title);
+    assert.equal(book.read_at, s === READING || s === FINISHED ? at : null, book.title);
     if (s === READING) assert.ok(book.read_percent > 0 && book.read_percent < 100, book.title);
-    else assert.equal(book.read_percent, s === FINISHED ? 100 : 0, book.title);
+    else if (s === FINISHED) assert.ok(book.read_percent > 0 && book.read_percent <= 100, book.title);
+    else assert.equal(book.read_percent, 0, book.title);
+    assert.match(book.purchased_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/, book.title);
+    assert.equal(book.interacted_at, s === ARCHIVED ? at : book.purchased_at, book.title);
+    if (at) assert.ok(book.purchased_at < at, book.title + ' was read or archived after it was acquired');
   }
+  // One text book was marked finished before its end: the most recently read.
+  const finished = inState(FINISHED).filter((b) => b.art_type === TEXT_BOOK);
+  const early = finished.filter((b) => b.read_percent < 100);
+  assert.equal(early.length, 1);
+  assert.equal(readingState(state, early[0]).at, finished.map((b) => readingState(state, b).at).sort().at(-1));
+});
+
+// The reader's four lists for the default seed. Pinned, so a change to the
+// seeded data that moves a book in or out of them shows here.
+const READER_LISTS = {
+  '': ['Demons', 'A Hero of Our Time', 'The Idiot', 'War and Peace', 'Dead Souls', 'Eugene Onegin', 'Woe from Wit',
+    'The Queen of Spades', 'Oblomov', 'Anna Karenina', 'The Seagull', 'The Captain\'s Daughter', 'Taras Bulba',
+    'Notes from Underground', 'Crime and Punishment', 'The Overcoat'],
+  '/in-progress': ['A Hero of Our Time', 'Anna Karenina', 'Woe from Wit', 'Taras Bulba', 'The Golovlyov Family',
+    'The Brothers Karamazov'],
+  '/finished': ['Dead Souls', 'Oblomov', 'Notes from Underground', 'The Captain\'s Daughter', 'Fathers and Sons', 'The Overcoat'],
+  '/archive': ['What Is to Be Done?', 'Ward No. 6', 'A Nest of the Gentry', 'The Cherry Orchard', 'The Death of Ivan Ilyich'],
+};
+
+test('the reader\'s four lists hold the default seed\'s books, in order', async () => {
+  await withFake(async (fake) => {
+    for (const [path, titles] of Object.entries(READER_LISTS)) {
+      const res = await list(fake, path, '?art_groups=1&limit=16');
+      assert.deepEqual(res.body.payload.data.map((b) => b.title), titles, path);
+    }
+  });
+});
+
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/;
+
+test('each listed book gives its reading state, in agreement with Reading now and Finished', async () => {
+  await withFake(async (fake) => {
+    const listed = async (path) => (await walk(fake, path, '?limit=100')).flatMap((p) => p.data);
+    const reading = new Set((await listed('/in-progress')).map((b) => b.id));
+    const finished = new Set((await listed('/finished')).map((b) => b.id));
+    const books = [...await listed(''), ...await listed('/archive')];
+    assert.equal(books.length, fake.state.library.length);
+    assert.ok(reading.size > 0 && finished.size > 0);
+    for (const book of books) {
+      if (reading.has(book.id)) {
+        assert.ok(book.read_percent >= 1 && book.read_percent <= 99, book.title);
+        assert.equal(book.is_finished, false, book.title);
+        assert.match(book.read_at, TIME, book.title);
+      } else if (finished.has(book.id)) {
+        assert.equal(book.is_finished, true, book.title);
+        assert.match(book.read_at, TIME, book.title);
+      } else {
+        assert.equal(book.read_percent, 0, book.title);
+        assert.equal(book.is_finished, false, book.title);
+        assert.equal(book.read_at, null, book.title);
+      }
+      assert.match(book.purchased_at, TIME, book.title);
+      assert.match(book.interacted_at, TIME, book.title);
+    }
+    assert.ok(books.some((b) => finished.has(b.id) && b.read_percent < 100), 'a book finished before its end');
+    // Another fake with the same seed gives every book the same values.
+    const again = new Map(createFakeLitres({ generatedBooks: 250 }).state.library.map((b) => [b.id, b]));
+    const fields = (b) => [b.read_percent, b.is_finished, b.read_at, b.purchased_at, b.interacted_at];
+    for (const book of books) assert.deepEqual(fields(again.get(book.id)), fields(book), book.title);
+  }, { generatedBooks: 250 });
 });
 
 // --- GET /users/me/arts --------------------------------------------------------------
@@ -355,6 +422,9 @@ test('the generated books hold each kind the card can\'t send, EPUB books, audio
     assert.ok([NOT_STARTED, ARCHIVED].includes(readingState(state, book).state), book.title);
     assert.equal(book.is_archived, archived(book), book.title);
     assert.equal(book.read_percent, 0, book.title);
+    assert.equal(book.is_finished, false, book.title);
+    assert.equal(book.read_at, null, book.title);
+    assert.equal(book.interacted_at, archived(book) ? readingState(state, book).at : book.purchased_at, book.title);
   }
 });
 
