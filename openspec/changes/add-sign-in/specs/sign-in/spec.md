@@ -7,10 +7,14 @@ Lets a user sign the reader in to their Litres account without typing a password
 ## ADDED Requirements
 
 ### Requirement: Device-code sign-in on the reader
-When no session is stored, opening the Litres plugin on the reader SHALL start Litres' OAuth device-code sign-in and show the user code, the verification link and a QR code for that link.
+When no session is stored, opening the Litres plugin on the reader SHALL show the sign-in screen. Starting sign-in there SHALL start Litres' OAuth device-code sign-in and show the user code, the verification link and a QR code for that link.
 
 #### Scenario: First open
 - **WHEN** the user opens the Litres plugin on a reader with no stored session
+- **THEN** the reader shows the sign-in screen
+
+#### Scenario: Start sign-in
+- **WHEN** the user starts sign-in on the sign-in screen
 - **THEN** the reader requests a device code from Litres and shows the user code, the link and a QR code
 
 #### Scenario: Link carries the code
