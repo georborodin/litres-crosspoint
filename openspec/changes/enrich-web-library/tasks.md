@@ -113,12 +113,16 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - `npm run simulator:check` passes;
   - it fails naming "web UI library" for a plugin copy (`--plugin`) whose `plugin.js` is 0.4.0's;
   - `--reader-only` still runs without Chrome.
+  - Outcome on 2026-10-12: the check passed, with a plugin copy of 0.4.0 it failed naming "web UI library" for requesting neither Reading now nor Finished, and `--reader-only` passed with `$CHROME` pointing at nothing. How often the check passes is under task 7.2.
 - [x] 6.2 Update "Running in the simulator" in `docs/development.md`: the step table and the new screenshots. Verify the documented commands as written.
 
 ## 7. Integration
 
-- [ ] 7.1 Run `npm test` and confirm it passes offline, with Node sending every request but those to `127.0.0.1` to a closed proxy. Record the outcome here.
-- [ ] 7.2 Run `npm run simulator:check` and look at its screenshots of the covers, a shelf and a book's details. Then take a screenshot of the card's library at a phone's width, 390 px, and confirm the rows fit without scrolling sideways. Record the outcome here.
+- [x] 7.1 Run `npm test` and confirm it passes offline, with Node sending every request but those to `127.0.0.1` to a closed proxy. Record the outcome here.
+  - Outcome on 2026-10-12: all 336 tests passed in about 3.5 s, with `NODE_USE_ENV_PROXY=1` and the proxies set to `127.0.0.1:9`.
+- [x] 7.2 Run `npm run simulator:check` and look at its screenshots of the covers, a shelf and a book's details. Then take a screenshot of the card's library at a phone's width, 390 px, and confirm the rows fit without scrolling sideways. Record the outcome here.
+  - Outcome on 2026-10-12, firmware `26ccbe2` and simulator `1915ee0`: `npm run simulator:check` passed all nine steps in one run of five, and "web UI library" took about 8.5 s. Each of the other four failed on one request whose query or form fields the simulator's web server lost. Each such request arrived within a few milliseconds of the simulator restarting its WebSocket server after a relay or a fetch, and its log shows the request with nothing done for it. The lost requests were the session check after the card's sign-in, a page of Reading now or of Finished (twice, once in "web UI send"), and the listing of `/Litres`, which it answered with the root. The sign-in step is unchanged by this change; loading the library now makes five fetches instead of three, so it meets the race more often. "Running in the simulator" now describes it.
+  - The screenshots of the passing run show the covers with the series and progress lines, the Reading now shelf with its six books, and a book's details with its annotation, genres, year and EPUB size. In the simulator's web UI at 390 px wide, with a book's details open, the page was 390 px wide to scroll and no element of the card's library reached past it: titles wrap beside their covers, and the shelf and sort menus fit on one line.
 - [ ] 7.3 The developer runs `npm run simulator -- --production` with their test client id and loads the library on the card, which uses no download. They confirm that:
   - covers show, from the host task 1.2 found;
   - each shelf's count matches what Litres shows for the list of that name, less archived books;
