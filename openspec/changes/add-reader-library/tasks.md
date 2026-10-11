@@ -52,7 +52,7 @@
   - a user without books gets four empty lists;
   - a revoked session on a list gives `signed-out`;
   - `reader.issues` stays empty.
-- [ ] 5.2 Add the `download` block and map `browse.fields.id` to `release_file_id`, per design §2–3, replacing the test that checked there is no `download` block. Verify with checker tests against the fake:
+- [x] 5.2 Add the `download` block and map `browse.fields.id` to `release_file_id`, per design §2–3, replacing the test that checked there is no `download` block. Verify with checker tests against the fake:
   - browsing all four lists requests no file link;
   - selecting the first Recent book requests exactly one link, with `Session-Id` and `extension=epub`;
   - the file request carries no `Session-Id`;
