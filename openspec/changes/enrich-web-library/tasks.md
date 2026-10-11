@@ -90,7 +90,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - an archived book in Litres' Reading now or Finished list is on Archive alone, using a test fake that puts one there;
   - an empty shelf says so;
   - choosing a shelf sends no request.
-- [ ] 5.5 Add the sort orders, and make search keep the shelf and the order, per design §3. Verify with tests:
+- [x] 5.5 Add the sort orders, and make search keep the shelf and the order, per design §3. Verify with tests:
   - Recently acquired is the library's order, and Recently read puts Reading now first, then Finished, each most recently read first, then the rest in the library's order;
   - Title puts "Volume 2" before "Volume 10" and sorts `ё` as `е`, and Author sorts by name, then title, with books without an author last;
   - equal keys keep the library's order;
