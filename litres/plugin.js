@@ -38,6 +38,17 @@
   const EPUB_TYPES = [0, 24];
   // Search results shown at a time.
   const SHOWN = 50;
+  // Where the browser loads covers from, by the API address's origin:
+  // production's cover paths are served by Litres' cover host. Any other
+  // address serves its own, so a test server never sends the browser to
+  // Litres. The contract check keeps a copy (dev/contract-check/registry.mjs),
+  // which a test holds to this one.
+  const COVER_HOSTS = { 'https://api.litres.ru': 'https://cdn.litres.ru' };
+  // A row: the cover, 48 px wide, beside the text, which wraps rather than
+  // widening the page on a phone.
+  const ROW_STYLE = 'display:flex;gap:10px;align-items:flex-start;margin:0 0 14px';
+  const COVER_STYLE = 'width:48px;height:auto;flex:none';
+  const TEXT_STYLE = 'flex:1;min-width:0;overflow-wrap:anywhere';
   // The pause before a failed transfer is tried once more, in milliseconds.
   const RETRY_WAIT = 2000;
   // A file on the SD card is read this many times before the card gives up,
@@ -159,6 +170,26 @@
 
   // --- Books -------------------------------------------------------------------
 
+  // The address the browser loads a book's cover from, or '' for none: an
+  // absolute http(s) URL as it is, or a path on the cover host for the API
+  // address. A cover path becomes its 100 px WebP, the smallest size at least
+  // twice the thumbnail's width.
+  function coverAddress(coverUrl, api) {
+    if (typeof coverUrl !== 'string' || !coverUrl) return '';
+    let url;
+    try {
+      if (/^https?:\/\//i.test(coverUrl)) url = new URL(coverUrl);
+      else if (coverUrl.startsWith('/') && !coverUrl.startsWith('//')) {
+        const origin = new URL(api).origin;
+        url = new URL(coverUrl.replace(/^\/pub\/c\/cover\/([^/]+?)\.\w+$/, '/pub/c/cover_100/$1.webp'),
+          COVER_HOSTS[origin] || origin);
+      }
+    } catch (e) {
+      return '';
+    }
+    return url && (url.protocol === 'http:' || url.protocol === 'https:') ? url.href : '';
+  }
+
   // Search text and what it is matched against: lowercase, with yo as ye.
   const fold = (text) => String(text).toLowerCase().replace(/\u0451/g, '\u0435');
 
@@ -178,8 +209,9 @@
   // A list item as the card keeps it. `state` is '' or one of 'confirm',
   // 'queued', 'sending', 'sent' and 'failed', with `message` for the last.
   // `readingRank` and `finishedRank` are the book's place in Litres' Reading
-  // now and Finished lists, or -1.
-  function toBook(item, archived) {
+  // now and Finished lists, or -1. `cover` is where its cover loads from on
+  // the API address `api`, or ''.
+  function toBook(item, archived, api) {
     const person = Array.isArray(item.persons) ? item.persons[0] : null;
     const author = person && typeof person.full_name === 'string' ? person.full_name : '';
     const title = typeof item.title === 'string' ? item.title : '';
@@ -192,6 +224,7 @@
       fileId,
       reason: cantSend(item),
       file: bookFile({ id: fileId, title, author }),
+      cover: coverAddress(item.cover_url, api),
       text: fold(title) + '\n' + fold(author),
       readingRank: -1,
       finishedRank: -1,
@@ -538,7 +571,7 @@
       return loadPages(list.path, run, (items) => {
         for (const item of items) {
           if (!hasId(item) || byId.has(String(item.id))) continue;
-          const book = toBook(item, list.archived);
+          const book = toBook(item, list.archived, settings.api);
           byId.set(book.id, book);
           books.push(book);
         }
@@ -644,7 +677,19 @@
       };
       el('litres-books-refresh').onclick = loadLibrary;
       el('litres-books-list').onclick = onListClick;
+      // An image's error doesn't bubble, so this catches it on its way down.
+      el('litres-books-list').addEventListener('error', hideFailedCover, true);
       renderBooks();
+    }
+
+    // A cover that fails to load, such as without internet access, goes with
+    // no broken-image sign, and isn't asked for again while the library stays.
+    function hideFailedCover(event) {
+      const image = event && event.target;
+      if (!image || image.tagName !== 'IMG') return;
+      image.style.display = 'none';
+      const book = library && library.byId.get(image.getAttribute('data-id'));
+      if (book) book.cover = '';
     }
 
     function rowHtml(book) {
@@ -659,9 +704,14 @@
       } else if (book.state === 'queued') status = 'Waiting to send...';
       else if (book.state === 'sending') status = 'Sending to the reader...';
       else status = mark + (book.state === 'failed' ? escapeHtml(book.message) + ' ' : '') + button('send', 'Send');
-      return '<p data-book="' + id + '"><strong>' + escapeHtml(book.title || 'Untitled') + '</strong>' +
+      // The browser loads the cover itself, sending no referrer; lazily, so
+      // covers below the screen wait until the user scrolls to them.
+      const cover = book.cover ? '<img src="' + escapeHtml(book.cover) + '" data-id="' + id + '" alt="" width="48" ' +
+        'loading="lazy" decoding="async" referrerpolicy="no-referrer" style="' + COVER_STYLE + '">' : '';
+      return '<div data-book="' + id + '" style="' + ROW_STYLE + '">' + cover + '<div style="' + TEXT_STYLE + '">' +
+        '<strong>' + escapeHtml(book.title || 'Untitled') + '</strong>' +
         (book.author ? ' \u2014 ' + escapeHtml(book.author) : '') +
-        (book.archived ? ' <em>(archived)</em>' : '') + '<br>' + status + '</p>';
+        (book.archived ? ' <em>(archived)</em>' : '') + '<br><span data-status>' + status + '</span></div></div>';
     }
 
     // The books matching the search, SHOWN more at a time. Searching sends
