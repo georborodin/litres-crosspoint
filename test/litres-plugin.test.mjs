@@ -182,7 +182,7 @@ test('approving the code signs the card in, stores only the session id and shows
     assert.ok(waits(card).every((ms) => ms === 1000), waits(card).join(','));
 
     // The reader reads the same session file.
-    assert.equal((await reader(card.sd).browse()).state, 'browsing');
+    assert.equal((await reader(card.sd).browse({ list: 0 })).state, 'browsing');
   }, { fakeOptions: { deviceInterval: 0 } });
 });
 
@@ -337,7 +337,7 @@ test('signing out ends the session on Litres and empties the session file', asyn
     assert.doesNotMatch(card.account(), /may stay active/);
     assert.match(card.account(), /<button id="litres-signin">Sign in<\/button>/);
     // The reader now asks to sign in.
-    assert.deepEqual(await reader(card.sd).browse(), { state: 'signed-out' });
+    assert.deepEqual(await reader(card.sd).browse(), { state: 'signing-in' });
   }, { sid: (fake) => (sid = fake.sessions.issue(fake.state.user)) });
 });
 
@@ -348,7 +348,7 @@ test('when Litres cannot be reached, sign-out still empties the file and says th
     assert.equal(card.session(), '{}');
     assert.match(card.account(),
       /Signed out on this reader\. The session may stay active on Litres until you revoke it from your Litres account\./);
-    assert.deepEqual(await reader(card.sd).browse(), { state: 'signed-out' });
+    assert.deepEqual(await reader(card.sd).browse(), { state: 'signing-in' });
   }, { sid: (fake) => fake.seededSession });
 });
 
@@ -405,7 +405,7 @@ test('saving an address writes config.json, signs out, and later sign-ins go the
       assert.ok(other.requests.some((r) => r.path === '/foundation/api/oauth/authorize-device'));
       assert.equal(other.sessions.lookup(JSON.parse(card.session()).sid), other.state.user);
       // The reader goes to the new address too.
-      assert.equal((await reader(card.sd).browse()).request.url,
+      assert.equal((await reader(card.sd).browse({ list: 0 })).request.url,
         other.baseUrl + '/users/me/arts?art_groups=1&limit=16');
     }, { sid: (fake) => fake.seededSession });
   });
