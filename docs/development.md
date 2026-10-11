@@ -523,6 +523,8 @@ to the fake:
 | `users.me.arts.archive` | `GET /users/me/arts/archive?art_groups=1&limit=16`, the reader's Archive list, with your session |
 | `users.me.arts.archive.signed-out` | the same without `Session-Id` |
 | `arts.files.link.unknown-file` | `GET /arts/files/2147483647/link?extension=epub`, the reader's file-link request for a file id neither server has, without `Session-Id` |
+| `arts.files.link.signed-out` | the reader's file-link request for the first book in each server's Recent list, without `Session-Id` |
+| `arts.files.link` | the reader's file-link request for a book in each server's Recent list, with your session, then the file behind the link. Only when you name it |
 | `auth.logout.signed-out` | `POST /auth/logout` without `Session-Id` |
 | `oauth.authorize-device.unknown-client` | `POST /oauth/authorize-device` with `client_id=1`, a client neither server registers |
 

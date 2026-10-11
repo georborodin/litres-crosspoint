@@ -10,42 +10,185 @@ export const PRODUCTION = 'https://api.litres.ru/foundation/api';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-// One request; the result is a shape, or the transport error's code. Headers
-// and the body never leave this function.
-async function shapeOf(baseUrl, request, sid) {
-  const headers = { 'User-Agent': 'litres-sd-plugin contract-check', ...request.headers };
-  if (sid) headers['Session-Id'] = sid;
+const USER_AGENT = 'litres-sd-plugin contract-check';
+// How the reader follows a file's redirects (freeink-sdk ResumableFetch.h).
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+// The start of a file is enough to tell an EPUB.
+const FILE_START = 1024;
+const EPUB_TYPE = 'application/epub+zip';
+
+const errorCode = (err) => (err.cause && err.cause.code) || err.name;
+const ok = (status) => status >= 200 && status < 300;
+
+// One HTTP exchange: {status, text}, or the transport error's code. Headers
+// and bodies stay inside this module; what leaves it is reduced to shapes,
+// statuses, counts and verdicts first.
+async function call(baseUrl, { method, path, headers, body }, sid) {
+  const sent = { 'User-Agent': USER_AGENT, ...headers };
+  if (sid) sent['Session-Id'] = sid;
   try {
-    const res = await fetch(baseUrl + request.path, {
-      method: request.method,
-      headers,
-      body: request.body,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(20000),
-    });
-    return extractShape(res.status, await res.text());
+    const res = await fetch(baseUrl + path, { method, headers: sent, body, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+    return { status: res.status, text: await res.text() };
   } catch (err) {
-    return { error: (err.cause && err.cause.code) || err.name };
+    return { error: errorCode(err) };
   }
+}
+
+// The value at a dotted path in a JSON text, or undefined.
+function valueAt(text, dotted) {
+  let node;
+  try {
+    node = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  for (const key of dotted.split('.')) node = node !== null && typeof node === 'object' ? node[key] : undefined;
+  return node;
+}
+
+// A ZIP whose first entry is a stored `mimetype` file holding the EPUB media
+// type, as an EPUB starts.
+export function isEpub(start) {
+  if (start.length < 30 || start.readUInt32LE(0) !== 0x04034b50 || start.readUInt16LE(8) !== 0) return false;
+  const nameEnd = 30 + start.readUInt16LE(26);
+  const dataStart = nameEnd + start.readUInt16LE(28);
+  return start.toString('latin1', 30, nameEnd) === 'mimetype' &&
+    start.toString('latin1', dataStart, dataStart + EPUB_TYPE.length) === EPUB_TYPE;
+}
+
+async function readStart(res) {
+  if (!res.body) return Buffer.alloc(0);
+  const reader = res.body.getReader();
+  const chunks = [];
+  let length = 0;
+  try {
+    while (length < FILE_START) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      length += value.length;
+    }
+  } finally {
+    await reader.cancel();
+  }
+  return Buffer.concat(chunks);
+}
+
+// Fetches a URL the way the reader fetches a book: with no session or other
+// header of the plugin's, following at most five redirects. Reads only the
+// start of the body. Returns {status, redirects, epub}, or {error, redirects}.
+async function fetchFile(url) {
+  let current = url;
+  for (let redirects = 0; ; redirects++) {
+    let res;
+    try {
+      res = await fetch(current, { headers: { 'User-Agent': USER_AGENT }, redirect: 'manual', signal: AbortSignal.timeout(60000) });
+    } catch (err) {
+      return { error: errorCode(err), redirects };
+    }
+    const location = res.headers.get('location');
+    if (REDIRECT_STATUSES.includes(res.status) && location && redirects < MAX_REDIRECTS) {
+      await res.body?.cancel();
+      try {
+        current = new URL(location, current).href;
+      } catch {
+        return { error: 'invalid redirect', redirects: redirects + 1 };
+      }
+      continue;
+    }
+    if (!ok(res.status)) {
+      await res.body?.cancel();
+      return { status: res.status, redirects, epub: false };
+    }
+    return { status: res.status, redirects, epub: isEpub(await readStart(res)) };
+  }
+}
+
+// The path a request takes on one server: its own, or, with `resolve`, the
+// path for the book picked from that server's list. {path}, {none: true} when
+// the list holds no such book, or {error}.
+async function pathOn(server, request) {
+  const { resolve } = request;
+  if (!resolve) return { path: request.path };
+  const listed = await call(server.baseUrl, { method: 'GET', path: resolve.list }, server.sid);
+  if (listed.error) return { error: listed.error };
+  if (!ok(listed.status)) return { error: 'status ' + listed.status };
+  const books = valueAt(listed.text, 'payload.data');
+  if (!Array.isArray(books)) return { error: 'no payload.data list' };
+  const book = resolve.pick(books);
+  return book ? { path: resolve.path(book) } : { none: true };
+}
+
+// The request's shape on one server and, with `follow`, what fetching the URL
+// in a 2xx response gave.
+async function exchange(server, request, path) {
+  const res = await call(server.baseUrl, { ...request, path }, request.session ? server.sid : '');
+  if (res.error) return { error: res.error };
+  const shape = extractShape(res.status, res.text);
+  if (request.follow && ok(res.status)) {
+    const url = valueAt(res.text, request.follow);
+    shape.file = typeof url === 'string' && url ? await fetchFile(url) : { error: 'no URL', redirects: 0 };
+  }
+  return shape;
+}
+
+// One request to production and to the fake. A request with `resolve` is
+// sent to neither server unless both found a book for it.
+async function check(request, production, fake) {
+  const where = request.resolve && request.resolve.list;
+  const productionPath = await pathOn(production, request);
+  if (productionPath.none && request.resolve.optional) return { notCompared: `no book in production's ${where}` };
+  const fakePath = await pathOn(fake, request);
+  if (productionPath.error || fakePath.error) {
+    const why = (p) => (p.error ? `error (${p.error})` : 'listed');
+    return { failure: `could not list ${where}: production ${why(productionPath)}, fake ${why(fakePath)}` };
+  }
+  if (productionPath.none || fakePath.none) {
+    return { failure: `no suitable book in ${productionPath.none ? 'production' : 'the fake'}'s ${where}, so nothing else was sent` };
+  }
+  return { production: await exchange(production, request, productionPath.path), fake: await exchange(fake, request, fakePath.path) };
 }
 
 const label = (path) => path || '(body)';
 const types = (list) => list.join('|');
 
-function report(out, request, production, fake, width) {
+function describeFile(file) {
+  if (!file) return 'not fetched';
+  const after = `after ${file.redirects} redirect${file.redirects === 1 ? '' : 's'}`;
+  if (file.error) return `error (${file.error}) ${after}`;
+  return `${file.status} ${after}, ${file.epub ? 'an EPUB' : 'not an EPUB'}`;
+}
+
+// Prints one request's verdict: 'match', 'fail' or 'not compared'.
+function report(out, request, result, width) {
   const name = request.name.padEnd(width);
   const sent = request.sideEffects ? '  (has side effects; sent once because you named it)' : '';
+  if (result.notCompared) {
+    out(`${name}  not compared: ${result.notCompared}${sent}`);
+    return 'not compared';
+  }
+  if (result.failure) {
+    out(`${name}  FAIL: ${result.failure}${sent}`);
+    return 'fail';
+  }
+  const { production, fake } = result;
   const status = (shape) => (shape.error ? `error (${shape.error})` : String(shape.status));
   if (production.error || fake.error) {
     out(`${name}  production ${status(production)}  fake ${status(fake)}  FAIL${sent}`);
-    return false;
+    return 'fail';
   }
   const diff = compareShapes(production, fake);
   if (diff.status) {
     out(`${name}  production ${production.status}  fake ${fake.status}  FAIL: different statuses${sent}`);
-    return false;
+    return 'fail';
   }
-  out(`${name}  production ${production.status}  fake ${fake.status}  ${diff.match ? 'match' : 'FAIL'} (${diff.compared} key paths compared)${sent}`);
+  // A followed URL must lead to an EPUB on both servers.
+  const match = diff.match && (!request.follow || !!(production.file?.epub && fake.file?.epub));
+  out(`${name}  production ${production.status}  fake ${fake.status}  ${match ? 'match' : 'FAIL'} (${diff.compared} key paths compared)${sent}`);
+  if (request.follow) {
+    out(`    file at ${request.follow}: production ${describeFile(production.file)}; fake ${describeFile(fake.file)}`);
+  }
   if (diff.notCompared.length) {
     out(`    not compared: ${diff.notCompared.length} key paths below lists production returned empty`);
   }
@@ -54,12 +197,12 @@ function report(out, request, production, fake, width) {
     out(`    types differ: ${label(c.path)} (production ${types(c.production)}, fake ${types(c.fake)})`);
   }
   for (const { path, types: t } of diff.productionOnly) out(`    only in production, for information: ${label(path)} (${types(t)})`);
-  return diff.match;
+  return match ? 'match' : 'fail';
 }
 
-// Runs the check and returns the exit status: 0 when every request matches,
-// 1 when one doesn't, 2 when the check refuses to run. Its output holds only
-// request names, statuses, key paths, types and counts.
+// Runs the check and returns the exit status: 0 when no request fails, 1
+// when one does, 2 when the check refuses to run. Its output holds only
+// request names and paths, statuses, key paths, types, counts and verdicts.
 export async function runContractCheck({
   target = PRODUCTION,
   sidFile,
@@ -81,7 +224,8 @@ export async function runContractCheck({
     return 2;
   }
   let sid = '';
-  if (selected.some((r) => r.session)) {
+  // A resolved path comes from a list sent with the session.
+  if (selected.some((r) => r.session || r.resolve)) {
     try {
       sid = readSid(sidFilePath({ option: sidFile, env, home }), { repoRoot });
     } catch (err) {
@@ -96,14 +240,14 @@ export async function runContractCheck({
   try {
     out(`Contract check: ${target} against the fake API (key paths and types only; no values)`);
     const width = Math.max(...selected.map((r) => r.name.length));
-    let failed = 0;
+    const verdicts = { match: 0, fail: 0, 'not compared': 0 };
     for (const request of selected) {
-      const production = await shapeOf(target, request, request.session ? sid : '');
-      const fakeShape = await shapeOf(fake.baseUrl, request, request.session ? fake.seededSession : '');
-      if (!report(out, request, production, fakeShape, width)) failed++;
+      const result = await check(request, { baseUrl: target, sid }, { baseUrl: fake.baseUrl, sid: fake.seededSession });
+      verdicts[report(out, request, result, width)]++;
     }
-    out(`${selected.length} requests: ${selected.length - failed} match, ${failed} fail`);
-    return failed ? 1 : 0;
+    const skipped = verdicts['not compared'] ? `, ${verdicts['not compared']} not compared` : '';
+    out(`${selected.length} requests: ${verdicts.match} match, ${verdicts.fail} fail${skipped}`);
+    return verdicts.fail ? 1 : 0;
   } finally {
     await fake.close();
   }
