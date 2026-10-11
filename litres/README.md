@@ -120,8 +120,9 @@ So for a book already on the reader, the card asks first: "Already on the reader
 again uses another download." Press **Send again** to replace the file, or **Cancel**.
 
 If Litres refuses the download, for example because the book's downloads are used up, the
-row says so, and you stay signed in. If the file can't be saved, a copy already on the
-reader stays as it was.
+row says so, and you stay signed in. If saving the file fails, the card tries once more
+from the same link, which uses no further download. If that fails too, the row says so,
+and a copy already on the reader stays as it was.
 
 The reader refuses a file name with two or more dots in a row, which a title such as
 "Wait... What" gives. The card saves such a book with each run of dots replaced by `_`, as
