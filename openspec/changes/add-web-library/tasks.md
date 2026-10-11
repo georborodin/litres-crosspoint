@@ -143,7 +143,8 @@
   - a session read that fails three times says so and offers Try again rather than sign-in, and a session file that isn't JSON shows as signed out;
   - a page file that fails to read once is read again, and the library loads.
 - [x] 9.2 Say in the README's "API address" section what the card does when it can't read its settings. Update the check's reload in `dev/simulator/check.mjs`, which now waits out "Could not read" as well, and the paragraph on it in "The scripted check" in `docs/development.md`. Verify with `npm test`.
-- [ ] 9.3 Run `npm test` and `npm run simulator:check`, and confirm both pass.
+- [x] 9.3 Run `npm test` and `npm run simulator:check`, and confirm both pass.
+  - Outcome on 2026-10-11: `npm test` passed all 286 tests, and `npm run simulator:check` passed all nine steps. In "web UI send", the simulator's web server dropped the card's first relay ("Could not check your Litres session"), and the check loaded the page once more. The card kept the fake's address throughout.
 
 ## Workflow follow-up
 
