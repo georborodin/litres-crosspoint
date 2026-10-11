@@ -95,6 +95,10 @@
   - signing out after loading hides the library, and after signing in again the card offers Show my books;
   - saving another API address hides the library;
   - the section isn't offered while the card can't check the session.
+- [ ] 5.7 Fetch a file once more from the same link when its transfer fails, per design §7, and say so in the README. Verify with tests against the fake:
+  - a transfer that fails once lands the book on the second try, with one link requested and the same link fetched twice;
+  - a transfer that fails twice says the send failed, keeps the old copy, and requests no second link;
+  - with the library dropped during a failed transfer, no second try is made.
 
 ## 6. Plugin documentation
 

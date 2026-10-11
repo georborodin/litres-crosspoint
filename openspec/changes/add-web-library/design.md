@@ -113,17 +113,19 @@ For each book, one at a time:
 
 1. `api.relay('GET', '{api}/arts/files/{release_file_id}/link?extension=epub', { 'Session-Id': sid }, '')`. The answer is small, well within the relay's cap.
 2. On 200, read `payload.data.link`, and call `api.fetchToSd(link, '/Litres/' + name, {})`. The empty headers keep the session away from the content host. The device creates `/Litres` when it is missing, and replaces an existing copy only once the new file is complete.
-3. When the file is saved, the row says it is on the reader and gets the mark.
+3. If the transfer fails, the card waits 2 seconds and calls `api.fetchToSd` once more with the same link. Litres counts the links it issues, not the fetches of a link, so the second try costs no download.
+4. When the file is saved, the row says it is on the reader and gets the mark.
 
 - **The queue.** Each Send press adds the book to a queue, which the card works through in order. Waiting rows say so, and so does the row being sent. Each link is requested right before its file, since links expire.
 - **Leaving the page.** Before each book, the card checks that its container is still in the document, as sign-in polling does, so leaving the page stops the books still waiting. A transfer already running on the device finishes.
 - **Sending again.** Send on a marked book turns its row into "Already on the reader. Sending it again uses another download.", with **Send again** and **Cancel**. Only Send again queues the book.
-- **Refusals.** Any status but 200 on the link says that sending failed because Litres refused the download, with the HTTP status. When `error.code` is `DOWNLOAD_LIMIT_EXCEEDED`, the card says the book's downloads are used up. As on the reader, a refused link keeps the session. A failed transfer says the file couldn't be saved, and the device has kept the old copy. Either way the queue goes on.
+- **Refusals.** Any status but 200 on the link says that sending failed because Litres refused the download, with the HTTP status. When `error.code` is `DOWNLOAD_LIMIT_EXCEEDED`, the card says the book's downloads are used up. As on the reader, a refused link keeps the session. A transfer that fails on both tries says the file couldn't be saved, and the device has kept the old copy. Either way the queue goes on.
+- **Why one more try.** In task 8.3, two sends from production failed on the device before any byte was fetched, and each had already used a download on its link. Sending again worked, at the cost of another download each time. Both requests ended in the simulator before the device started the transfer, but a reader on unsteady Wi-Fi can fail a transfer just as well. In task 1.1, a second request for the same link was served, so a retry with that link can save the download.
 
 Alternatives considered:
 
 - Checkboxes and one **Send selected** button. Rejected: selection would have to survive search and Show more, and a Send on each row already shows what each send costs.
-- `POST /api/fetch` with no size limit, which takes a file in one request as the reader's own download does. Kept as the fallback if task 8.3 shows the content host can't serve a book in 2 MB pieces. The page's helper uses short requests because mobile browsers may drop a long one.
+- `POST /api/fetch` with no size limit, which takes a file in one request as the reader's own download does. It was kept as the fallback in case the content host couldn't serve a book in 2 MB pieces. In task 8.3 it served books of 2.8, 4.4 and 7.4 MB that way, so the fallback isn't needed. The page's helper uses short requests because mobile browsers may drop a long one.
 
 ### 8. The library's lifetime
 
@@ -184,7 +186,8 @@ Alternatives considered:
 ## Risks / Trade-offs
 
 - [Production's pages may be larger than the fake's, or Litres may refuse 100 per page] → `fetchToSd` takes a page of any size, and 100 items at the fake's size are about 290 KB. Task 3.2 sends the card's page size to production. If production refuses it, the card uses the largest size it accepts.
-- [A book over 2 MB needs the content host to answer `Range` and the link to work more than once] → The reader's own download takes the file in one request, so it never depended on this. In task 1.1 the content host answered a second request for the same link with `Range`. Task 8.3 sends a book over 2 MB from production. If it fails, the card switches to the one-request fallback in decision 7.
+- [A book over 2 MB needs the content host to answer `Range` and the link to work more than once] → The reader's own download takes the file in one request, so it never depended on this. In task 1.1 the content host answered a second request for the same link with `Range`, and in task 8.3 books of up to 7.4 MB arrived from production in 2 MB pieces.
+- [A transfer can fail on the device after its link has used a download] → The card tries the transfer once more with the same link, which costs no download (decision 7).
 - [`fetchToSd` hides Litres' status] → The card asks `GET /users/me` to tell a rejected session from an outage.
 - [The page file holds the user's library while loading] → It is deleted when loading ends, and removing the plugin removes it. Meanwhile any plugin's page can read the SD card, as with the session file.
 - [Marks go by file name] → Two books with the same author and title share a file on both sides already, so both get the mark. A renamed or moved file isn't marked, and sending that book again doesn't ask first. The README says the mark looks at `/Litres`.
