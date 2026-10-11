@@ -224,7 +224,9 @@ firmware at the commit pinned in `test/harness/firmware.mjs`:
     32 KB.
   - `fetchToSd` writes to an in-memory SD card in 2 MB segments (using `Range`). It
     follows up to 5 redirects and drops the plugin's headers once a hop leaves the
-    starting origin.
+    starting origin. On a non-2xx answer it throws an `Error` that doesn't carry the HTTP
+    status, as on the device, and leaves nothing at the destination, `.part` included. A
+    file already there stays as it was.
   - `writeFile` writes to the same SD card. `name`, `dir` and `pluginFile()` behave as
     on the device. `crypto` isn't emulated.
   - Both network calls refuse hosts other than loopback, so tests stay offline. Pass
@@ -233,8 +235,14 @@ firmware at the commit pinned in `test/harness/firmware.mjs`:
     then the plugin's headers in order. A plugin's own `User-Agent` becomes a second
     header, and servers read the first.
 - The sandbox's `fetch` answers the device's own endpoints from the SD card:
-  `/download?path=…`, `/api/files?path=…`, and `/plugin?name=…&file=…` when you pass
-  `pluginRoot`. Any other URL fails the test unless you pass a `fetch` fallback.
+  `/download?path=…`, `/api/files?path=…`, `POST /delete`, and `/plugin?name=…&file=…`
+  when you pass `pluginRoot`. Any other URL fails the test unless you pass a `fetch`
+  fallback.
+  - `POST /delete` reads `path` from a form-encoded body or from the query, as the
+    device's web server does. A plain-text body holds no `path` for it, and gets 400. It
+    answers 200 once the file or the empty folder is gone. It answers 500 for a name
+    starting with `.`, a credential store, a missing item or a folder that isn't empty, and
+    then leaves the SD card as it was.
 
 A test that renders a plugin and checks what it sent to the fake:
 

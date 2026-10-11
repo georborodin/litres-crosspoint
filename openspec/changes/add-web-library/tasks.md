@@ -37,11 +37,11 @@
 
 ## 4. The `plugin.js` harness
 
-- [ ] 4.1 Answer `POST /delete` in the sandbox's device fetch in `test/harness/sandbox.mjs`, per design §11. Verify with harness tests:
+- [x] 4.1 Answer `POST /delete` in the sandbox's device fetch in `test/harness/sandbox.mjs`, per design §11. Verify with harness tests:
   - deleting a file answers 200 and removes it;
   - a name starting with `.`, a sensitive path, or a missing file answers 500 and leaves the SD card as it was;
   - a folder that isn't empty stays.
-- [ ] 4.2 Pin `fetchToSd`'s behaviour on a non-2xx answer with a harness test: it throws, the error doesn't carry the upstream status, and nothing is left at the destination, `.part` included. Describe `/delete` and this behaviour in "Testing plugin.js" in `docs/development.md`. Verify by running the section's example in a scratch test.
+- [x] 4.2 Pin `fetchToSd`'s behaviour on a non-2xx answer with a harness test: it throws, the error doesn't carry the upstream status, and nothing is left at the destination, `.part` included. Describe `/delete` and this behaviour in "Testing plugin.js" in `docs/development.md`. Verify by running the section's example in a scratch test.
 
 ## 5. The card's library (`plugin.js`)
 
