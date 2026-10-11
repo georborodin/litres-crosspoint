@@ -197,3 +197,60 @@ test('a link for another format, or one the fake never issued, gets 404', async 
     assert.equal(unknown.status, 404);
   });
 });
+
+test('fake.files.epub(book) gives the bytes the fake serves for the book', async () => {
+  await withFake(async (fake) => {
+    const book = firstBook(fake);
+    const file = await download(await issue(fake, book, 'epub'));
+    assert.deepEqual(file.bytes, fake.files.epub(book));
+  });
+});
+
+// --- Download limit ----------------------------------------------------------------
+
+test('each link counts one download of the book for the user', async () => {
+  await withFake(async (fake) => {
+    const [book, other] = fake.state.library.filter((b) => b.art_type === TEXT_BOOK);
+    assert.equal(fake.files.downloads(book.id), 0);
+    await issue(fake, book, 'epub');
+    await issue(fake, book, 'epub');
+    assert.equal(fake.files.downloads(book.id), 2);
+    assert.equal(fake.files.downloads(book.id, fake.state.user), 2);
+    assert.equal(fake.files.downloads(other.id), 0);
+    assert.equal(fake.files.downloads(book.id, { ...fake.state.user, id: 1 }), 0);
+    // Refused requests count nothing.
+    await link(fake, book.release_file_id, '');
+    await link(fake, book.release_file_id, fake.sessions.issue({ ...fake.state.user, id: 1 }));
+    assert.equal(fake.files.downloads(book.id), 2);
+  });
+});
+
+test('once a book has used up its downloads, its link gets 401 Unauthorized and no link is issued', async () => {
+  await withFake(async (fake) => {
+    const [book, other] = fake.state.library.filter((b) => b.art_type === TEXT_BOOK);
+    assert.equal((await link(fake, book.release_file_id)).status, 200);
+    const refused = await link(fake, book.release_file_id);
+    assert.equal(refused.status, 401);
+    assert.deepEqual(Object.keys(refused.body.error).sort(), ['code', 'detail', 'title', 'type']);
+    assert.equal(refused.body.error.type, 'Unauthorized');
+    assert.equal(refused.body.error.code, 'DOWNLOAD_LIMIT_EXCEEDED');
+    assert.equal('payload' in refused.body, false);
+    assert.equal(fake.files.downloads(book.id), 1);
+    // The limit is per book.
+    assert.equal((await link(fake, other.release_file_id)).status, 200);
+  }, { downloadLimit: 1 });
+});
+
+test('without a limit, every link request gets a link', async () => {
+  await withFake(async (fake) => {
+    const book = firstBook(fake);
+    const links = new Set();
+    for (let i = 0; i < 30; i++) {
+      const res = await link(fake, book.release_file_id);
+      assert.equal(res.status, 200);
+      links.add(res.body.payload.data.link);
+    }
+    assert.equal(links.size, 30);
+    assert.equal(fake.files.downloads(book.id), 30);
+  });
+});

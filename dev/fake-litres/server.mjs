@@ -22,18 +22,21 @@ const ROUTE_MODULES = [users, oauth, auth, arts, files];
 //                   placeholder client with the device-code grant
 //   deviceInterval  device-code poll interval in seconds (production: 5)
 //   deviceLifetime  device-code lifetime in seconds (production: 900)
+//   downloadLimit   file links per book and user, after which the link
+//                   request is refused; by default there is no limit
 export function createFakeLitres({
   seed = DEFAULT_SEED,
   clients = oauth.DEFAULT_CLIENTS,
   deviceInterval = oauth.DEVICE_INTERVAL,
   deviceLifetime = oauth.DEVICE_LIFETIME,
+  downloadLimit = null,
 } = {}) {
   const state = createState(seed);
   const sessions = createSessionStore();
   const router = createRouter();
   // Outside the API base path: the approval page and the book files.
   const pages = createRouter();
-  const env = { state, sessions, pages, options: { clients, deviceInterval, deviceLifetime } };
+  const env = { state, sessions, pages, options: { clients, deviceInterval, deviceLifetime, downloadLimit } };
   const controls = {};
   for (const mod of ROUTE_MODULES) Object.assign(controls, mod.register(router, env));
 
