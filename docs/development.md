@@ -354,6 +354,50 @@ simulator's web UI, or revoke the device in your Litres account.
 The simulator sends its HTTP requests through your computer's `curl`, so they use your
 proxy settings like any other `curl` call.
 
+### The scripted check
+
+```bash
+npm run simulator:check
+```
+
+runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it
+starts. It presses the keys itself and drives the plugin's card in headless Chrome. It
+takes about a minute and goes through sign-in on both sides:
+
+| Step | Passes when |
+|---|---|
+| reader sign-in | the reader requests a code, and once the check approves it, stores a session the fake issued and requests the book list with it |
+| web UI sign-out | the card shows the reader's sign-in, and Sign out ends the session on the fake and empties the session file |
+| reader after the web UI sign-out | the reopened reader requests neither the book list nor a code on its own |
+| web UI sign-in | the card shows the code the fake issued, and once it is approved, stores the new session |
+| reader opens to the book list | the reopened reader requests the book list with the card's session |
+
+The check looks at the fake's request log and the session file, not at pixels. Each run
+saves the simulator's screenshots (BMP) and logs, and the card's screenshots (PNG), in a
+new folder under `checks/` in the cache, and prints its path. It exits with status 0
+only when every step passes. Otherwise it names the first step that failed.
+
+- `--reader-only` runs the reader steps alone, without a browser.
+- `--plugin <dir>` checks another copy of the plugin's files instead of `litres/`.
+- `$CHROME` points at the browser when it isn't in the usual place.
+- The check's web UI uses port 18080, so an interactive simulator on 8080 can keep running.
+  Set `CROSSPOINT_SIM_HTTP_PORT` to use another port.
+
+The key presses are timed, not tied to what is on screen. On a slow machine a step can fail
+because a key came too early; its screenshots and log show where it stopped.
+
+### What the simulator doesn't show
+
+- Its HTTP requests go through your computer's `curl`. Unlike the reader, `curl` follows
+  redirects and adds a form content type to a body sent without one. No response headers
+  come back, so the card never sees `Retry-After`. The `device.json` checker models the
+  reader's own behaviour in these cases.
+- It keeps one request header per name, so it doesn't reproduce the reader's duplicate
+  `User-Agent`.
+- Wi-Fi is simulated, and the e-ink display has no refresh timing or ghosting.
+- Against the fake, the QR code's link points at `127.0.0.1`, which a phone can't open.
+  Approve in the terminal or in a browser on the computer instead.
+
 ## Contract check
 
 The fake is only useful while it answers like production. The contract check sends the
