@@ -81,9 +81,11 @@ test('an unknown file id gets 404 ResourceNotFoundByID, with or without a sessio
     for (const sid of [fake.seededSession, '']) {
       const res = await link(fake, UNKNOWN_FILE, sid);
       assert.equal(res.status, 404);
-      assert.deepEqual(Object.keys(res.body.error).sort(), ['code', 'detail', 'title', 'type']);
+      assert.deepEqual(Object.keys(res.body.error).sort(), ['code', 'detail', 'resource_id', 'resource_type', 'title', 'type']);
       assert.equal(res.body.error.type, 'ResourceNotFoundByID');
       assert.equal(res.body.error.code, 'FILE_NOT_FOUND');
+      assert.equal(typeof res.body.error.resource_type, 'string');
+      assert.equal(res.body.error.resource_id, UNKNOWN_FILE);
       assert.equal('payload' in res.body, false);
     }
   });
