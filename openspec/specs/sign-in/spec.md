@@ -7,22 +7,22 @@ Lets a user sign the reader in to their Litres account without typing a password
 ## Requirements
 
 ### Requirement: Device-code sign-in on the reader
-When no session is stored, opening the Litres plugin on the reader SHALL show the sign-in screen. Starting sign-in there SHALL start Litres' OAuth device-code sign-in and show the user code, the verification link and a QR code for that link.
+When no session is stored, opening the Litres plugin on the reader SHALL start Litres' OAuth device-code sign-in at once and show the user code, the verification link and a QR code for that link. Pressing Back while the code is shown SHALL stop sign-in and show the sign-in screen, where the user can start sign-in again.
 
 #### Scenario: First open
 - **WHEN** the user opens the Litres plugin on a reader with no stored session
-- **THEN** the reader shows the sign-in screen
+- **THEN** the reader requests a device code from Litres and shows the user code, the link and a QR code, without a separate step to start sign-in
 
 #### Scenario: Start sign-in
-- **WHEN** the user starts sign-in on the sign-in screen
-- **THEN** the reader requests a device code from Litres and shows the user code, the link and a QR code
+- **WHEN** the user presses Back while the code is shown, and then starts sign-in on the sign-in screen
+- **THEN** the reader stops polling for the first code, requests a new device code and shows it
 
 #### Scenario: Link carries the code
-- **WHEN** the reader shows the sign-in screen
+- **WHEN** the reader shows the code
 - **THEN** the link and the QR code open Litres' approval page with the user code already filled in
 
 ### Requirement: Approval completes sign-in on the reader
-While the sign-in screen is shown, the reader SHALL poll Litres until the user approves the code, and then store the session and show the reader catalog.
+While the code is shown, the reader SHALL poll Litres until the user approves the code, and then store the session and show the reader catalog.
 
 #### Scenario: User approves
 - **WHEN** the user approves the code on Litres while the reader is polling
@@ -94,7 +94,7 @@ The web UI card SHALL offer sign-out when a session is stored. Signing out SHALL
 
 #### Scenario: Reader after sign-out
 - **WHEN** the user opens the plugin on the reader after signing out on the web UI
-- **THEN** the reader shows the sign-in screen
+- **THEN** the reader starts sign-in and shows a new code, without requesting a book list
 
 ### Requirement: Recovery from a rejected session
 When Litres rejects the stored session, the plugin SHALL treat the user as signed out and offer sign-in again on that side.
