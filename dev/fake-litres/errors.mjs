@@ -73,11 +73,14 @@ export function tooManyRequests(retryAfter) {
 }
 
 // File links. An unknown file id gets 404 whether or not a session is sent.
+// Production names the kind of resource and its id too.
 export function fileNotFound(fileId) {
   return new ApiError(404, 'ResourceNotFoundByID', {
     title: 'No such resource',
     detail: 'The fake has no file with the id ' + fileId,
     code: 'FILE_NOT_FOUND',
+    resource_type: 'file',
+    resource_id: Number(fileId),
   });
 }
 
