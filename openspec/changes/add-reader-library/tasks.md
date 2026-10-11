@@ -29,7 +29,7 @@
   - Then, once the user agrees to spend one download of their first suitable book, run `NODE_USE_ENV_PROXY=1 npm run contract-check -- arts.files.link`. Record whether the link responses matched, whether the file is an EPUB, and how many redirects the file request followed.
 
   Done when both runs pass.
-- [ ] 3.5 Update "Contract check" in `docs/development.md`: the request table, how to run `arts.files.link` and what it costs (one download of the book it picks), and the not-compared rule for empty lists. Verify with the test that the table lists exactly the registered names.
+- [x] 3.5 Update "Contract check" in `docs/development.md`: the request table, how to run `arts.files.link` and what it costs (one download of the book it picks), and the not-compared rule for empty lists. Verify with the test that the table lists exactly the registered names.
 
 ## 4. The `device.json` checker
 
