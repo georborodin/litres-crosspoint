@@ -1,0 +1,40 @@
+{
+  "title": "Fixture catalog",
+  "token": { "file": "/.crosspoint/fixture.json", "path": "auth.token" },
+  "config": { "file": "/.crosspoint/fixture-config.json" },
+  "browse": {
+    "url": "{cfg.api}/test/books?page={page}&limit={limit}",
+    "headers": { "Session-Id": "{token}" },
+    "items": "payload.data",
+    "page_size": 2,
+    "fields": { "title": "title", "author": "authors.0.name", "id": "id" },
+    "lists": [
+      { "title": "All books" },
+      { "title": "Poetry", "url": "{cfg.api}/test/books?genre=poetry&page={page}&limit={limit}" }
+    ],
+    "search": { "url": "{cfg.api}/test/books?q={query}&page={page}&limit={limit}" }
+  },
+  "download": {
+    "url": "{cfg.api}/test/books/{id}/link",
+    "headers": { "Session-Id": "{token}" },
+    "url_path": "payload.data.url",
+    "dest_dir": "/Books/Litres",
+    "filename": "{author} - {title}.epub",
+    "sidecar": {
+      "path": "/.crosspoint/fixture_{md5}.json",
+      "body": "{\"id\":\"{id}\",\"dest\":\"{dest}\"}"
+    }
+  },
+  "auth": {
+    "type": "device_code",
+    "request": { "url": "{cfg.api}/test/device/code", "body": "client_id=fixture" },
+    "poll": { "url": "{cfg.api}/test/device/token", "body": "device_code={device_code}" },
+    "code_path": "payload.data.user_code",
+    "verify_url_path": "payload.data.verification_uri",
+    "device_code_path": "payload.data.device_code",
+    "interval_path": "payload.data.interval",
+    "expires_path": "payload.data.expires_in",
+    "token_path": "payload.data.access_token",
+    "error_path": "error.type"
+  }
+}
