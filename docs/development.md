@@ -658,6 +658,11 @@ to the fake:
 | `users.me.arts.library` | `GET /users/me/arts?art_groups=1&limit=100`, a page of the web UI card's library, with your session |
 | `users.me.arts.archive.library` | `GET /users/me/arts/archive?art_groups=1&limit=100`, a page of the card's library from the archive, with your session |
 | `users.me.arts.library.next-page` | the card's "my books" page from the `after` cursor of each server's own first page, with your session |
+| `users.me.arts.in-progress.library` | `GET /users/me/arts/in-progress?art_groups=1&limit=100`, a page of the card's Reading now list, with your session |
+| `users.me.arts.finished.library` | `GET /users/me/arts/finished?art_groups=1&limit=100`, a page of the card's Finished list, with your session |
+| `arts.details` | `GET /arts/{id}`, the card's details of the first book in each server's Recent list, with your session |
+| `arts.files.grouped` | `GET /arts/{id}/files/grouped`, the same book's files, with your session |
+| `arts.cover` | the cover the card shows for the first book in each server's Recent list that has one, fetched as a browser does, without `Session-Id` |
 | `arts.files.link.unknown-file` | `GET /arts/files/2147483647/link?extension=epub`, the reader's file-link request for a file id neither server has, without `Session-Id` |
 | `arts.files.link.signed-out` | the reader's file-link request for the first book in each server's Recent list, without `Session-Id` |
 | `arts.files.link` | the reader's file-link request for one of your books, with your session, then the file; only when you name it (see below) |
@@ -679,6 +684,14 @@ run.
 page's next page, as the card does. When your "my books" holds one text book or none,
 there is no next page, and the request is reported as not compared without failing the
 run.
+
+`arts.details` and `arts.files.grouped` take the first book in your Recent list, as
+`arts.files.link.signed-out` does, and neither issues a file link. `arts.cover` takes the
+first Recent book with a cover, and fetches it at the address the card builds: on Litres'
+cover host for production, and on the fake's own origin for the fake. It sends no session
+or other header of the plugin's, and matches when both answers are 200 and hold an image.
+When your Recent list is empty, or no book in it has a cover, these requests are reported
+as not compared.
 
 The output is one row per request with both statuses and a verdict, then the key paths
 that differ. Say production changed the type of one field, and your Archive list is
@@ -702,11 +715,17 @@ users.me.arts.library                  production 200  fake 200  match (143 key 
 users.me.arts.archive.library          production 200  fake 200  match (8 key paths compared)
     not compared: 135 key paths below lists production returned empty
 users.me.arts.library.next-page        production 200  fake 200  match (143 key paths compared)
+users.me.arts.in-progress.library      production 200  fake 200  match (143 key paths compared)
+users.me.arts.finished.library         production 200  fake 200  match (143 key paths compared)
+arts.details                           production 200  fake 200  match (236 key paths compared)
+arts.files.grouped                     production 200  fake 200  match (20 key paths compared)
+arts.cover                             production 200  fake 200  match
+    image: production 200, an image; fake 200, an image
 arts.files.link.unknown-file           production 404  fake 404  match (7 key paths compared)
 arts.files.link.signed-out             production 401  fake 401  match (7 key paths compared)
 auth.logout.signed-out                 production 403  fake 403  match (5 key paths compared)
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
-17 requests: 16 match, 1 fail
+22 requests: 21 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
@@ -722,8 +741,9 @@ counted on one "not compared" line and don't fail the request. The four lists sh
 item shape, so a list that is empty in your account is covered by the others.
 
 The check exits with status 0 only when no request fails. The output contains only
-request names, statuses, key paths, types and counts. It never shows response values,
-response headers, your session id, file ids, cursors or signed URLs.
+request names, statuses, key paths, types and counts, and whether a cover was an image. It
+never shows response values, response headers, your session id, book or file ids, cursors,
+cover addresses or signed URLs.
 
 ### Checking a download
 

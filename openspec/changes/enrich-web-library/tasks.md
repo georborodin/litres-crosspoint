@@ -49,17 +49,17 @@ Each task follows "Questions for production" in `design.md`. The developer looks
 
 ## 3. Contract check
 
-- [ ] 3.1 Give registry entries an `image` field, and register `arts.cover` with a copy of `COVER_HOSTS` and the address rule, per design §8. Verify with tests against two fakes:
+- [x] 3.1 Give registry entries an `image` field, and register `arts.cover` with a copy of `COVER_HOSTS` and the address rule, per design §8. Verify with tests against two fakes:
   - the covers match;
   - a "production" fake whose cover answers 404 fails the request, naming both statuses;
   - a "production" library whose Recent books have no cover reports the request as not compared, and the run doesn't fail;
   - the output holds no cover address, book id or image bytes.
-- [ ] 3.2 Register `arts.details` and `arts.files.grouped`, and with source B the two list requests at 100 per page, all side-effect-free. Verify with tests against two fakes:
+- [x] 3.2 Register `arts.details` and `arts.files.grouped`, and with source B the two list requests at 100 per page, all side-effect-free. Verify with tests against two fakes:
   - every new request matches;
   - neither fake counts a download;
   - an empty "production" Recent list reports the details requests as not compared;
   - the output holds no book id.
-- [ ] 3.3 Add the new requests to the table in "Contract check" in `docs/development.md`. Verify with the test that checks the table lists exactly the registered names.
+- [x] 3.3 Add the new requests to the table in "Contract check" in `docs/development.md`. Verify with the test that checks the table lists exactly the registered names.
 - [ ] 3.4 With the developer's session, the developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check`. Align the fake with every difference it reports, including key paths only production has, and update this change's deltas if a status or error type changes. Record the outcome here. Done when the run passes.
 
 ## 4. The `plugin.js` harness
