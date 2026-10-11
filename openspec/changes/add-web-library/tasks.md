@@ -107,7 +107,7 @@
   - the check passes;
   - it fails naming "web UI library" for a plugin copy (`--plugin`) whose `plugin.js` is 0.3.0's;
   - `--reader-only` still runs without Chrome.
-- [ ] 7.3 Update "Running in the simulator" in `docs/development.md`: the step table, `--generated-books`, and where books sent from the card land on the fake's card. Verify the documented commands as written.
+- [x] 7.3 Update "Running in the simulator" in `docs/development.md`: the step table, `--generated-books`, and where books sent from the card land on the fake's card. Verify the documented commands as written.
 
 ## 8. Integration
 
