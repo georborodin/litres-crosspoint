@@ -67,14 +67,23 @@ async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (f
         throw err;
       }
     };
+    // `card.failures[path] = n` makes the next n /download reads of a path
+    // get no answer.
+    const failures = {};
     const deviceFetch = plugin.context.fetch;
     plugin.context.fetch = (input, options = {}) => {
       calls.push({ device: (options.method || 'GET') + ' ' + input });
+      const url = new URL(String(input), 'http://crosspoint.local');
+      const path = url.pathname === '/download' ? url.searchParams.get('path') : null;
+      if (path !== null && failures[path] > 0) {
+        failures[path]--;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
       return deviceFetch(input, options);
     };
     const el = (id) => plugin.document.elements[id];
     const card = {
-      fake, sd, plugin, container, calls, el, relay,
+      fake, sd, plugin, container, calls, el, relay, failures,
       library: () => el('litres-library').innerHTML,
       account: () => el('litres-account').innerHTML,
       session: () => sd.readText(SESSION_FILE),
@@ -285,6 +294,18 @@ test('loading leaves no page file on the SD card, and lists /Litres once', async
     // Refresh loads again, and lists the folder once more.
     await card.el('litres-books-refresh').onclick();
     assert.equal(card.calls.filter((c) => c.device && c.device.startsWith('GET /api/files?path=')).length, 2);
+    assert.equal(card.sd.exists(PAGE_FILE), false);
+  });
+});
+
+test('a page file that fails to read once is read again, and the library loads', async () => {
+  await withLibrary(async (card) => {
+    card.failures[PAGE_FILE] = 1;
+    await showBooks(card);
+    assert.equal(allRows(card).length, expectedBooks(card.fake.state).length);
+    // Four pages, one of them read twice, and no page fetched twice.
+    assert.equal(card.calls.filter((c) => c.device === 'GET /download?path=' + encodeURIComponent(PAGE_FILE)).length, 5);
+    assert.equal(card.lists().length, 4);
     assert.equal(card.sd.exists(PAGE_FILE), false);
   });
 });

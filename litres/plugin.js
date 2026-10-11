@@ -33,6 +33,10 @@
   const SHOWN = 50;
   // The pause before a failed transfer is tried once more, in milliseconds.
   const RETRY_WAIT = 2000;
+  // A file on the SD card is read this many times before the card gives up,
+  // this many milliseconds apart: the device's web server can drop a request.
+  const READ_TRIES = 3;
+  const READ_WAIT = 1000;
 
   function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -204,7 +208,9 @@
     const configFile = api.dir + '/config.json';
     // Where the device puts each page of a list for the card to read back.
     const pageFile = api.dir + '/library-page.json';
-    let settings = Object.assign({}, DEFAULTS);
+    // The settings file over the defaults once read; null until then, or when
+    // it couldn't be read.
+    let settings = null;
     // Bumped to stop a sign-in in progress: its loop checks it before each poll.
     let attempt = 0;
     // The loaded library, {books, byId, files} with the names of the files in
@@ -242,26 +248,52 @@
     };
     const writeJson = (path, value) => api.writeFile(path, b64(JSON.stringify(value)));
 
-    async function readJsonFile(path) {
+    // One read of a JSON file on the SD card: {doc}; {missing: true} when the
+    // device has no such file; {broken: true} when its body isn't JSON; or
+    // {failed: true} when the device didn't answer or answered with an error.
+    async function readOnce(path) {
+      let text;
       try {
         const res = await fetch('/download?path=' + encodeURIComponent(path));
-        return res.ok ? await res.json() : null;
+        if (res.status === 404) return { missing: true };
+        if (!res.ok) return { failed: true };
+        text = await res.text();
       } catch (e) {
-        return null;
+        return { failed: true };
+      }
+      try {
+        return { doc: JSON.parse(text) };
+      } catch (e) {
+        return { broken: true };
       }
     }
 
-    // The settings file, over the defaults; the defaults alone if it can't be read.
-    async function readSettings() {
-      const doc = await readJsonFile(configFile);
-      const merged = Object.assign({}, DEFAULTS, doc && typeof doc === 'object' && !Array.isArray(doc) ? doc : {});
-      merged.api = normalizeApi(merged.api) || DEFAULTS.api;
-      return merged;
+    // A JSON file on the SD card, as readOnce gives it. A broken or failed read
+    // is tried READ_TRIES times in all.
+    async function readJsonFile(path) {
+      for (let tries = 1; ; tries++) {
+        const read = await readOnce(path);
+        if (read.doc !== undefined || read.missing || tries >= READ_TRIES) return read;
+        await sleep(READ_WAIT);
+      }
     }
 
+    // The settings file over the defaults, but with only the address the file
+    // holds: '' when it is missing, broken or names no valid one. Null when
+    // the file couldn't be read.
+    async function readSettings() {
+      const read = await readJsonFile(configFile);
+      if (read.failed) return null;
+      const doc = read.doc && typeof read.doc === 'object' && !Array.isArray(read.doc) ? read.doc : {};
+      return Object.assign({}, DEFAULTS, doc, { api: normalizeApi(doc.api) });
+    }
+
+    // The stored session id: '' when there is none, null when the session
+    // file couldn't be read.
     async function readSid() {
-      const doc = await readJsonFile(SESSION_FILE);
-      return doc && typeof doc.sid === 'string' ? doc.sid : '';
+      const read = await readJsonFile(SESSION_FILE);
+      if (read.failed) return null;
+      return read.doc && typeof read.doc.sid === 'string' ? read.doc.sid : '';
     }
 
     // --- Account states -----------------------------------------------------
@@ -278,6 +310,19 @@
         '<p><button id="litres-signout">Sign out</button></p>');
       el('litres-signout').onclick = () => signOut(sid);
       offerLibrary(sid);
+    }
+
+    // The SD card couldn't be read: nothing goes to Litres until it can.
+    function showCantRead(message, retry) {
+      showAccountHtml('<p>' + escapeHtml(message) + '</p><p><button id="litres-retry">Try again</button></p>');
+      el('litres-retry').onclick = retry;
+    }
+
+    // The settings name no address: nothing goes to any server until one is
+    // saved.
+    function showNoAddress() {
+      showAccountHtml('<p>The plugin\'s settings hold no valid API address. Save one below, or press Restore ' +
+        'default to use Litres\' own.</p>');
     }
 
     // Signed in as far as the SD card knows, but Litres couldn't confirm it.
@@ -306,6 +351,7 @@
     async function showAccount() {
       attempt++;
       const sid = await readSid();
+      if (sid === null) return showCantRead('Could not read your Litres session from the SD card.', showAccount);
       if (!sid) return showSignedOut();
       showAccountHtml('<p>Checking your Litres session...</p>');
       let res;
@@ -440,8 +486,8 @@
       } catch (e) {
         return null;
       }
-      const doc = await readJsonFile(pageFile);
-      const payload = doc && doc.payload;
+      const read = await readJsonFile(pageFile);
+      const payload = read.doc && read.doc.payload;
       return payload && Array.isArray(payload.data) ? payload : null;
     }
 
@@ -683,12 +729,16 @@
 
     // --- Settings -----------------------------------------------------------
 
+    // Settings that couldn't be read are null, and stay locked: saving could
+    // overwrite what the file holds, such as the client id.
     function showSettings(message) {
-      el('litres-api').value = settings.api;
+      el('litres-api').value = settings ? settings.api : '';
+      for (const id of ['litres-api', 'litres-save', 'litres-restore']) el(id).disabled = !settings;
       el('litres-settings-msg').textContent = message || '';
     }
 
     async function saveApi(value) {
+      if (!settings) return;
       const next = normalizeApi(value);
       if (!next) {
         el('litres-settings-msg').textContent = 'Enter an absolute address that starts with http:// or https://.';
@@ -713,10 +763,18 @@
     el('litres-save').onclick = () => saveApi(el('litres-api').value);
     el('litres-restore').onclick = () => saveApi(DEFAULTS.api);
 
-    try {
+    // Reads the settings, then shows the account at the address they hold.
+    async function start() {
       settings = await readSettings();
       showSettings();
-      await showAccount();
+      if (!settings) return showCantRead('Could not read the plugin\'s settings from the SD card.', start);
+      if (!settings.api) return showNoAddress();
+      return showAccount();
+    }
+
+    try {
+      showSettings();
+      await start();
     } catch (e) {
       showAccountHtml('<p>Something went wrong: ' + escapeHtml(e && e.message) + '</p>');
     }

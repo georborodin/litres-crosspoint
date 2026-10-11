@@ -33,8 +33,11 @@ const SPEEDUP = 100;
 // when `sid(fake)` gives one, a session file holding it; `prepare(fake, sd)`
 // runs before the card renders. `events` records, in order, each relay()
 // answer as {relay: url, body, status, retryAfter} and each wait the card
-// asks setTimeout for as {wait: ms}.
-async function withCard(fn, { fakeOptions, config, sid, prepare } = {}) {
+// asks setTimeout for as {wait: ms}. `readFailures` maps an SD path to
+// {times, as}: that many of the device's /download reads of it fail first,
+// with no answer ('reject') or with the status `as`. `card.reads` counts the
+// reads of each path, and `card.readFailures` can be changed as the test goes.
+async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = {} } = {}) {
   const fake = createFakeLitres(fakeOptions);
   await fake.listen(0);
   const sd = createSdCard();
@@ -54,6 +57,21 @@ async function withCard(fn, { fakeOptions, config, sid, prepare } = {}) {
       },
     },
   });
+  const reads = {};
+  const deviceFetch = plugin.context.fetch;
+  plugin.context.fetch = async (input, options) => {
+    const url = new URL(String(input), 'http://crosspoint.local');
+    const path = url.pathname === '/download' ? url.searchParams.get('path') : null;
+    if (path !== null) {
+      reads[path] = (reads[path] || 0) + 1;
+      const failure = readFailures[path];
+      if (failure && reads[path] <= failure.times) {
+        if (failure.as === 'reject') throw new TypeError('Failed to fetch');
+        return new Response('device error', { status: failure.as });
+      }
+    }
+    return deviceFetch(input, options);
+  };
   const relay = plugin.api.relay;
   plugin.api.relay = async (method, url, headers, body) => {
     const res = await relay(method, url, headers, body);
@@ -64,7 +82,7 @@ async function withCard(fn, { fakeOptions, config, sid, prepare } = {}) {
   const container = { innerHTML: '', isConnected: true };
   const el = (id) => plugin.document.elements[id];
   const card = {
-    fake, sd, plugin, container, events, el,
+    fake, sd, plugin, container, events, el, reads, readFailures,
     relayed: () => events.filter((e) => e.relay),
     account: () => el('litres-account').innerHTML,
     session: () => sd.readText(SESSION_FILE),
@@ -143,13 +161,80 @@ test('a session Litres rejects shows the card as signed out', async () => {
   });
 });
 
-test('without a readable config.json the card uses the default settings', async () => {
-  for (const config of [null, 'not json', '[]', JSON.stringify({ api: 'ftp://elsewhere' })]) {
+// --- Settings and a session the card can't read --------------------------------------
+
+test('a settings file that is missing or holds no valid address sends nothing, until an address is saved', async () => {
+  const configs = [null, 'not json', '[]', JSON.stringify({ api: 'ftp://elsewhere', client_id: '7' }), JSON.stringify({ client_id: '7' })];
+  for (const config of configs) {
     await withCard(async (card) => {
-      assert.equal(card.el('litres-api').value, PRODUCTION, String(config));
-      assert.match(card.account(), /Not signed in to Litres\./);
-    }, { config });
+      assert.match(card.account(), /The plugin's settings hold no valid API address\./, String(config));
+      assert.doesNotMatch(card.account(), /<button/, String(config));
+      assert.equal(card.el('litres-api').value, '', String(config));
+      assert.equal(card.el('litres-save').disabled, false, String(config));
+      assert.deepEqual(card.fake.requests, [], String(config));
+      // Restore default writes production's address, keeping the file's client id.
+      await card.el('litres-restore').onclick();
+      assert.deepEqual(card.config(), { api: PRODUCTION, client_id: config && config.includes('"7"') ? '7' : '0' }, String(config));
+      assert.match(card.account(), /Not signed in to Litres\./, String(config));
+      assert.equal(card.session(), '{}', String(config));
+      assert.deepEqual(card.fake.requests, [], String(config));
+    }, { config, sid: (fake) => fake.seededSession });
   }
+});
+
+test('a settings read that fails once, with no answer or HTTP 500, is tried again', async () => {
+  for (const as of ['reject', 500]) {
+    await withCard(async (card) => {
+      assert.equal(card.reads[CONFIG_FILE], 2, String(as));
+      assert.equal(card.el('litres-api').value, card.fake.baseUrl, String(as));
+      assert.match(card.account(), /Signed in as/, String(as));
+      assert.deepEqual(waits(card), [1000], String(as));
+    }, { sid: (fake) => fake.seededSession, readFailures: { [CONFIG_FILE]: { times: 1, as } } });
+  }
+});
+
+test('a settings read that keeps failing sends nothing and locks the settings, until Try again reads them', async () => {
+  await withCard(async (card) => {
+    assert.equal(card.reads[CONFIG_FILE], 3);
+    assert.match(card.account(), /Could not read the plugin&#39;s settings from the SD card\./);
+    assert.match(card.account(), /<button id="litres-retry">Try again<\/button>/);
+    assert.deepEqual(card.fake.requests, []);
+    assert.equal(card.el('litres-api').value, '');
+    for (const id of ['litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, true, id);
+    // Pressed anyway, Save and Restore default leave the files alone.
+    const config = card.sd.readText(CONFIG_FILE);
+    card.el('litres-api').value = 'http://127.0.0.1:9/foundation/api';
+    await card.el('litres-save').onclick();
+    await card.el('litres-restore').onclick();
+    assert.equal(card.sd.readText(CONFIG_FILE), config);
+    assert.equal(card.session(), JSON.stringify({ sid: card.fake.seededSession }));
+    // Once the SD card answers again.
+    card.readFailures[CONFIG_FILE].times = 0;
+    await card.el('litres-retry').onclick();
+    assert.match(card.account(), /Signed in as/);
+    assert.equal(card.el('litres-api').value, card.fake.baseUrl);
+    for (const id of ['litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, false, id);
+  }, { sid: (fake) => fake.seededSession, readFailures: { [CONFIG_FILE]: { times: Infinity, as: 'reject' } } });
+});
+
+test('a session read that keeps failing says so instead of showing as signed out', async () => {
+  await withCard(async (card) => {
+    assert.equal(card.reads[SESSION_FILE], 3);
+    assert.match(card.account(), /Could not read your Litres session from the SD card\./);
+    assert.doesNotMatch(card.account(), /litres-signin|Not signed in/);
+    assert.deepEqual(card.fake.requests, []);
+    card.readFailures[SESSION_FILE].times = 0;
+    await card.el('litres-retry').onclick();
+    assert.match(card.account(), /Signed in as/);
+  }, { sid: (fake) => fake.seededSession, readFailures: { [SESSION_FILE]: { times: Infinity, as: 500 } } });
+});
+
+test('a session file that is not JSON shows as signed out', async () => {
+  await withCard(async (card) => {
+    assert.equal(card.reads[SESSION_FILE], 3);
+    assert.match(card.account(), /Not signed in to Litres\./);
+    assert.deepEqual(card.fake.requests, []);
+  }, { prepare: (fake, sd) => sd.write(SESSION_FILE, 'not json') });
 });
 
 // --- Sign-in -------------------------------------------------------------------
