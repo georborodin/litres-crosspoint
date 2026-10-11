@@ -106,18 +106,18 @@ async function fetchFile(url) {
 }
 
 // The path a request takes on one server: its own, or, with `resolve`, the
-// path for the book picked from that server's list. {path}, {none: true} when
-// the list holds no such book, or {error}.
+// path for what was picked from that server's list. {path}, {none: true} when
+// the list holds nothing to pick, or {error}.
 async function pathOn(server, request) {
   const { resolve } = request;
   if (!resolve) return { path: request.path };
   const listed = await call(server.baseUrl, { method: 'GET', path: resolve.list }, server.sid);
   if (listed.error) return { error: listed.error };
   if (!ok(listed.status)) return { error: 'status ' + listed.status };
-  const books = valueAt(listed.text, 'payload.data');
-  if (!Array.isArray(books)) return { error: 'no payload.data list' };
-  const book = resolve.pick(books);
-  return book ? { path: resolve.path(book) } : { none: true };
+  const payload = valueAt(listed.text, 'payload');
+  if (!payload || !Array.isArray(payload.data)) return { error: 'no payload.data list' };
+  const picked = resolve.pick(payload);
+  return picked ? { path: resolve.path(picked) } : { none: true };
 }
 
 // The request's shape on one server and, with `follow`, what fetching the URL
@@ -137,15 +137,16 @@ async function exchange(server, request, path) {
 // sent to neither server unless both found a book for it.
 async function check(request, production, fake) {
   const where = request.resolve && request.resolve.list;
+  const what = (request.resolve && request.resolve.what) || 'book';
   const productionPath = await pathOn(production, request);
-  if (productionPath.none && request.resolve.optional) return { notCompared: `no book in production's ${where}` };
+  if (productionPath.none && request.resolve.optional) return { notCompared: `no ${what} in production's ${where}` };
   const fakePath = await pathOn(fake, request);
   if (productionPath.error || fakePath.error) {
     const why = (p) => (p.error ? `error (${p.error})` : 'listed');
     return { failure: `could not list ${where}: production ${why(productionPath)}, fake ${why(fakePath)}` };
   }
   if (productionPath.none || fakePath.none) {
-    return { failure: `no suitable book in ${productionPath.none ? 'production' : 'the fake'}'s ${where}, so nothing else was sent` };
+    return { failure: `no suitable ${what} in ${productionPath.none ? 'production' : 'the fake'}'s ${where}, so nothing else was sent` };
   }
   return { production: await exchange(production, request, productionPath.path), fake: await exchange(fake, request, fakePath.path) };
 }

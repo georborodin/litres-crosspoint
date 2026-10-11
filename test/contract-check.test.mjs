@@ -6,7 +6,7 @@ import test, { after } from 'node:test';
 
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
-import { TEXT_BOOK } from '../dev/fake-litres/state.mjs';
+import { AUDIOBOOK, TEXT_BOOK } from '../dev/fake-litres/state.mjs';
 import { REQUESTS, selectRequests } from '../dev/contract-check/registry.mjs';
 import { PRODUCTION, runContractCheck } from '../dev/contract-check/run.mjs';
 import { compareShapes, extractShape } from '../dev/contract-check/shape.mjs';
@@ -208,6 +208,9 @@ test('the registry covers the requests the plugin relies on', () => {
     ['users.me.arts.finished.signed-out', 'GET', '/users/me/arts/finished?art_groups=1&limit=16', false, false],
     ['users.me.arts.archive', 'GET', '/users/me/arts/archive?art_groups=1&limit=16', true, false],
     ['users.me.arts.archive.signed-out', 'GET', '/users/me/arts/archive?art_groups=1&limit=16', false, false],
+    ['users.me.arts.library', 'GET', '/users/me/arts?art_groups=1&limit=100', true, false],
+    ['users.me.arts.archive.library', 'GET', '/users/me/arts/archive?art_groups=1&limit=100', true, false],
+    ['users.me.arts.library.next-page', 'GET', 'from /users/me/arts?art_groups=1&limit=1', true, false],
     ['arts.files.link.unknown-file', 'GET', '/arts/files/2147483647/link?extension=epub', false, false],
     ['arts.files.link.signed-out', 'GET', 'from /users/me/arts?art_groups=1&limit=16', false, false],
     ['arts.files.link', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, true],
@@ -434,9 +437,10 @@ const fileRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/f
 const totalDownloads = (fake) => fake.state.library.reduce((sum, b) => sum + fake.files.downloads(b.id), 0);
 
 // Runs the check against a stand-in for production, with `local` as the fake.
-// Returns the exit status and the output.
-async function checkAgainstStandin({ names, sid, edit = () => {}, local = createFakeLitres() } = {}) {
-  const target = createFakeLitres({ seed: 'production-standin' });
+// `standin` holds options for the stand-in. Returns the exit status and the
+// output.
+async function checkAgainstStandin({ names, sid, edit = () => {}, local = createFakeLitres(), standin = {} } = {}) {
+  const target = createFakeLitres({ seed: 'production-standin', ...standin });
   edit(target);
   await target.listen(0);
   try {
@@ -454,9 +458,9 @@ test('arts.files.link picks the first book the reader can download as EPUB', () 
   const pdf = { art_type: 4, is_drm: false };
   const drm = { art_type: 0, is_drm: true };
   const ok = { art_type: 0, is_drm: false };
-  assert.equal(pick([pdf, drm, ok, { ...ok }]), ok);
-  assert.equal(pick([pdf, drm]), undefined);
-  assert.equal(REQUESTS.find((r) => r.name === 'arts.files.link.signed-out').resolve.pick([drm, ok]), drm);
+  assert.equal(pick({ data: [pdf, drm, ok, { ...ok }] }), ok);
+  assert.equal(pick({ data: [pdf, drm] }), undefined);
+  assert.equal(REQUESTS.find((r) => r.name === 'arts.files.link.signed-out').resolve.pick({ data: [drm, ok] }), drm);
 });
 
 test('a default run requests the first Recent book\'s link without a session, and counts no download', async () => {
@@ -576,4 +580,99 @@ test('a followed link that redirects more than five times, or to something else 
   const notEpub = await followCheck(redirectingLink(0, () => Buffer.from('PK\x03\x04 but not an EPUB at all, padded past thirty bytes')));
   assert.equal(notEpub.status, 1);
   assert.match(notEpub.output, /file at payload\.data\.link: production 200 after 0 redirects, not an EPUB; fake 200 after 0 redirects, not an EPUB/);
+});
+
+// --- The card's library pages ---------------------------------------------------------
+
+const LIBRARY_REQUESTS = ['users.me.arts.library', 'users.me.arts.archive.library', 'users.me.arts.library.next-page'];
+// The library requests a fake received: [path, query, session].
+const libraryRequests = (fake) => fake.requests
+  .filter((r) => r.path.startsWith('/foundation/api/users/me/arts'))
+  .map((r) => [r.path, r.query, r.headers['session-id']]);
+
+// The cursor in the next_page of a fake's first page of one text book.
+async function firstCursor(options, edit = () => {}) {
+  const fake = createFakeLitres(options);
+  edit(fake);
+  await fake.listen(0);
+  try {
+    const res = await fetch(fake.baseUrl + '/users/me/arts?art_groups=1&limit=1', { headers: { 'Session-Id': fake.seededSession } });
+    const { payload } = await res.json();
+    return new URL(payload.pagination.next_page, 'http://cursor.invalid').searchParams.get('after');
+  } finally {
+    await fake.close();
+  }
+}
+
+// An audiobook first in my books, so the first text book sits further on and
+// the stand-in's cursor differs from the fake's.
+function audiobookFirst(fake) {
+  const { library } = fake.state;
+  const at = library.findIndex((b) => b.art_type === AUDIOBOOK && !b.is_archived);
+  library.unshift(...library.splice(at, 1));
+}
+
+test('the card\'s library pages and a next page match, each server paging with its own cursor', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({ names: LIBRARY_REQUESTS, edit: audiobookFirst });
+  assert.equal(status, 0, output);
+  for (const name of LIBRARY_REQUESTS) {
+    assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +production 200 +fake 200 +match \\(\\d+ key paths compared\\)$`, 'm'));
+  }
+  assert.match(output, /^3 requests: 3 match, 0 fail$/m);
+  const cursors = [await firstCursor({ seed: 'production-standin' }, audiobookFirst), await firstCursor()];
+  assert.notEqual(cursors[0], cursors[1]);
+  for (const [fake, cursor] of [[target, cursors[0]], [local, cursors[1]]]) {
+    assert.deepEqual(libraryRequests(fake), [
+      ['/foundation/api/users/me/arts', { art_groups: '1', limit: '100' }, fake.seededSession],
+      ['/foundation/api/users/me/arts/archive', { art_groups: '1', limit: '100' }, fake.seededSession],
+      ['/foundation/api/users/me/arts', { art_groups: '1', limit: '1' }, fake.seededSession],
+      ['/foundation/api/users/me/arts', { art_groups: '1', limit: '100', after: cursor }, fake.seededSession],
+    ]);
+  }
+});
+
+test('with 250 generated books on both servers, the next page of 100 is compared', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({
+    names: ['users.me.arts.library.next-page'],
+    standin: { generatedBooks: 250 },
+    local: createFakeLitres({ generatedBooks: 250 }),
+  });
+  assert.equal(status, 0, output);
+  assert.match(output, /^users\.me\.arts\.library\.next-page +production 200 +fake 200 +match \(\d+ key paths compared\)$/m);
+  for (const fake of [target, local]) {
+    const [, query] = libraryRequests(fake).at(-1);
+    assert.ok(query.after, 'the next page was requested with a cursor');
+  }
+});
+
+test('a production library with one text book leaves the next page not compared, and passes', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({
+    names: ['users.me.arts.library.next-page'],
+    edit: (standin) => {
+      const book = standin.state.library.find((b) => b.art_type === TEXT_BOOK && !b.is_archived);
+      standin.state.library.splice(0, standin.state.library.length, book);
+    },
+  });
+  assert.equal(status, 0, output);
+  assert.match(output, /^users\.me\.arts\.library\.next-page +not compared: no next page in production's \/users\/me\/arts\?art_groups=1&limit=1$/m);
+  assert.match(output, /^1 requests: 0 match, 0 fail, 1 not compared$/m);
+  // Only production's first page was asked for; the fake got nothing.
+  assert.equal(libraryRequests(target).length, 1);
+  assert.deepEqual(libraryRequests(local), []);
+});
+
+test('no cursor reaches the output', async () => {
+  const { status, output, target, local } = await checkAgainstStandin({
+    names: LIBRARY_REQUESTS,
+    standin: { generatedBooks: 250 },
+    local: createFakeLitres({ generatedBooks: 250 }),
+  });
+  assert.equal(status, 0, output);
+  const cursors = [target, local].flatMap((fake) => libraryRequests(fake).map(([, query]) => query.after).filter(Boolean));
+  assert.equal(cursors.length, 2);
+  for (const cursor of cursors) {
+    assert.ok(!output.includes(cursor), 'output contains a cursor');
+    assert.ok(!output.includes(encodeURIComponent(cursor)), 'output contains a cursor');
+  }
+  assert.doesNotMatch(output, /after=/);
 });
