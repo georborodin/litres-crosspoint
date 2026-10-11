@@ -39,6 +39,21 @@ default, at most 100), and the `after` or `before` cursor from its paging links,
 relative to `/foundation` as in production's. Without a valid session it answers 403
 `PermissionMissing`. Any other user owns no books.
 
+### Book files
+
+`GET /arts/files/{file id}/link?extension=epub`, for the `release_file_id` of one of the
+seeded user's books, answers with a link to the book's file under `payload.data.link`.
+As in production, each link counts one download of the book for the user. Without a valid
+session, for a book the user doesn't own, and once the book has used up its downloads, the
+request gets 401 `Unauthorized` and no link. An unknown file id gets 404
+`ResourceNotFoundByID`, with or without a session. The fake has no download limit unless
+a test sets one.
+
+The link is `http://<the request's Host>/files/<token>`, outside `/foundation/api`. It
+needs no session, and serves a small EPUB of the book with its title, its author and one
+invented sentence. The same book always gives the same bytes. A link requested without
+`extension=epub` serves 404, since the fake has no other format.
+
 ### In tests
 
 ```js
@@ -58,6 +73,8 @@ await fake.close();
 - `deviceInterval` and `deviceLifetime`: the device-code poll interval and code lifetime
   in seconds, 5 and 900 as in production. A second poll of a code within the interval
   gets 429, so a test that polls in a loop passes a small interval.
+- `downloadLimit`: how many links a user gets for each book. A further link request for
+  that book gets 401 `Unauthorized`. There is no limit unless you set one.
 
 The object also exposes:
 
@@ -71,6 +88,9 @@ The object also exposes:
   code, as the approval page does. `approve` signs the device in as the seeded user unless
   you pass another user.
 - `oauth.pending()`: the codes awaiting approval, as `{userCode, expiresAt}`, newest last.
+- `files.downloads(bookId, user?)`: how many links the fake issued for a book, to the
+  seeded user unless you pass another. `files.epub(book)`: the bytes it serves for a book,
+  for comparing with a downloaded file.
 - `requests` and `clearRequests()`: the request log, one `{method, path, query, headers}`
   entry per request (header names are lowercase, so read `headers['session-id']`).
 - `router.add(method, path, handler, { session })`: a test-only endpoint.
@@ -129,7 +149,8 @@ web UI or in `config.json` in the plugin folder. Then open the plugin on the rea
 shows a code and a QR code. Scan the QR code with a phone on the same network, or open
 the printed approval page and type the code, and tap Approve. The reader then signs in as
 the seeded user. The link in the QR code uses the address the reader reached the fake
-on, so a phone on the same network can open it.
+on, so a phone on the same network can open it. File links use that address too, so the
+reader downloads books from the same address it reaches the API on.
 
 The reader, the phone and the computer must be on the same network, and the computer's
 firewall must allow incoming connections on the port. Plain HTTP is fine: the reader
@@ -142,6 +163,14 @@ or for one of the lists:
 ```bash
 curl -H 'Session-Id: <seeded session id>' http://<address>:8787/foundation/api/users/me
 curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts/in-progress?art_groups=1&limit=16'
+```
+
+To download a book, take a `release_file_id` from a list, ask for its link, and fetch the
+link without a session:
+
+```bash
+curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/arts/files/<release_file_id>/link?extension=epub'
+curl -o book.epub '<the link under payload.data.link>'
 ```
 
 ## Testing plugin.js
