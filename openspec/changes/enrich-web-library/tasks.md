@@ -4,23 +4,26 @@
 
 Each task follows "Questions for production" in `design.md`. The developer looks at their own responses, for example in a signed-in litres.ru browser session, and shares only field names, value types, counts, and what production shows for them. Nothing else from those responses goes into the repository. No task here requests a file link.
 
-- [ ] 1.1 Reading state: what `is_finished` means, whether `read_percent` is the user's progress, which list-item fields mark a finished book and give the last-read time, whether the books they pick out match the Reading now and Finished lists by count, and whether those lists hold archived books.
+- [x] 1.1 Reading state: what `is_finished` means, whether `read_percent` is the user's progress, which list-item fields mark a finished book and give the last-read time, whether the books they pick out match the Reading now and Finished lists by count, and whether those lists hold archived books.
   - Record the answers in decision 1 and choose source A or B there. Name the fields in decision 7 and in the `fake-litres-api` delta's "Reading state on each book".
   - With source B, add a `contract-check` requirement for the card's two extra list requests at 100 per page, and their rows to the table in decision 8. With source A, remove those rows.
   - If production shows that `read_percent` isn't the user's progress, stop and agree with the developer how the row shows progress before going on.
 
   Done when decision 1 names one source and `openspec validate enrich-web-library --strict` passes.
-- [ ] 1.2 Covers and series: whether `cover_url` is a path or an absolute URL and which host serves it, whether that host serves a cover to a page on another origin with no referrer, what a book without a cover has, whether a smaller size exists at an address derived from `cover_url`, and whether `series[]` carries `name` and `art_order`, null in a series without numbers.
+  - Outcome on 2026-10-12: the developer ran a script that loaded their four lists at 100 per page and printed only field names, value types and counts. "My books" held 20 text books, the archive none, Reading now 2, both in "my books", and Finished none. `read_percent` is the user's progress: 1–99 on the 2 books being read and 0 on the rest. `read_at` held a date on those 2 and null on the rest. `is_finished` was false on all 20, so it doesn't mean the work is complete, but with no finished book it never showed marking one. So the card uses source B. Decisions 1, 7 and 8, the `fake-litres-api` and `contract-check` deltas and the proposal now say so.
+- [x] 1.2 Covers and series: whether `cover_url` is a path or an absolute URL and which host serves it, whether that host serves a cover to a page on another origin with no referrer, what a book without a cover has, whether a smaller size exists at an address derived from `cover_url`, and whether `series[]` carries `name` and `art_order`, null in a series without numbers.
   - Record the cover host in decision 4 as `COVER_HOSTS`' entry, or say that the table stays empty, and the size the card loads.
   - Record in decision 7 what the fake's book without a cover carries, and its cover path.
   - If the host refuses a page on another origin or a request without a referrer, take covers out of this change's deltas, proposal and tasks, as the risk in `design.md` says.
 
   Done when decision 4 says where covers come from and in what size.
-- [ ] 1.3 Details: which requests Litres' web site sends for a book's page and its files, where the annotation, the genre names and the EPUB file's size are, and what status and error type an unknown id gets.
+  - Outcome on 2026-10-12: from anonymous requests to Litres' public catalog, with no session and no file link, and the developer's list items. `cover_url` is a path on all 20 of the developer's books and on 476 public ones. `cdn.litres.ru` serves it to a cross-site image request without a referrer, while `api.litres.ru` answers 404, so `COVER_HOSTS` maps one to the other. The card loads the 100 px WebP size (decision 4). No book without a cover turned up, so the fake's carries null (decision 7). Series entries carry `name`, and `art_order` is null in a series without numbers.
+- [x] 1.3 Details: which requests Litres' web site sends for a book's page and its files, where the annotation, the genre names and the EPUB file's size are, and what status and error type an unknown id gets.
   - Update decision 6, decision 8 and the three deltas when a path differs from `/arts/{id}` or `/arts/{id}/files/grouped`, and name the keys in decision 6.
   - Remove "Questions for production" from `design.md`.
 
   Done when `design.md` has no question left and `openspec validate enrich-web-library --strict` passes.
+  - Outcome on 2026-10-12: from anonymous requests to Litres' public catalog. Both paths are as designed. The annotation is `html_annotation`, the genres `genres[].name`, and the files come in groups. An own-format book's EPUB is a conversion with `extension` `epub`, and an EPUB book's sits in an `epub_book` group with no extension (decision 6). An unknown id gets 404 `ResourceNotFoundByID` on both. Litres' web site renders a book's page on its server, so its own requests couldn't be seen.
 
 ## 2. Fake API
 

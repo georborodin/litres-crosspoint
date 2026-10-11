@@ -21,6 +21,13 @@ The check SHALL fetch the cover of the first book with a cover address in each s
 - **WHEN** the check reports on the cover
 - **THEN** its output holds no cover address, book id or image content
 
+### Requirement: Coverage of the card's reading lists
+The check SHALL send the web UI card's requests for the Reading now and Finished lists, `GET /users/me/arts/in-progress` and `GET /users/me/arts/finished` with `art_groups=1` and `limit=100`, with a session, and compare the responses. Both SHALL be side-effect-free.
+
+#### Scenario: Default run
+- **WHEN** the check runs without named requests
+- **THEN** it sends both list requests at 100 per page to each server with the session, and compares the responses
+
 ### Requirement: Coverage of book details
 The check SHALL send the card's details request and its files request for the first book in each server's Recent list, with a session, and compare each pair of responses. Neither request issues a file link, so both SHALL be side-effect-free.
 
