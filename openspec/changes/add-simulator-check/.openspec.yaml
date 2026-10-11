@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-10-11
+goal: "Tooling between roadmap steps 2 and 3. Depends on: add-sign-in. Scripted,
+  headless runs of the plugin on the CrossPoint simulator."
