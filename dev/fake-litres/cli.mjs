@@ -1,0 +1,40 @@
+// LAN mode: `npm run fake -- --port 8787 [--seed <seed>]`. Listens on every
+// interface so a reader on the same network can use the fake as its API.
+import os from 'node:os';
+import { parseArgs } from 'node:util';
+
+import { BASE_PATH, DEFAULT_SEED, createFakeLitres } from './server.mjs';
+
+const { values } = parseArgs({
+  options: {
+    port: { type: 'string', default: '8787' },
+    seed: { type: 'string', default: DEFAULT_SEED },
+  },
+});
+
+const port = Number(values.port);
+if (!Number.isInteger(port) || port < 0 || port > 65535) {
+  console.error('--port must be a number from 0 to 65535');
+  process.exit(2);
+}
+
+function lanAddresses() {
+  return Object.values(os.networkInterfaces())
+    .flat()
+    .filter((i) => i && i.family === 'IPv4' && !i.internal)
+    .map((i) => i.address);
+}
+
+const fake = createFakeLitres({ seed: values.seed });
+await fake.listen(port, '0.0.0.0');
+
+const addresses = lanAddresses();
+console.log('Fake Litres API (seed "' + values.seed + '")');
+if (addresses.length === 0) console.log('  No LAN address found; only ' + fake.baseUrl + ' works.');
+for (const address of addresses) console.log('  http://' + address + ':' + fake.port + BASE_PATH);
+console.log('Seeded session id: ' + fake.seededSession);
+console.log('Press Ctrl+C to stop.');
+
+const stop = () => fake.close().then(() => process.exit(0));
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
