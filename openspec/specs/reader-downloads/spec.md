@@ -1,0 +1,84 @@
+# reader-downloads Specification
+
+## Purpose
+
+Lets the user download their Litres books to the reader as EPUB files, straight from the reader's book lists, without using up a book's limited downloads on anything but a download the user asked for.
+
+## Requirements
+
+### Requirement: Download on select
+Selecting a book in any of the reader's lists SHALL download it as an EPUB file into the `/Litres` folder on the SD card, creating the folder when it is missing. The reader SHALL say when the download has finished.
+
+#### Scenario: Select a book
+- **WHEN** a signed-in user selects a book in a list
+- **THEN** the reader asks Litres for an EPUB file link for that book, downloads the file into `/Litres`, and says the download finished
+
+#### Scenario: First download
+- **WHEN** the SD card has no `/Litres` folder and the user selects a book
+- **THEN** the reader creates the folder and saves the book in it
+
+#### Scenario: Book already on the reader
+- **WHEN** the user selects a book whose file is already in `/Litres`
+- **THEN** the reader downloads it again and replaces the file
+
+### Requirement: File links only on request
+The reader SHALL ask Litres for a file link only when the user selects a book, and SHALL ask for exactly one link per selection, because Litres counts each link toward the book's download limit.
+
+#### Scenario: Browsing
+- **WHEN** the user opens the lists and moves through them without selecting a book
+- **THEN** no file link is requested
+
+#### Scenario: One selection
+- **WHEN** the user selects a book
+- **THEN** exactly one file link is requested for it
+
+### Requirement: Session only for the link
+The link request SHALL carry the stored session in the `Session-Id` header. The file itself SHALL be fetched from the link without the session or any other header from the plugin, so the session never reaches the host that serves the file.
+
+#### Scenario: Fetching the file
+- **WHEN** the reader fetches a book's file from the link Litres returned
+- **THEN** that request carries no `Session-Id` header
+
+### Requirement: File name from author and title
+The book's file SHALL be named `<author> - <title>.epub`, made safe for the SD card as the firmware does it: characters a file name can't hold become `_`, and a long name is cut at a whole character to fit 100 bytes, keeping `.epub`. Cyrillic and other non-Latin letters SHALL be kept, not transliterated.
+
+#### Scenario: Plain name
+- **WHEN** the user downloads "War and Peace" by Leo Tolstoy
+- **THEN** the file is `/Litres/Leo Tolstoy - War and Peace.epub`
+
+#### Scenario: Cyrillic name
+- **WHEN** the book's title and author are in Cyrillic
+- **THEN** the file name keeps them in Cyrillic
+
+#### Scenario: Characters a file name can't hold
+- **WHEN** the title contains characters such as `?` or `:`
+- **THEN** each of them becomes `_` in the file name
+
+#### Scenario: Long name
+- **WHEN** the author and title together are longer than 100 bytes
+- **THEN** the name is cut at a whole character to fit 100 bytes and still ends in `.epub`
+
+### Requirement: Failed downloads
+When Litres refuses the file link, for example because the book's downloads are used up, or when the file can't be fetched, the reader SHALL say that the download failed, keep any copy of the book already on the SD card, and keep the user signed in.
+
+#### Scenario: Downloads used up
+- **WHEN** Litres refuses the file link because the book has used up its downloads
+- **THEN** the reader says the download failed, and the session file still holds the session
+
+#### Scenario: File can't be fetched
+- **WHEN** Litres returns a link but fetching the file from it fails
+- **THEN** the reader says the download failed, and a copy of the book already in `/Litres` is unchanged
+
+### Requirement: Downloads explained in the README
+The plugin's README SHALL say where downloaded books go and how they are named, that every download, including downloading a book again, uses one of the book's downloads on Litres, and that showing Cyrillic titles in the reader's menus needs an SD-card font that covers Cyrillic.
+
+#### Scenario: Reading the README
+- **WHEN** a user reads the plugin's README
+- **THEN** it names the `/Litres` folder and the file name pattern, says that each download uses one of the book's limited downloads, and says how to get Cyrillic titles to show
+
+### Requirement: Known gaps in the README
+The README SHALL list what the reader can't do: it shows at most 16 books per list and has no search, PDF books are listed but can't be downloaded as EPUB and trying uses up one of their downloads, and DRM-protected books are listed but can't be downloaded.
+
+#### Scenario: Reading the known gaps
+- **WHEN** a user reads the README's known gaps
+- **THEN** they learn about the 16-book lists, the missing search, PDF books and DRM-protected books
