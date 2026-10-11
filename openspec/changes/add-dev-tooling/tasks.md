@@ -41,8 +41,8 @@
 
 ## 6. Integration
 
-- [ ] 6.1 On a fresh clone without installing packages, run `npm test`; verify every test passes.
-- [ ] 6.2 Start the fake in LAN mode and run the contract check with that LAN URL as its target; verify every registered request reports as matching.
+- [x] 6.1 On a fresh clone without installing packages, run `npm test`; verify every test passes.
+- [x] 6.2 Start the fake in LAN mode and run the contract check with that LAN URL as its target; verify every registered request reports as matching.
 
 ## Workflow follow-up
 
