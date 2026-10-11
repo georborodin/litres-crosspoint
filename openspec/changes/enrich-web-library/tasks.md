@@ -105,7 +105,7 @@ Each task follows "Questions for production" in `design.md`. The developer looks
   - a failed request says the details couldn't be loaded and offers Try again, which loads them, and the session file is unchanged;
   - no `book-details.json` or `.part` file is left on the SD card, after details load and after they fail;
   - signing out drops loaded details with the library.
-- [ ] 5.7 Update "Your whole library in the web UI" in `litres/README.md` per design §10 and the README requirement in `web-library`, and bump `litres/manifest.json` to the next minor version. Verify with a test that the README names the five shelves, the four sort orders and **Details**, and says that covers need the browser's internet access and that details use no download, and with `npm test`, which runs the manifest contract test.
+- [x] 5.7 Update "Your whole library in the web UI" in `litres/README.md` per design §10 and the README requirement in `web-library`, and bump `litres/manifest.json` to the next minor version. Verify with a test that the README names the five shelves, the four sort orders and **Details**, and says that covers need the browser's internet access and that details use no download, and with `npm test`, which runs the manifest contract test.
 
 ## 6. Simulator check
 

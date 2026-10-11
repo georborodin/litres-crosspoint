@@ -57,3 +57,23 @@ test('litres/README.md explains the library on the web UI card', async () => {
   }
   assert.match(section, /\*\*Browse Files\*\* right away/);
 });
+
+// The README describes the shelves and the sort orders, the covers, progress
+// and series on each row, and the details, as the card names them.
+test('litres/README.md explains the shelves, the sort orders, covers and details', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const plugin = await readFile(new URL('litres/plugin.js', root), 'utf8');
+  const start = readme.indexOf('## Your whole library in the web UI');
+  const section = readme.slice(start, readme.indexOf('\n## ', start + 1));
+  for (const name of ['All', 'Reading now', 'Not started', 'Finished', 'Archive', 'Recently acquired', 'Recently read',
+    'Title', 'Author', 'Details']) {
+    assert.ok(section.includes('**' + name + '**'), 'the README names ' + name);
+    assert.ok(plugin.includes("'" + name + "'"), 'the card offers ' + name);
+  }
+  // Covers come from Litres to the browser, which needs internet access.
+  assert.match(section, /covers show only when the browser has internet\s+access/);
+  assert.match(section, /hotspot/);
+  assert.match(section, /showing details uses none of the book's downloads/);
+  assert.match(section, /% read/);
+  assert.match(section, /series/);
+});
