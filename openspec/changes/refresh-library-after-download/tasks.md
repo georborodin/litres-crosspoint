@@ -32,7 +32,7 @@ No task here talks to production. The change sends Litres nothing new, and the L
 
 ## 4. The README
 
-- [ ] 4.1 Update "Downloading books" and "Finding sent books on the reader" in `litres/README.md` per design §4, keeping the **Refresh library** steps in one place, and bump `litres/manifest.json` to the next minor version. Verify with tests in `test/manifest.test.mjs`:
+- [x] 4.1 Update "Downloading books" and "Finding sent books on the reader" in `litres/README.md` per design §4, keeping the **Refresh library** steps in one place, and bump `litres/manifest.json` to the next minor version. Verify with tests in `test/manifest.test.mjs`:
   - the part on downloading books says that a book shows in **Library** the next time Library is opened;
   - the web UI section still says "**Browse Files** right away", and says the same of **Library**;
   - the README names **Refresh library**, and doesn't name the marker's file;
