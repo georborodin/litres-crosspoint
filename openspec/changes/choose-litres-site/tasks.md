@@ -14,7 +14,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - the same holds in Reading now, Finished, the archive and a book's details;
   - generated books added by a test have Polish names for litres.pl too;
   - narrators keep their names, and a cover is the same image for every site.
-- [ ] 1.3 Describe the fake's sites in "Fake Litres API" in `docs/development.md`: the six hosts it knows, the fallback, litres.pl's names and `/domains`. Verify that the `curl` lines added there run as written against `npm run fake`.
+- [x] 1.3 Describe the fake's sites in "Fake Litres API" in `docs/development.md`: the six hosts it knows, the fallback, litres.pl's names and `/domains`. Verify that the `curl` lines added there run as written against `npm run fake`.
 
 ## 2. The reader sends the site
 
