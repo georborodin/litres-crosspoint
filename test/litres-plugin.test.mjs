@@ -13,6 +13,7 @@ import { createSdCard } from './harness/sdcard.mjs';
 
 const PLUGIN = new URL('../litres/plugin.js', import.meta.url);
 const MANIFEST = readFileSync(new URL('../litres/device.json', import.meta.url), 'utf8');
+const SHIPPED_CONFIG = readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8');
 const PLUGIN_DIR = '/.crosspoint/plugins/litres';
 const CONFIG_FILE = PLUGIN_DIR + '/config.json';
 const SESSION_FILE = '/.crosspoint/litres-session.json';
@@ -684,6 +685,133 @@ test('a refused write of config.json says so, and leaves the new site where the 
       '/api/plugin-fs 500: SD card write failed. This page tries again the next time it opens.');
     assert.match(card.account(), /Signed in as/);
   }, { sid: (fake) => fake.seededSession, prepare: onFake('www.litres.ru'), refuseWrites: [CONFIG_FILE] });
+});
+
+// The site the card keeps, as it writes it.
+const keep = (site) => JSON.stringify({ site });
+const RESTORED = 'Restored your Litres site, litres.com, after a plugin update set it back to litres.ru.';
+
+test('after a plugin update reset config.json, the card restores the kept site with its API address, and says so', async () => {
+  await withCard(async (card) => {
+    assert.deepEqual(card.writes, [CONFIG_FILE]);
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '0', site: 'litres.com' });
+    assert.equal(card.sd.readText(SITE_FILE), keep('litres.com'));
+    assert.equal(card.el('litres-site').value, 'litres.com');
+    assert.equal(card.el('litres-api').value, 'https://api.litres.com/foundation/api');
+    assert.equal(card.el('litres-site-msg').textContent, RESTORED);
+    assert.match(card.account(), /Not signed in to Litres\./);
+    assert.deepEqual(card.relayed(), []);
+  }, { config: SHIPPED_CONFIG, prepare: (fake, sd) => sd.write(SITE_FILE, keep('litres.com')) });
+});
+
+test('on a test address, the card restores the kept site and keeps the address, before its first request', async () => {
+  let atFirstRequest;
+  await withCard(async (card) => {
+    assert.deepEqual(JSON.parse(atFirstRequest), { api: card.fake.baseUrl, client_id: '7', site: 'litres.com' });
+    assert.deepEqual(card.fake.requests.map((r) => [r.path, r.headers['client-host']]), [['/foundation/api/users/me', 'litres.com']]);
+    assert.match(card.account(), /Signed in as/);
+    assert.equal(card.el('litres-site-msg').textContent, RESTORED);
+  }, {
+    sid: (fake) => fake.seededSession,
+    prepare: (fake, sd) => {
+      onFake('www.litres.ru')(fake, sd);
+      sd.write(SITE_FILE, keep('litres.com'));
+      // config.json as it stands when the fake logs its first request.
+      fake.requests.push = function push(...entries) {
+        atFirstRequest ??= sd.readText(CONFIG_FILE);
+        return Array.prototype.push.apply(this, entries);
+      };
+    },
+  });
+});
+
+test('with no site kept, or one the card doesn\'t offer, the card writes nothing and sends config.json\'s site', async () => {
+  for (const kept of [null, 'not json', '[]', '{}', keep('litres.de'), keep('www.litres.com'), keep(42)]) {
+    await withCard(async (card) => {
+      assert.deepEqual(card.writes, [], String(kept));
+      assert.equal(card.el('litres-site-msg').textContent, '', String(kept));
+      assert.equal(card.el('litres-site').value, 'litres.pl', String(kept));
+      assert.deepEqual(card.fake.requests.map((r) => r.headers['client-host']), ['litres.pl'], String(kept));
+    }, {
+      sid: (fake) => fake.seededSession,
+      prepare: (fake, sd) => {
+        onFake('litres.pl')(fake, sd);
+        if (kept !== null) sd.write(SITE_FILE, kept);
+      },
+    });
+  }
+});
+
+test('a kept site that fails to read once, with no answer or HTTP 500, is read again and restored', async () => {
+  for (const as of ['reject', 500]) {
+    await withCard(async (card) => {
+      assert.equal(card.reads[SITE_FILE], 2, String(as));
+      assert.deepEqual(waits(card), [1000], String(as));
+      assert.equal(card.config().site, 'litres.com', String(as));
+      assert.equal(card.el('litres-site-msg').textContent, RESTORED, String(as));
+    }, {
+      config: SHIPPED_CONFIG,
+      prepare: (fake, sd) => sd.write(SITE_FILE, keep('litres.com')),
+      readFailures: { [SITE_FILE]: { times: 1, as } },
+    });
+  }
+});
+
+test('a kept site that can\'t be read sends nothing and says the settings can\'t be read, until Try again reads it', async () => {
+  await withCard(async (card) => {
+    assert.equal(card.reads[SITE_FILE], 3);
+    assert.match(card.account(), /Could not read the plugin&#39;s settings from the SD card\./);
+    assert.match(card.account(), /<button id="litres-retry">Try again<\/button>/);
+    assert.deepEqual(card.fake.requests, []);
+    assert.deepEqual(card.writes, []);
+    for (const id of ['litres-site', 'litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, true, id);
+    // Once the SD card answers again.
+    card.readFailures[SITE_FILE].times = 0;
+    await card.el('litres-retry').onclick();
+    assert.match(card.account(), /Signed in as/);
+    assert.equal(card.config().site, 'litres.com');
+    assert.deepEqual(card.fake.requests.map((r) => r.headers['client-host']), ['litres.com']);
+    for (const id of ['litres-site', 'litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, false, id);
+  }, {
+    sid: (fake) => fake.seededSession,
+    prepare: (fake, sd) => {
+      onFake('www.litres.ru')(fake, sd);
+      sd.write(SITE_FILE, keep('litres.com'));
+    },
+    readFailures: { [SITE_FILE]: { times: Infinity, as: 500 } },
+  });
+});
+
+test('a refused restore says so, and the card goes on with config.json\'s site, as the reader does', async () => {
+  await withCard(async (card) => {
+    assert.deepEqual(card.writes, [CONFIG_FILE]);
+    assert.equal(card.config().site, 'www.litres.ru');
+    assert.equal(card.el('litres-site').value, 'www.litres.ru');
+    assert.equal(card.el('litres-site-msg').textContent, 'Could not restore your Litres site, litres.com, after a plugin update ' +
+      'set it back to litres.ru: /api/plugin-fs 500: SD card write failed');
+    assert.deepEqual(card.fake.requests.map((r) => r.headers['client-host']), ['www.litres.ru']);
+    assert.match(card.account(), /Signed in as/);
+  }, {
+    sid: (fake) => fake.seededSession,
+    prepare: (fake, sd) => {
+      onFake('www.litres.ru')(fake, sd);
+      sd.write(SITE_FILE, keep('litres.com'));
+    },
+    refuseWrites: [CONFIG_FILE],
+  });
+});
+
+test('without config.json, the card uses the kept site, and Restore default writes it with its API address', async () => {
+  await withCard(async (card) => {
+    assert.match(card.account(), /The plugin's settings hold no valid API address\./);
+    assert.deepEqual(card.writes, []);
+    assert.equal(card.el('litres-site').value, 'litres.com');
+    assert.equal(card.el('litres-site-msg').textContent, '');
+    await card.el('litres-restore').onclick();
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '0', site: 'litres.com' });
+    assert.match(card.account(), /Not signed in to Litres\./);
+    assert.deepEqual(card.fake.requests, []);
+  }, { config: null, prepare: (fake, sd) => sd.write(SITE_FILE, keep('litres.com')) });
 });
 
 // --- Escaping -----------------------------------------------------------------------

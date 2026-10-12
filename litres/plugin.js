@@ -514,6 +514,16 @@
       });
     }
 
+    // The site SITE_FILE keeps: '' when it keeps none, as when the file is
+    // missing, broken or names a site the card doesn't offer. Null when the
+    // file couldn't be read.
+    async function readKeptSite() {
+      const read = await readJsonFile(SITE_FILE);
+      if (read.failed) return null;
+      const site = read.doc && typeof read.doc === 'object' ? read.doc.site : undefined;
+      return siteEntry(site) ? site : '';
+    }
+
     // A request's headers for Litres: `extra`, with the card's site in
     // Client-Host, as the reader sends it.
     const litresHeaders = (extra) => Object.assign({}, extra, { 'Client-Host': settings.site });
@@ -1200,13 +1210,48 @@
     }
 
     el('litres-save').onclick = () => saveApi(el('litres-api').value);
-    el('litres-restore').onclick = () => saveApi(DEFAULTS.api);
+    // The chosen site's own API address.
+    el('litres-restore').onclick = () => saveApi(settings ? siteEntry(settings.site)[2] : DEFAULTS.api);
 
-    // Reads the settings, then shows the account at the address they hold.
+    // Puts the kept site back into the settings file, which a plugin update
+    // replaced, keeping the file's other values: with the site's API address
+    // while the file holds one of production's, and a test address as it is.
+    // Returns what the card says about it. Without a valid address, the site
+    // changes only on the card, and Restore default writes it with its address.
+    async function restoreSite(kept) {
+      const [, label, address] = siteEntry(kept);
+      const was = 'your Litres site, ' + label + ', after a plugin update set it back to ' + siteEntry(settings.site)[1];
+      if (!settings.api) {
+        settings = Object.assign({}, settings, { site: kept });
+        return '';
+      }
+      const updated = Object.assign({}, settings, { site: kept }, isProduction(settings.api) ? { api: address } : {});
+      try {
+        await writeJson(configFile, updated);
+      } catch (e) {
+        // The card goes on with the file's site and address, as the reader does.
+        return 'Could not restore ' + was + ': ' + e.message;
+      }
+      settings = updated;
+      return 'Restored ' + was + '.';
+    }
+
+    // Reads the settings, then the site the card keeps, and puts that site
+    // back into the settings when they differ. Then it shows the account at
+    // the address the settings hold. Nothing goes to Litres until both files
+    // are read.
     async function start() {
-      settings = await readSettings();
+      settings = null;
+      const read = await readSettings();
+      const kept = read ? await readKeptSite() : null;
+      if (!read || kept === null) {
+        showSettings();
+        return showCantRead('Could not read the plugin\'s settings from the SD card.', start);
+      }
+      settings = read;
+      const restored = kept && kept !== settings.site ? await restoreSite(kept) : '';
       showSettings();
-      if (!settings) return showCantRead('Could not read the plugin\'s settings from the SD card.', start);
+      el('litres-site-msg').textContent = restored;
       if (!settings.api) return showNoAddress();
       return showAccount();
     }
