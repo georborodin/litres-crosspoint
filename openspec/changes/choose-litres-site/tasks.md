@@ -74,7 +74,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
 
 ## 4. The contract check
 
-- [ ] 4.1 Add a copy of the six hosts to `dev/contract-check/registry.mjs`, and a `domains` request: `GET /domains`, no session, side-effect-free, with a `lists` option naming the hosts. Have the runner count how many of them production's subdomains include, and fail the request when it falls short, printing only the count (design §9). Verify with tests in `test/contract-check.test.mjs`:
+- [x] 4.1 Add a copy of the six hosts to `dev/contract-check/registry.mjs`, and a `domains` request: `GET /domains`, no session, side-effect-free, with a `lists` option naming the hosts. Have the runner count how many of them production's subdomains include, and fail the request when it falls short, printing only the count (design §9). Verify with tests in `test/contract-check.test.mjs`:
   - against the fake, `domains` matches;
   - against a fake whose `/domains` lacks a host, it fails with "5 of 6", and the output holds no host from the response;
   - a test holds the registry's hosts equal to `SITES` in `litres/plugin.js`.

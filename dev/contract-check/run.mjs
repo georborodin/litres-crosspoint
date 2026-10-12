@@ -47,6 +47,15 @@ function valueAt(text, dotted) {
   return node;
 }
 
+// How many of `hosts` a /domains answer lists among the subdomains of its
+// sites.
+function listedHosts(text, hosts) {
+  const sites = valueAt(text, 'payload.data');
+  const listed = new Set((Array.isArray(sites) ? sites : [])
+    .flatMap((site) => (site && Array.isArray(site.subdomains) ? site.subdomains : [])));
+  return hosts.filter((host) => listed.has(host)).length;
+}
+
 // A ZIP whose first entry is a stored `mimetype` file holding the EPUB media
 // type, as an EPUB starts.
 export function isEpub(start) {
@@ -150,12 +159,13 @@ async function pathOn(server, request) {
   return request.image ? { url: request.image(picked, server.baseUrl) } : { path: resolve.path(picked) };
 }
 
-// The request's shape on one server and, with `follow`, what fetching the URL
-// in a 2xx response gave.
+// The request's shape on one server, with how many of the hosts in `lists`
+// it lists, and with `follow`, what fetching the URL in a 2xx response gave.
 async function exchange(server, request, path) {
   const res = await call(server.baseUrl, { ...request, path }, request.session ? server.sid : '');
   if (res.error) return { error: res.error };
   const shape = extractShape(res.status, res.text);
+  if (request.lists) shape.listed = ok(res.status) ? listedHosts(res.text, request.lists) : 0;
   if (request.follow && ok(res.status)) {
     const url = valueAt(res.text, request.follow);
     shape.file = typeof url === 'string' && url ? await fetchFile(url) : { error: 'no URL', redirects: 0 };
@@ -226,12 +236,15 @@ function report(out, request, result, width) {
     out(`${name}  production ${production.status}  fake ${fake.status}  FAIL: different statuses${sent}`);
     return 'fail';
   }
-  // A followed URL must lead to an EPUB on both servers.
-  const match = diff.match && (!request.follow || !!(production.file?.epub && fake.file?.epub));
+  // A followed URL must lead to an EPUB on both servers, and production must
+  // list every host in `lists`.
+  const match = diff.match && (!request.follow || !!(production.file?.epub && fake.file?.epub)) &&
+    (!request.lists || production.listed === request.lists.length);
   out(`${name}  production ${production.status}  fake ${fake.status}  ${match ? 'match' : 'FAIL'} (${diff.compared} key paths compared)${sent}`);
   if (request.follow) {
     out(`    file at ${request.follow}: production ${describeFile(production.file)}; fake ${describeFile(fake.file)}`);
   }
+  if (request.lists) out(`    ${production.listed} of ${request.lists.length} of the plugin's sites listed`);
   if (diff.notCompared.length) {
     out(`    not compared: ${diff.notCompared.length} key paths below lists production returned empty`);
   }
@@ -245,7 +258,8 @@ function report(out, request, result, width) {
 
 // Runs the check and returns the exit status: 0 when no request fails, 1
 // when one does, 2 when the check refuses to run. Its output holds only
-// request names and paths, statuses, key paths, types, counts and verdicts.
+// request names and paths, statuses, key paths, types, counts and verdicts,
+// and no host production lists.
 export async function runContractCheck({
   target = PRODUCTION,
   sidFile,
