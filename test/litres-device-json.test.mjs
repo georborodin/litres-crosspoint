@@ -8,8 +8,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { PLACEHOLDER_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK, readingState } from '../dev/fake-litres/state.mjs';
-import { createReader, parseManifest } from './harness/device-json.mjs';
-import { MAX_MANIFEST_SIZE, MAX_TOKEN_FILE_SIZE } from './harness/firmware.mjs';
+import { createReader, parseManifest, placeholders } from './harness/device-json.mjs';
+import { LIBRARY_MARKER, MAX_MANIFEST_SIZE, MAX_TOKEN_FILE_SIZE } from './harness/firmware.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
 const CONFIG = readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8');
@@ -364,6 +364,88 @@ test('characters a file name can\'t hold become _, and a long name is cut to 100
     assert.ok(Buffer.byteLength(name) <= 100, Buffer.byteLength(name) + ' bytes');
     assert.ok(name.startsWith('Иван Тургенев - Повесть') && name.endsWith('.epub'), name);
     assert.deepEqual(sd.read(file.dest), fake.files.epub(book));
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+// --- Library ----------------------------------------------------------------------------
+
+// Library lists books from an index it rebuilds on entry while the marker
+// exists. The firmware doesn't create the marker after a plugin's download,
+// so the download's sidecar does.
+
+test('device.json\'s sidecar is the Library marker, the same for every book', () => {
+  const { sidecar } = JSON.parse(MANIFEST).download;
+  assert.equal(sidecar.path, LIBRARY_MARKER);
+  assert.deepEqual(placeholders(sidecar.path), []);
+  // The firmware writes no sidecar without a body.
+  assert.ok(sidecar.body);
+});
+
+test('selecting a book marks Library\'s index stale once the book\'s file is in place', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const [selected] = (await reader.browse({ list: 0 })).items;
+    const writes = [];
+    const { write } = sd;
+    // rename() writes its target through write(), so this sees both.
+    sd.write = (path, data) => {
+      writes.push(path);
+      return write(path, data);
+    };
+    const file = await reader.download(selected);
+    assert.equal(file.status, 200);
+    assert.equal(file.sidecar.path, LIBRARY_MARKER);
+    assert.deepEqual(writes, [file.dest + '.part', file.dest + '.part', file.dest, LIBRARY_MARKER]);
+    assert.ok(sd.exists(LIBRARY_MARKER));
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+test('selecting a book again marks the index again', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const [selected] = (await reader.browse({ list: 0 })).items;
+    await reader.download(selected);
+    // As Library's rebuild does.
+    sd.remove(LIBRARY_MARKER);
+    const again = await reader.download(selected);
+    assert.equal(again.status, 200);
+    assert.ok(sd.exists(LIBRARY_MARKER));
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+test('a download that fails leaves no Library marker', async () => {
+  // Litres refuses the link: the book's downloads are used up.
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const [selected] = (await reader.browse({ list: 0 })).items;
+    const refused = await reader.download(selected);
+    assert.equal(refused.error, 'download failed');
+    assert.equal(refused.hop.status, 401);
+    assert.equal(sd.exists(LIBRARY_MARKER), false);
+    assert.deepEqual(reader.issues, []);
+  }, { downloadLimit: 0 });
+
+  // Litres issues the link, but the file can't be fetched: this reader
+  // reaches the fake at Litres' address only, not at the link's.
+  await withReader(async ({ fake, sd }) => {
+    signedIn(sd, fake.seededSession);
+    const origin = new URL(fake.baseUrl).origin;
+    const reader = createReader({
+      manifest: MANIFEST,
+      sd,
+      pluginDir: PLUGIN_DIR,
+      origins: { 'https://api.litres.ru': origin, [origin]: 'http://127.0.0.1:1' },
+    });
+    const [selected] = (await reader.browse({ list: 0 })).items;
+    const failed = await reader.download(selected);
+    assert.equal(failed.error, 'download failed');
+    assert.equal(failed.hop.status, 200);
+    assert.equal(failed.status, -1);
+    assert.equal(sd.exists(failed.dest), false);
+    assert.equal(sd.exists(LIBRARY_MARKER), false);
     assert.deepEqual(reader.issues, []);
   });
 });
