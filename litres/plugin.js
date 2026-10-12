@@ -23,6 +23,9 @@
     ['litres-tr.com', 'litres-tr.com', 'https://api.litres-tr.com/foundation/api'],
   ];
   const SESSION_FILE = '/.crosspoint/litres-session.json';
+  // Where the card also keeps the chosen site, outside the plugin folder: a
+  // plugin update installs config.json again, and leaves this file alone.
+  const SITE_FILE = '/.crosspoint/litres-site.json';
   const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
   const MAY_STAY_ACTIVE = 'The session may stay active on Litres until you revoke it from your Litres account.';
@@ -141,6 +144,10 @@
   // The entry in SITES for a host, or undefined for one the card doesn't
   // offer.
   const siteEntry = (host) => SITES.find(([known]) => known === host);
+
+  // Whether an API address is one of production's, rather than a test
+  // server's.
+  const isProduction = (api) => SITES.some(([, , address]) => address === api);
 
   // An absolute http(s) URL without a query, fragment or trailing slash, or ''.
   function normalizeApi(value) {
@@ -421,7 +428,8 @@
     // belongs to a library dropped since.
     let library = null;
     let libraryRun = 0;
-    // The session Litres confirmed, which the library's requests carry.
+    // The session Litres confirmed, which the library's requests carry; ''
+    // while the card shows any other account state than signed in.
     let session = '';
     // Book ids waiting to be sent, in order, and the promise of the queue
     // being worked through.
@@ -434,10 +442,16 @@
     let sort = 'acquired';
     let shown = SHOWN;
 
+    const siteOptions = SITES.map(([host, label]) => '<option value="' + host + '">' + label + '</option>').join('');
     container.innerHTML = [
       '<h2>Litres</h2>',
       '<div id="litres-account"></div>',
       '<div id="litres-library"></div>',
+      '<h3>Litres site</h3>',
+      '<p>The Litres site you use. It decides the catalog and the language of authors\' names, on this page and ' +
+        'on the reader, and so the names of the books you download. Choose it before you download.</p>',
+      '<p><select id="litres-site">' + siteOptions + '</select></p>',
+      '<p id="litres-site-msg"></p>',
       '<h3>API address</h3>',
       '<p>Where the plugin sends its Litres requests, on this page and on the reader. Changing it signs you out.</p>',
       '<p><input id="litres-api" type="url" size="40" spellcheck="false"></p>',
@@ -451,6 +465,7 @@
     // Any other account state than signed in hides the library and drops it.
     const showAccountHtml = (html) => {
       el('litres-account').innerHTML = html;
+      session = '';
       dropLibrary();
     };
     const writeJson = (path, value) => api.writeFile(path, b64(JSON.stringify(value)));
@@ -1113,10 +1128,53 @@
     // Settings that couldn't be read are null, and stay locked: saving could
     // overwrite what the file holds, such as the client id.
     function showSettings(message) {
+      el('litres-site').value = settings ? settings.site : DEFAULTS.site;
+      el('litres-site').disabled = !settings;
       el('litres-api').value = settings ? settings.api : '';
       for (const id of ['litres-api', 'litres-save', 'litres-restore']) el(id).disabled = !settings;
       el('litres-settings-msg').textContent = message || '';
     }
+
+    // Saves a site chosen on the card: first in SITE_FILE, then in the
+    // settings file, which the reader reads. The card copies SITE_FILE into
+    // the settings file as it opens, so the latest choice wins even when the
+    // second write fails. While the settings hold one of production's
+    // addresses, the site's own goes in with it; a test address stays. The
+    // session stays, and the library goes, so it never shows another site's
+    // names.
+    async function chooseSite(host) {
+      const entry = siteEntry(host);
+      if (!settings || !entry || host === settings.site) {
+        el('litres-site').value = settings ? settings.site : DEFAULTS.site;
+        return;
+      }
+      const [, label, address] = entry;
+      const before = siteEntry(settings.site)[1];
+      const failed = (message) => {
+        el('litres-site').value = settings.site;
+        el('litres-site-msg').textContent = message;
+      };
+      try {
+        await writeJson(SITE_FILE, { site: host });
+      } catch (e) {
+        return failed('Could not save your Litres site: ' + e.message);
+      }
+      const updated = Object.assign({}, settings, { site: host }, isProduction(settings.api) ? { api: address } : {});
+      try {
+        await writeJson(configFile, updated);
+      } catch (e) {
+        return failed('Could not save ' + label + ' in the plugin\'s settings: ' + e.message +
+          '. This page tries again the next time it opens.');
+      }
+      settings = updated;
+      showSettings();
+      dropLibrary();
+      if (session) offerLibrary(session);
+      el('litres-site-msg').textContent = 'Books already on the reader keep the names they got on ' + before + ', so this ' +
+        'page won\'t mark them as on the reader, and sending one again makes a second copy and uses another download.';
+    }
+
+    el('litres-site').onchange = () => chooseSite(el('litres-site').value);
 
     async function saveApi(value) {
       if (!settings) return;
