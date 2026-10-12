@@ -1,4 +1,4 @@
 schema: spec-driven
 created: 2026-10-11
-goal: "Roadmap 5/5. Depends on: add-web-library and the Litres OAuth client.
-  Real client, production check, user docs, catalog entry."
+goal: "Roadmap 6/6. Depends on: add-web-library, choose-litres-site and the
+  Litres OAuth client. Real client, production check, user docs, catalog entry."

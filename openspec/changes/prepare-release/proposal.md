@@ -33,4 +33,4 @@ These paths will exist once the earlier roadmap changes are archived:
 
 ## Roadmap position
 
-Step 5 of 5. Depends on `add-web-library` and on the Litres OAuth client. The client swap can land earlier if the client arrives sooner.
+Step 6 of 6. Depends on `add-web-library`, on `choose-litres-site` and on the Litres OAuth client. The client swap can land earlier if the client arrives sooner.
