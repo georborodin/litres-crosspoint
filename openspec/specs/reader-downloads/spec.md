@@ -40,7 +40,7 @@ The link request SHALL carry the stored session in the `Session-Id` header. The 
 - **THEN** that request carries no `Session-Id` header
 
 ### Requirement: File name from author and title
-The book's file SHALL be named `<author> - <title>.epub`, made safe for the SD card as the firmware does it: characters a file name can't hold become `_`, and a long name is cut at a whole character to fit 100 bytes, keeping `.epub`. Cyrillic and other non-Latin letters SHALL be kept, not transliterated.
+The book's file SHALL be named `<author> - <title>.epub`, made safe for the SD card as the firmware does it: characters a file name can't hold become `_`, and a long name is cut at a whole character to fit 100 bytes, keeping `.epub`. Cyrillic and other non-Latin letters SHALL be kept, not transliterated. The author SHALL be the book's first listed person, named as Litres gives it for the chosen Litres site.
 
 #### Scenario: Plain name
 - **WHEN** the user downloads "War and Peace" by Leo Tolstoy
@@ -58,6 +58,10 @@ The book's file SHALL be named `<author> - <title>.epub`, made safe for the SD c
 - **WHEN** the author and title together are longer than 100 bytes
 - **THEN** the name is cut at a whole character to fit 100 bytes and still ends in `.epub`
 
+#### Scenario: Author's name on another site
+- **WHEN** the chosen site is litres.com, and Litres gives the author's name in Latin letters there and in Cyrillic on litres.ru
+- **THEN** the file name holds the name Litres gives for litres.com, and the title as it is on every site
+
 ### Requirement: Failed downloads
 When Litres refuses the file link, for example because the book's downloads are used up, or when the file can't be fetched, the reader SHALL say that the download failed, keep any copy of the book already on the SD card, and keep the user signed in.
 
@@ -70,11 +74,11 @@ When Litres refuses the file link, for example because the book's downloads are 
 - **THEN** the reader says the download failed, and a copy of the book already in `/Litres` is unchanged
 
 ### Requirement: Downloads explained in the README
-The plugin's README SHALL say where downloaded books go and how they are named, that every download, including downloading a book again, uses one of the book's downloads on Litres, and that showing Cyrillic titles in the reader's menus needs an SD-card font that covers Cyrillic.
+The plugin's README SHALL say where downloaded books go and how they are named, that the author's name in a file name follows the chosen Litres site, that every download, including downloading a book again, uses one of the book's downloads on Litres, and that showing Cyrillic titles in the reader's menus needs an SD-card font that covers Cyrillic.
 
 #### Scenario: Reading the README
 - **WHEN** a user reads the plugin's README
-- **THEN** it names the `/Litres` folder and the file name pattern, says that each download uses one of the book's limited downloads, and says how to get Cyrillic titles to show
+- **THEN** it names the `/Litres` folder and the file name pattern, says that the author's name follows the chosen Litres site, says that each download uses one of the book's limited downloads, and says how to get Cyrillic titles to show
 
 ### Requirement: Known gaps in the README
 The README SHALL list what the reader can't do: it shows at most 16 books per list and has no search, PDF books are listed but can't be downloaded as EPUB and trying uses up one of their downloads, and DRM-protected books are listed but can't be downloaded.
