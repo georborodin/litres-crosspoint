@@ -58,7 +58,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - with `#litres-dev`, saving `https://api.litres.com/foundation/api` over `https://api.litres.ru/foundation/api` keeps the session file, and saving a fake's address over production's clears it;
   - with `#litres-dev`, the existing tests for saving, restoring and refusing an address pass as before;
   - adding or removing the hash shows or hides the editor without another request to the fake or the SD card.
-- [ ] 3.5 Write "Your Litres site" in `litres/README.md`, after "Signing in", and replace "API address" with a pointer to `docs/development.md`. Give `docs/development.md` an "API address" section covering:
+- [x] 3.5 Write "Your Litres site" in `litres/README.md`, after "Signing in", and replace "API address" with a pointer to `docs/development.md`. Give `docs/development.md` an "API address" section covering:
   - the six sites' addresses;
   - `#litres-dev` and the notice;
   - that choosing a site keeps a test address;
