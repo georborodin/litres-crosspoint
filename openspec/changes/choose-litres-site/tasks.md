@@ -42,7 +42,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - a refused write of the kept file changes nothing and says so;
   - a refused write of `config.json` says so and leaves the kept file holding the new site;
   - with the settings file unreadable three times, the setting is disabled.
-- [ ] 3.3 At start, read `/.crosspoint/litres-site.json` after `config.json`, with the same tries and waits, and restore the kept site as design §5 describes, before any Litres request. Verify with tests:
+- [x] 3.3 At start, read `/.crosspoint/litres-site.json` after `config.json`, with the same tries and waits, and restore the kept site as design §5 describes, before any Litres request. Verify with tests:
   - with `config.json` at its defaults, signed out, and `litres.com` kept, `config.json` holds `litres.com` and `https://api.litres.com/foundation/api`, and the card shows the "Restored" message;
   - with the fake's address and `litres.com` kept, `config.json` holds `litres.com` and still the fake's address before the first request to the fake, and that first request carries `client-host: litres.com`;
   - a missing kept file, one that isn't JSON, or one holding a host the card doesn't offer leads to no write;
