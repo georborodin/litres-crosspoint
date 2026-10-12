@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-10-12
+goal: "Roadmap 5/6. Depends on: add-web-library. Readers pick the Litres site
+  they shop on; the API address becomes developer-only."
