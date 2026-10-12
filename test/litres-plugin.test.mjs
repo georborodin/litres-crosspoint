@@ -186,7 +186,8 @@ test('the card sends the site config.json holds in Client-Host, and litres.ru fo
     ['www.litres.com', 'www.litres.ru'], ['', 'www.litres.ru'], [42, 'www.litres.ru'], [undefined, 'www.litres.ru']]) {
     await withCard(async (card) => {
       assert.match(card.account(), /Signed in as/, String(site));
-      assert.deepEqual(card.fake.requests.map((r) => [r.path, r.headers['client-host']]), [['/foundation/api/users/me', sent]], String(site));
+      assert.deepEqual(card.fake.requests.map((r) => [r.path, r.headers['client-host']]), [['/foundation/api/users/me', sent]],
+        String(site));
     }, {
       sid: (fake) => fake.seededSession,
       prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl, client_id: '0', site })),
@@ -203,9 +204,9 @@ test('a settings file that is missing or holds no valid address sends nothing, u
       const what = hash + ' ' + String(config);
       await withCard(async (card) => {
         // Saving an address is up to the editor, under #litres-dev.
-        const offer = hash ? 'Save one below, or press Restore default to use Litres&#39; own.'
-          : 'Press Restore default below to use Litres&#39; own.';
-        assert.equal(card.account(), '<p>The plugin\'s settings hold no valid API address. ' + offer.replace(/&#39;/g, '\'') + '</p>', what);
+        const offer = hash ? 'Save one below, or press Restore default to use Litres\' own.'
+          : 'Press Restore default below to use Litres\' own.';
+        assert.equal(card.account(), '<p>The plugin\'s settings hold no valid API address. ' + offer + '</p>', what);
         assert.match(card.address(), /<button id="litres-restore">Restore default<\/button>/, what);
         assert.equal(/id="litres-api"/.test(card.address()), !!hash, what);
         assert.doesNotMatch(card.address(), /using a test server/, what);
@@ -216,8 +217,8 @@ test('a settings file that is missing or holds no valid address sends nothing, u
         assert.deepEqual(card.fake.requests, [], what);
         // Restore default writes production's address, keeping the file's client id.
         await card.el('litres-restore').onclick();
-        assert.deepEqual(card.config(), { api: PRODUCTION, client_id: config && config.includes('"7"') ? '7' : '0', site: 'www.litres.ru' },
-          what);
+        const clientId = config && config.includes('"7"') ? '7' : '0';
+        assert.deepEqual(card.config(), { api: PRODUCTION, client_id: clientId, site: 'www.litres.ru' }, what);
         assert.match(card.account(), /Not signed in to Litres\./, what);
         assert.equal(card.session(), '{}', what);
         assert.deepEqual(card.fake.requests, [], what);
@@ -641,7 +642,7 @@ test('signed out on production, choosing litres.com saves it with its own API ad
   });
 });
 
-test('on a test address, choosing litres.pl saves it where the card keeps it first, keeps the address, the client and the session, and warns', async () => {
+test('on a test address, choosing litres.pl keeps it first, keeps the address, client and session, and warns', async () => {
   await withCard(async (card) => {
     assert.match(card.account(), /Signed in as/);
     const account = card.account();
@@ -861,7 +862,9 @@ test('on any of production\'s six addresses, the card shows nothing about the AP
 });
 
 test('any other address shows as a test server, with Restore default and no field to change it', async () => {
-  for (const api of [(fake) => fake.baseUrl, () => 'https://api.litres.de/foundation/api', () => 'https://api.litres.ru/foundation/api/v2']) {
+  const addresses = [(fake) => fake.baseUrl, () => 'https://api.litres.de/foundation/api',
+    () => 'https://api.litres.ru/foundation/api/v2'];
+  for (const api of addresses) {
     await withCard(async (card) => {
       assert.equal(card.address(), notice(api(card.fake)));
     }, { prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: api(fake), client_id: '0', site: 'www.litres.ru' })) });
