@@ -785,6 +785,7 @@ to the fake:
 | `arts.files.link` | the reader's file-link request for one of your books, with your session, then the file; only when you name it (see below) |
 | `auth.logout.signed-out` | `POST /auth/logout` without `Session-Id` |
 | `oauth.authorize-device.unknown-client` | `POST /oauth/authorize-device` with `client_id=1`, a client neither server registers |
+| `domains` | `GET /domains` without `Session-Id`, the list of Litres' sites, which must hold each site the plugin offers |
 
 Sign-out is never sent with your session, because it would end that session. A
 successful device-code sign-in isn't checked until Litres registers the plugin's OAuth
