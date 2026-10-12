@@ -18,15 +18,19 @@ The check SHALL send `GET /domains` without a session to both servers and compar
 - **THEN** they fail if the hosts the check confirms differ from the hosts the web UI card offers
 
 ### Requirement: Requests for a chosen site
-The check SHALL send every request to both servers with `Client-Host` set to the plugin's default site, `www.litres.ru`, unless the developer names another of the plugin's six sites for the run. It SHALL refuse a site the plugin doesn't offer before contacting any server.
+The check SHALL send every request to both servers with `Client-Host` set to the plugin's default site, `www.litres.ru`, unless the developer names another of the plugin's six sites for the run. With a site named, it SHALL target that site's API address instead of `https://api.litres.ru/foundation/api`, unless the developer passes another target. It SHALL refuse a site the plugin doesn't offer before contacting any server.
 
 #### Scenario: Default site
 - **WHEN** the developer runs the check without naming a site
-- **THEN** every request to both servers carries `Client-Host: www.litres.ru`
+- **THEN** production's requests go to `https://api.litres.ru/foundation/api`, and every request to both servers carries `Client-Host: www.litres.ru`
 
 #### Scenario: Another site
 - **WHEN** the developer names litres.com for a run
-- **THEN** every request to both servers carries `Client-Host: litres.com`, the developer's session included
+- **THEN** production's requests go to `https://api.litres.com/foundation/api`, and every request to both servers carries `Client-Host: litres.com`, the developer's session included
+
+#### Scenario: A site and a target
+- **WHEN** the developer names litres.com and passes the fake's base URL as the target
+- **THEN** the requests go to that URL and carry `Client-Host: litres.com`
 
 #### Scenario: A site the plugin doesn't offer
 - **WHEN** the developer names `litres.de`
