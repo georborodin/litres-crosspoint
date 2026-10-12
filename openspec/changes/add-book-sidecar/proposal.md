@@ -11,6 +11,7 @@ CrossPoint has a convention for this, the book metadata sidecar: a small flat JS
 - When the reader downloads a book, `device.json` writes a sidecar next to it with the book's Litres art id and file id under namespaced keys, such as `litres_art_id` and `litres_file_id`. The download template only sees the fields the catalog maps, and the art id isn't one of them today. It comes in through an item field the download doesn't otherwise use.
 - When the web UI card sends a book, it writes the same sidecar.
 - When the card loads the library, it writes the sidecar for each book on the reader that has none, so books downloaded before this change get one too.
+- The card tells which books are on the reader by the art id in their sidecars, not only by file name. A book then stays marked as on the reader after a switch to another Litres site (`choose-litres-site`) changes its author's name, and with it the file name.
 - The ids are written as JSON strings, because the firmware substitutes a float or a boolean as empty text.
 - The README says what the sidecar holds, and that a KOSync server receives it when "Send Document Metadata" is on.
 
