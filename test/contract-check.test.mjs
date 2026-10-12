@@ -728,7 +728,18 @@ test('an empty Recent list in production leaves the details requests not compare
 test('the card\'s cover address: production\'s on Litres\' cover host, any other on its own, as the card builds it', () => {
   const production = 'https://api.litres.ru/foundation/api';
   const fake = 'http://127.0.0.1:8787/foundation/api';
-  assert.deepEqual(COVER_HOSTS, { 'https://api.litres.ru': 'https://cdn.litres.ru' });
+  // Every site's API address has its covers on litres.ru's cover host.
+  assert.deepEqual(COVER_HOSTS, {
+    'https://api.litres.ru': 'https://cdn.litres.ru',
+    'https://api.litres.com': 'https://cdn.litres.ru',
+    'https://api.litres.pl': 'https://cdn.litres.ru',
+    'https://api.litres.az': 'https://cdn.litres.ru',
+    'https://api.litres.uz': 'https://cdn.litres.ru',
+    'https://api.litres-tr.com': 'https://cdn.litres.ru',
+  });
+  for (const site of ['litres.com', 'litres.pl', 'litres.az', 'litres.uz', 'litres-tr.com']) {
+    assert.equal(coverAddress('/pub/c/cover/123.jpg', `https://api.${site}/foundation/api`), 'https://cdn.litres.ru/pub/c/cover_100/123.webp');
+  }
   assert.equal(coverAddress('/pub/c/cover/123.jpg', production), 'https://cdn.litres.ru/pub/c/cover_100/123.webp');
   assert.equal(coverAddress('/pub/c/cover/123.png', production), 'https://cdn.litres.ru/pub/c/cover_100/123.webp');
   assert.equal(coverAddress('/pub/c/cover/123.jpg', fake), 'http://127.0.0.1:8787/pub/c/cover_100/123.webp');
