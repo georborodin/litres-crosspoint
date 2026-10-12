@@ -70,8 +70,13 @@ Each list shows its first 16 books. Back from a list returns to the four lists.
 
 Select a book in any list to download it. The reader saves it as an EPUB file in the
 `/Litres` folder on the SD card, which it creates the first time, and says when the
-download is complete. Open the book from **Browse Files** on the home screen, in the
-Litres folder.
+download is complete. The book shows in **Library** on the home screen the next time you
+open Library, and in **Browse Files**, in the Litres folder.
+
+If Library doesn't list a book that is on the SD card, refresh it: open Library, move down
+to any book, hold the button that opens it, and choose **Refresh library**. Holding the
+button while the tabs at the top are selected reverses the sort instead. On a touch screen,
+tap the refresh button at the top.
 
 Each file is named after the book's author and title, such as
 **Leo Tolstoy - War and Peace.epub**. Characters a file name can't hold, such as `?` or
@@ -183,11 +188,9 @@ Every text book is listed, but some have no Send button and say why instead:
 
 ### Finding sent books on the reader
 
-Sent books show in **Browse Files** right away, in the Litres folder. **Library** lists them
-only once it rebuilds its index. To rebuild it, open Library, move down to any book, hold the
-button that opens it, and choose **Refresh library**. Holding the button while the tabs at
-the top are selected reverses the sort instead. On a touch screen, tap the refresh button at
-the top.
+Sent books show in **Browse Files** right away, in the Litres folder, and in **Library** the
+next time you open Library. If Library doesn't list one, choose **Refresh library** as
+[Downloading books](#downloading-books) describes.
 
 ## Russian titles
 
