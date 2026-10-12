@@ -48,10 +48,17 @@ function nextCursor(payload) {
 }
 
 // A copy of the web UI card's cover address (litres/plugin.js, COVER_HOSTS
-// and coverAddress), which a test keeps in step with the card. Production's
+// and coverAddress), which a test keeps in step with the card. Every site's
 // cover paths are served by Litres' cover host, and any other API address
 // serves its own. A cover path becomes the 100 px WebP the card shows.
-export const COVER_HOSTS = { 'https://api.litres.ru': 'https://cdn.litres.ru' };
+export const COVER_HOSTS = {
+  'https://api.litres.ru': 'https://cdn.litres.ru',
+  'https://api.litres.com': 'https://cdn.litres.ru',
+  'https://api.litres.pl': 'https://cdn.litres.ru',
+  'https://api.litres.az': 'https://cdn.litres.ru',
+  'https://api.litres.uz': 'https://cdn.litres.ru',
+  'https://api.litres-tr.com': 'https://cdn.litres.ru',
+};
 
 // The address the card loads a book's cover from, or '' for none: an
 // absolute http(s) URL as it is, or a path on the API address's cover host.

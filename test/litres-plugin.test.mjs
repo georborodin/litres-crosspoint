@@ -29,7 +29,8 @@ const IDS = [
 const SPEEDUP = 100;
 
 // Renders the card against a fake. The SD card starts with config.json
-// pointing at the fake (or `config`, or none when `config` is null) and,
+// pointing at the fake with litres.ru (or `config`, or none when `config` is
+// null) and,
 // when `sid(fake)` gives one, a session file holding it; `prepare(fake, sd)`
 // runs before the card renders. `events` records, in order, each relay()
 // answer as {relay: url, body, status, retryAfter} and each wait the card
@@ -42,7 +43,8 @@ async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = 
   await fake.listen(0);
   const sd = createSdCard();
   if (config !== null) {
-    sd.write(CONFIG_FILE, typeof config === 'string' ? config : JSON.stringify(config || { api: fake.baseUrl, client_id: '0' }));
+    sd.write(CONFIG_FILE, typeof config === 'string' ? config
+      : JSON.stringify(config || { api: fake.baseUrl, client_id: '0', site: 'www.litres.ru' }));
   }
   if (sid) sd.write(SESSION_FILE, JSON.stringify({ sid: sid(fake) }));
   if (prepare) await prepare(fake, sd);
@@ -161,6 +163,19 @@ test('a session Litres rejects shows the card as signed out', async () => {
   });
 });
 
+test('the card sends the site config.json holds in Client-Host, and litres.ru for one it doesn\'t offer or none', async () => {
+  for (const [site, sent] of [['litres.com', 'litres.com'], ['litres-tr.com', 'litres-tr.com'], ['litres.de', 'www.litres.ru'],
+    ['www.litres.com', 'www.litres.ru'], ['', 'www.litres.ru'], [42, 'www.litres.ru'], [undefined, 'www.litres.ru']]) {
+    await withCard(async (card) => {
+      assert.match(card.account(), /Signed in as/, String(site));
+      assert.deepEqual(card.fake.requests.map((r) => [r.path, r.headers['client-host']]), [['/foundation/api/users/me', sent]], String(site));
+    }, {
+      sid: (fake) => fake.seededSession,
+      prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl, client_id: '0', site })),
+    });
+  }
+});
+
 // --- Settings and a session the card can't read --------------------------------------
 
 test('a settings file that is missing or holds no valid address sends nothing, until an address is saved', async () => {
@@ -174,7 +189,8 @@ test('a settings file that is missing or holds no valid address sends nothing, u
       assert.deepEqual(card.fake.requests, [], String(config));
       // Restore default writes production's address, keeping the file's client id.
       await card.el('litres-restore').onclick();
-      assert.deepEqual(card.config(), { api: PRODUCTION, client_id: config && config.includes('"7"') ? '7' : '0' }, String(config));
+      assert.deepEqual(card.config(), { api: PRODUCTION, client_id: config && config.includes('"7"') ? '7' : '0', site: 'www.litres.ru' },
+        String(config));
       assert.match(card.account(), /Not signed in to Litres\./, String(config));
       assert.equal(card.session(), '{}', String(config));
       assert.deepEqual(card.fake.requests, [], String(config));
@@ -353,7 +369,7 @@ test('after a 429 the card waits at least Retry-After, then keeps polling', asyn
       };
       for (const path of ['/oauth/authorize-device', '/oauth/token']) fake.router.add('POST', '/proxy' + path, proxy(path));
       fake.router.add('GET', '/proxy/users/me', proxy('/users/me'));
-      sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/proxy', client_id: '0' }));
+      sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/proxy', client_id: '0', site: 'www.litres.ru' }));
     },
   });
 });
@@ -478,7 +494,7 @@ test('saving an address writes config.json, signs out, and later sign-ins go the
       assert.match(card.account(), /Signed in as/);
       card.el('litres-api').value = ' ' + other.baseUrl + '/ ';
       await card.el('litres-save').onclick();
-      assert.deepEqual(card.config(), { api: other.baseUrl, client_id: '0' });
+      assert.deepEqual(card.config(), { api: other.baseUrl, client_id: '0', site: 'www.litres.ru' });
       assert.equal(card.session(), '{}');
       assert.equal(card.el('litres-api').value, other.baseUrl);
       assert.match(card.el('litres-settings-msg').textContent, /^Saved\./);
@@ -501,7 +517,7 @@ test('saving an address writes config.json, signs out, and later sign-ins go the
 test('Restore default writes production\'s address and keeps the other settings', async () => {
   await withCard(async (card) => {
     await card.el('litres-restore').onclick();
-    assert.deepEqual(card.config(), { api: PRODUCTION, client_id: '7', extra: 'kept' });
+    assert.deepEqual(card.config(), { api: PRODUCTION, client_id: '7', extra: 'kept', site: 'www.litres.ru' });
     assert.equal(card.el('litres-api').value, PRODUCTION);
     assert.equal(card.session(), '{}');
   }, {
@@ -556,7 +572,7 @@ function hostileDeviceCode(fake, sd, data) {
   fake.router.add('POST', '/hostile/oauth/authorize-device', () => ({
     data: { device_code: 'd', interval: 5, expires_in: 900, ...data },
   }));
-  sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/hostile', client_id: '0' }));
+  sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/hostile', client_id: '0', site: 'www.litres.ru' }));
 }
 
 test('the user code and the link are escaped', async () => {
