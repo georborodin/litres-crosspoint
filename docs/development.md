@@ -117,8 +117,9 @@ and the generated book whose cover the fake doesn't serve get 404.
 ### Sites
 
 Litres runs several sites, and production takes a request's site from its `Client-Host`
-header. The fake knows the six the plugin offers, by the hosts Litres expects there:
-`www.litres.ru`, `litres.com`, `litres.pl`, `litres.az`, `litres.uz` and `litres-tr.com`.
+header. The fake knows the six the plugin offers, by the hosts Litres expects in that
+header: `www.litres.ru`, `litres.com`, `litres.pl`, `litres.az`, `litres.uz` and
+`litres-tr.com`.
 A host written with its scheme, such as `https://litres.pl`, counts as the host. A request
 without the header, or with a host the fake doesn't know, such as `www.litres.com`, gets
 litres.ru's answer, as production does.
@@ -232,8 +233,8 @@ Seeded session id: 472c72de7712ef198c6e7672ff318f3d
 
 Set the plugin's API address to one of the printed base URLs on the plugin's card, with the
 web UI's Settings page opened as `/settings#litres-dev` (see "API address"). Then open the
-plugin on the reader. It shows a code and a QR code. Scan the QR code with a phone on the same network, or open
-the printed approval page and type the code, and tap Approve. The reader then signs in as
+plugin on the reader. It shows a code and a QR code. Scan the QR code with a phone on the
+same network, or open the printed approval page and type the code, and tap Approve. The reader then signs in as
 the seeded user. The link in the QR code uses the address the reader reached the fake
 on, so a phone on the same network can open it. File links use that address too, so the
 reader downloads books from the same address it reaches the API on.
@@ -598,9 +599,10 @@ lists. Return on a book downloads it.
 For the web UI, open **File Transfer** on the home screen (Down three times, then
 Return), then **Create Hotspot** (Down, Down, Return). Then open
 `http://127.0.0.1:8080/settings` in your browser; the Litres card is at the bottom of the
-page, and **Show my books** loads the library on it. `http://127.0.0.1:8080/settings#litres-dev`
-also shows the card's API address (see "API address"). Set `CROSSPOINT_SIM_HTTP_PORT` to
-move the web UI off port 8080; its WebSocket then uses the port after it.
+page, and **Show my books** loads the library on it.
+`http://127.0.0.1:8080/settings#litres-dev` also shows the card's API address (see "API
+address"). Set `CROSSPOINT_SIM_HTTP_PORT` to move the web UI off port 8080; its WebSocket
+then uses the port after it.
 
 The fake's SD card is `sd/fake/fs_` in the cache. Books downloaded on the reader and books
 sent from the card both land in `sd/fake/fs_/Litres`. A sign-in survives restarts, because the command hands the stored
@@ -700,9 +702,9 @@ because a key came too early; its screenshots and log show where it stopped.
 The simulator's web server now and then mishandles the page's first requests: the card's
 script never arrives, the card can't read its settings, the site it keeps or its session,
 or its first relay fails. So the check loads the page once more when the card isn't ready
-after 10 seconds, rendered with the fake's address and its session checked, and says so. The check's
-simulator sends every request but those to the fake to a closed proxy, so the check never
-reaches Litres.
+after 10 seconds, rendered with the fake's address and its session checked, and says so.
+The check's simulator sends every request but those to the fake to a closed proxy, so the
+check never reaches Litres.
 
 Later in a step, the web server can also lose a request's query or form fields when the
 request arrives just as the simulator restarts its WebSocket server, which it does after
