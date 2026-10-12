@@ -21,6 +21,11 @@ export const MAX_API_RESPONSE = 48 * 1024;
 export const MAX_BROWSE_RESPONSE = 1024 * 1024;
 export const MAX_PAGE_SIZE = 16;
 
+// LibraryBuilder.cpp: the marker that says Library's index is stale, which a
+// successful build deletes. LibraryListActivity.cpp: Library rebuilds the
+// index on entry while the marker exists. Nothing reads what it holds.
+export const LIBRARY_MARKER = '/.crosspoint/library.dirty';
+
 // ProtectedPaths.h: credential stores no plugin may read or write.
 const SENSITIVE_FILES = ['/.crosspoint/wifi.json', '/.crosspoint/opds.json', '/.crosspoint/koreader.json'];
 

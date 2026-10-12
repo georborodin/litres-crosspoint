@@ -4,7 +4,7 @@ No task here talks to production. The change sends Litres nothing new, and the L
 
 ## 1. The firmware's marker
 
-- [ ] 1.1 Add `LIBRARY_MARKER = '/.crosspoint/library.dirty'` to `test/harness/firmware.mjs`, with a comment citing `LibraryBuilder.cpp` (the marker's path, deleted by a successful build) and `LibraryListActivity.cpp` (Library rebuilds on entry while it exists). Add those two files to "Re-checking against newer firmware" in `docs/development.md`, and say what to look for there (design §8). Verify:
+- [x] 1.1 Add `LIBRARY_MARKER = '/.crosspoint/library.dirty'` to `test/harness/firmware.mjs`, with a comment citing `LibraryBuilder.cpp` (the marker's path, deleted by a successful build) and `LibraryListActivity.cpp` (Library rebuilds on entry while it exists). Add those two files to "Re-checking against newer firmware" in `docs/development.md`, and say what to look for there (design §8). Verify:
   - a test in `test/harness.test.mjs` that `isPluginPath(LIBRARY_MARKER)` holds, so both the sidecar and `api.writeFile` may write it;
   - both files exist at the pin, in the simulator's firmware checkout;
   - `npm test` passes, including the test that the docs name the pinned commit.
