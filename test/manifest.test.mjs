@@ -114,3 +114,43 @@ test('litres/README.md explains the shelves, the sort orders, covers and details
   assert.match(section, /% read/);
   assert.match(section, /series/);
 });
+
+// The README describes the Litres site setting after "Signing in": the six
+// sites, the API address the plugin then talks to, what the site decides,
+// when to choose it, and what a plugin update does to the choice.
+test('litres/README.md explains the Litres site setting', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const plugin = await readFile(new URL('litres/plugin.js', root), 'utf8');
+  const start = readme.indexOf('## Your Litres site');
+  assert.ok(start > readme.indexOf('## Signing in') && readme.indexOf('## Signing in') > 0, 'the site section follows "Signing in"');
+  const section = readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
+  for (const site of ['litres.ru', 'litres.com', 'litres.pl', 'litres.az', 'litres.uz', 'litres-tr.com']) {
+    assert.ok(section.includes(site), 'the README names ' + site);
+    assert.ok(plugin.includes("'" + site + "'"), 'the card offers ' + site);
+  }
+  assert.ok(section.includes('**Litres site**') && plugin.includes('<h3>Litres site</h3>'), 'the README names the setting');
+  // The API address the plugin talks to for a site, and the default one.
+  assert.ok(section.includes('`https://api.litres.com/foundation/api` for litres.com'));
+  assert.ok(section.includes('litres.ru, at `https://api.litres.ru/foundation/api`'));
+  // What the site decides.
+  assert.ok(section.includes('The site decides your catalog, and the language of authors\' names'));
+  assert.ok(section.includes('the site decides the names of the files too'));
+  // When to choose it, and what an update does.
+  assert.ok(section.includes('choose it before you download books'));
+  assert.ok(section.includes('Updating the plugin sets the site back to litres.ru'));
+  assert.ok(section.includes('puts it back the next time you open it'));
+  assert.ok(section.includes('Until then the reader uses litres.ru'));
+});
+
+// Changing the API address is left to docs/development.md.
+test('litres/README.md no longer tells users to change the API address', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  for (const old of ['change the API address.', 'Saving a different address', 'Change it only to try the plugin',
+    'set the address again']) {
+    assert.ok(!readme.includes(old), 'the README still says: ' + old);
+  }
+  const start = readme.indexOf('## API address');
+  const section = readme.slice(start, readme.indexOf('\n## ', start + 1) < 0 ? undefined : readme.indexOf('\n## ', start + 1));
+  assert.match(section, /^## API address\n\nChanging the API address is for developers trying the plugin against a test server, as\n\[docs\/development\.md\]\(\.\.\/docs\/development\.md#api-address\) explains;/);
+  assert.equal(section.trim().split('\n\n').length, 2, 'one paragraph under the heading');
+});

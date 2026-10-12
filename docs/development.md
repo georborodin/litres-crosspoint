@@ -230,9 +230,9 @@ Fake Litres API (seed "litres-sd-plugin")
 Seeded session id: 472c72de7712ef198c6e7672ff318f3d
 ```
 
-Set the plugin's API address to one of the printed base URLs, on the plugin's card in the
-web UI or in `config.json` in the plugin folder. Then open the plugin on the reader. It
-shows a code and a QR code. Scan the QR code with a phone on the same network, or open
+Set the plugin's API address to one of the printed base URLs on the plugin's card, with the
+web UI's Settings page opened as `/settings#litres-dev` (see "API address"). Then open the
+plugin on the reader. It shows a code and a QR code. Scan the QR code with a phone on the same network, or open
 the printed approval page and type the code, and tap Approve. The reader then signs in as
 the seeded user. The link in the QR code uses the address the reader reached the fake
 on, so a phone on the same network can open it. File links use that address too, so the
@@ -286,6 +286,47 @@ authors' Polish names:
 curl 'http://<address>:8787/foundation/api/domains'
 curl -H 'Session-Id: <seeded session id>' -H 'Client-Host: litres.pl' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&limit=16'
 ```
+
+## API address
+
+The plugin sends its Litres requests to the API address in `config.json` in the plugin
+folder, on the reader and on the web UI card alike, with the Litres site from the same file
+in the `Client-Host` header. Each site the card offers has its own address on production,
+and the card counts any other address as a test server:
+
+| Site | `site` in `config.json` | API address |
+|---|---|---|
+| litres.ru | `www.litres.ru` | `https://api.litres.ru/foundation/api` |
+| litres.com | `litres.com` | `https://api.litres.com/foundation/api` |
+| litres.pl | `litres.pl` | `https://api.litres.pl/foundation/api` |
+| litres.az | `litres.az` | `https://api.litres.az/foundation/api` |
+| litres.uz | `litres.uz` | `https://api.litres.uz/foundation/api` |
+| litres-tr.com | `litres-tr.com` | `https://api.litres-tr.com/foundation/api` |
+
+Production goes by `Client-Host` today: each of these addresses answers for the site in the
+header. Covers come from Litres' cover host for every one of them.
+
+To change the address, open the web UI's Settings page as `/settings#litres-dev`, such as
+`http://<the reader's address>/settings#litres-dev`. The card then shows the API address
+field with **Save** and **Restore default**, and adding or removing `#litres-dev` shows or
+hides it without reloading the page. **Restore default** goes back to the chosen site's
+address. Saving an address signs both sides out when it moves to or from a test server,
+since a session from one server means nothing on another. A move between production's
+addresses keeps the session.
+
+Without `#litres-dev`, the card shows any other address than production's as "This plugin is
+using a test server at <address>, not Litres." with **Restore default**, so nobody stays on
+a test server without knowing. Production's addresses show nothing.
+
+Choosing a site on the card keeps a test address, so every site can be tried against the
+fake. On one of production's addresses, it moves the address to that site's own.
+
+Updating the plugin installs `config.json` again, with litres.ru and its address, so set a
+test address again after each update. The card also keeps the chosen site in
+`/.crosspoint/litres-site.json`, outside the plugin folder. As it opens, it writes that site
+back into `config.json` whenever the two differ, with the site's address unless the file
+holds a test address. So the kept site wins over a site edited into `config.json` by hand:
+change the site on the card instead.
 
 ## Testing plugin.js
 
@@ -434,6 +475,7 @@ git diff 26ccbe2 origin/develop -- \
   src/util/StringUtils.cpp \
   src/network/ProtectedPaths.h \
   src/network/CrossPointWebServer.cpp \
+  src/network/HttpDownloader.cpp \
   src/network/html/shared/PluginHost.js.inc \
   lib/LibraryIndex/LibraryBuilder.cpp \
   src/activities/library/LibraryListActivity.cpp \
@@ -464,6 +506,12 @@ git -C freeink-sdk diff <old> <new> -- \
 Carry any behaviour change over to `test/harness/`. Update `FIRMWARE_COMMIT` and the
 commits named in this section and in "Running in the simulator", and run `npm test`. A test
 fails if those sections and `FIRMWARE_COMMIT` name different commits.
+
+Check, too, whether plugin requests verify TLS certificates. At the pinned commit they
+don't: plugin requests (`PluginHttp.cpp`), downloads (`HttpDownloader.cpp`) and the web
+server's fetch (`CrossPointWebServer.cpp`) all call `setInsecure()`. If a newer firmware
+verifies them, its certificate bundle needs the roots of all six sites' API hosts:
+GlobalSign R46 for `api.litres.ru`, and GlobalSign R6 for the other five.
 
 Then rebuild the simulator for the new pin with `npm run simulator:setup`, and run
 `npm run simulator:check`. Newer firmware may call functions the pinned simulator doesn't

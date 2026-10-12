@@ -21,7 +21,7 @@ details, and sends any book you choose to the reader.
   **Finished** and **Archive**, 16 books each. Audiobooks aren't listed.
 - Selecting a book downloads it as an EPUB file into the `/Litres` folder on the SD card.
 - On the plugin's card in the CrossPoint web UI, shows who is signed in and lets you sign
-  in, sign out and change the API address.
+  in, sign out and choose your Litres site.
 - On the same card, lists every text book in your Litres library, archived ones included,
   with its cover, series and progress. It sorts them onto shelves, searches them, shows a
   book's details, and sends the book you choose to the reader.
@@ -53,6 +53,30 @@ Open the Litres card on the Settings page of the CrossPoint web UI and press **S
 The card shows a code and a link. Open the link, approve the code on Litres, and the card
 shows who is signed in.
 
+## Your Litres site
+
+Litres runs several sites, each with its own catalog: litres.ru, litres.com, litres.pl,
+litres.az, litres.uz and litres-tr.com. Choose the one you use under **Litres site** on the
+Litres card in the web UI. The choice applies on the card and on the reader alike, and the
+plugin then talks to that site's own API address, such as
+`https://api.litres.com/foundation/api` for litres.com. Unless you choose another, the site
+is litres.ru, at `https://api.litres.ru/foundation/api`.
+
+The site decides your catalog, and the language of authors' names where Litres has them
+translated: litres.com, for example, gives them in English. Titles stay as they are. A
+downloaded book's file is named after its author, so the site decides the names of the files
+too: choose it before you download books.
+
+Choosing another site keeps you signed in, and **Show my books** then loads your books from
+the new site. Books already on the reader keep the names they got under the old site. So the
+card no longer marks them as on the reader, and sending one again makes a second copy and
+uses another of the book's downloads.
+
+Updating the plugin sets the site back to litres.ru, because it replaces the plugin's
+`config.json`, where the reader reads the site. The card keeps your choice and puts it back
+the next time you open it, and says so. Until then the reader uses litres.ru, so open the
+card after an update before you download books on the reader.
+
 ## Your books
 
 Once you're signed in, opening the plugin offers four lists of your text books:
@@ -80,8 +104,9 @@ tap the refresh button at the top.
 
 Each file is named after the book's author and title, such as
 **Leo Tolstoy - War and Peace.epub**. The author's name is the one the Litres site you chose
-gives, so a book downloaded under another site can get another name. Characters a file name
-can't hold, such as `?` or `:`, become `_`, and a long name is shortened to fit the SD card.
+gives (see [Your Litres site](#your-litres-site)), so a book downloaded under another site can
+get another name. Characters a file name can't hold, such as `?` or `:`, become `_`, and a
+long name is shortened to fit the SD card.
 
 **Every download uses one of the book's downloads on Litres**, which limits how many
 times you can download each book. That includes downloading a book again, a download you
@@ -117,8 +142,8 @@ access. While your phone or computer is joined to the reader's own hotspot, it m
 none: the books then show without covers, and everything else works as usual.
 
 A book whose file is already on the reader says **On the reader**. The card looks for the
-file in the `/Litres` folder, under the name the reader gives the book. A file you renamed
-or moved doesn't count.
+file in the `/Litres` folder, under the name the reader gives the book on your Litres site.
+A file you renamed or moved, or one downloaded under another site, doesn't count.
 
 ### Shelves and sorting
 
@@ -230,17 +255,6 @@ you to sign in again.
 
 ## API address
 
-The **API address** setting on the card decides which Litres API the plugin uses, on the
-reader and in the web UI alike. It is `https://api.litres.ru/foundation/api`, Litres
-itself, unless you change it. Change it only to try the plugin against a test server.
-
-- Saving a different address signs you out, because a session from one server is no use
-  on another.
-- **Restore default** puts Litres' own address back.
-- The setting lives in `config.json` in the plugin's folder, so updating the plugin resets
-  it to the default. If you pointed the plugin at a test server, set the address again
-  after each update.
-- The card uses only the address `config.json` holds. If it can't read the file from the SD
-  card, it says so and offers **Try again**, and contacts no server until it can. If the
-  file is missing or holds no valid address, the card asks you to save an address or press
-  **Restore default**.
+Changing the API address is for developers trying the plugin against a test server, as
+[docs/development.md](../docs/development.md#api-address) explains; if the card says the
+plugin is using a test server, **Restore default** takes it back to Litres.
