@@ -9,7 +9,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - `client-host: https://litres.pl` counts as litres.pl;
   - `/domains` answers in the success envelope without a session, and each of the six hosts is among the subdomains;
   - every existing fake test still passes unchanged.
-- [ ] 1.2 Add the Polish names of the seeded authors (design §8) and give them, in `full_name` and `full_rodit`, wherever the fake puts a book's persons into the four lists and the details, when the site is litres.pl. Verify with tests in `test/fake-litres-books.test.mjs` and `test/fake-litres-details.test.mjs`:
+- [x] 1.2 Add the Polish names of the seeded authors (design §8) and give them, in `full_name` and `full_rodit`, wherever the fake puts a book's persons into the four lists and the details, when the site is litres.pl. Verify with tests in `test/fake-litres-books.test.mjs` and `test/fake-litres-details.test.mjs`:
   - for litres.pl, every text book in "my books" has its author's Polish name, which differs from the name for `www.litres.ru`, and the same title;
   - the same holds in Reading now, Finished, the archive and a book's details;
   - generated books added by a test have Polish names for litres.pl too;

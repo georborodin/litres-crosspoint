@@ -159,3 +159,58 @@ test('details and files answer without a session too, and count no download', as
     assert.deepEqual(fake.requests.filter((r) => r.path.includes('/link') || r.path.startsWith('/files/')), []);
   });
 });
+
+// --- Authors' names by site ------------------------------------------------------
+
+// A book's details as the site in Client-Host gives them.
+async function detailsOn(fake, id, site) {
+  const res = await fetch(`${fake.baseUrl}/arts/${id}`, { headers: { 'Client-Host': site } });
+  assert.equal(res.status, 200);
+  return (await res.json()).payload.data;
+}
+
+// The first person of each book in "my books" and the archive, by book id, as
+// the site in Client-Host lists them.
+async function listedAuthors(fake, site) {
+  const authors = new Map();
+  for (const path of ['/users/me/arts', '/users/me/arts/archive']) {
+    const res = await fetch(`${fake.baseUrl}${path}?limit=100`, { headers: { 'Session-Id': fake.seededSession, 'Client-Host': site } });
+    for (const book of (await res.json()).payload.data) authors.set(book.id, book.persons[0]);
+  }
+  return authors;
+}
+
+const withoutNames = (persons) => persons.map((person) => ({ ...person, full_name: null, full_rodit: null }));
+
+test('for litres.pl, a book\'s details name its persons as the litres.pl lists do, and the rest is as for litres.ru', async () => {
+  await withFake(async (fake) => {
+    const polish = await listedAuthors(fake, 'litres.pl');
+    assert.equal(polish.size, fake.state.library.length);
+    for (const book of fake.state.library) {
+      const ru = await detailsOn(fake, book.id, 'www.litres.ru');
+      const pl = await detailsOn(fake, book.id, 'litres.pl');
+      const [author] = pl.persons;
+      assert.equal(author.full_name, polish.get(book.id).full_name, book.title);
+      assert.equal(author.full_rodit, polish.get(book.id).full_rodit, book.title);
+      assert.notEqual(author.full_name, ru.persons[0].full_name, book.title);
+      assert.equal(pl.title, ru.title);
+      // Narrators keep their names, and the linked edition names the same people.
+      assert.deepEqual(pl.persons.slice(1), ru.persons.slice(1), book.title);
+      assert.deepEqual(pl.linked_arts[0].persons.map((p) => p.full_name), pl.persons.map((p) => p.full_name), book.title);
+      assert.deepEqual(withoutNames(pl.persons), withoutNames(ru.persons), book.title);
+      assert.deepEqual(withoutNames(pl.linked_arts[0].persons), withoutNames(ru.linked_arts[0].persons), book.title);
+      const rest = (data) => ({ ...data, persons: null, linked_arts: data.linked_arts.map((art) => ({ ...art, persons: null })) });
+      assert.deepEqual(rest(pl), rest(ru), book.title);
+    }
+  });
+});
+
+test('details without Client-Host, or for another site, name the persons as litres.ru does', async () => {
+  await withFake(async (fake) => {
+    const book = fake.state.library.find((b) => b.art_type === TEXT_BOOK);
+    const ru = await detailsOn(fake, book.id, 'www.litres.ru');
+    assert.deepEqual((await detailsOf(fake, book.id)).body.payload.data, ru);
+    for (const site of ['litres.com', 'www.litres.com']) assert.deepEqual(await detailsOn(fake, book.id, site), ru, site);
+    assert.equal(ru.persons[0].full_name, book.persons[0].full_name);
+  });
+});

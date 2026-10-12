@@ -2,12 +2,14 @@
 // GET /arts/{art id} and GET /arts/{art id}/files/grouped. Both are built from
 // the book's record in the library, in production's key paths and value
 // types, with an invented annotation and genres. As in production, neither
-// needs a session, and neither counts a download.
+// needs a session, and neither counts a download. The book's persons are
+// named as the request's site names them.
 import { createHash } from 'node:crypto';
 
 import { epub } from '../epub.mjs';
 import { artNotFound } from '../errors.mjs';
 import { createPrng } from '../prng.mjs';
+import { personsOn } from '../sites.mjs';
 import { AUDIOBOOK, EPUB_BOOK, PDF_BOOK, TEXT_BOOK } from '../state.mjs';
 
 // A uuid that depends only on `text`.
@@ -35,8 +37,9 @@ export function annotation(book) {
 }
 
 // An invented other edition of the book, as production links re-releases
-// and audio versions in a book's details, and not in the lists.
-function linkedArt(book) {
+// and audio versions in a book's details, and not in the lists. Its persons
+// are the book's, as `site` names them.
+function linkedArt(book, site) {
   const id = book.id + 900000000;
   const url = book.url.replace(/-\d+\/$/, '-' + id + '/');
   return {
@@ -52,7 +55,7 @@ function linkedArt(book) {
     is_auto_speech_gift: false,
     availability: 1,
     is_free: false,
-    persons: book.persons.map((person) => ({ ...person })),
+    persons: personsOn(site, book.persons).map((person) => ({ ...person })),
     my_art_status: 0,
     is_subscription_art: false,
     is_available_with_subscription: false,
@@ -76,8 +79,9 @@ function linkedArt(book) {
 }
 
 // The book's details under payload.data: its record from the lists, with the
-// keys only the details have. `html` replaces the annotation.
-function details(book, seed, html) {
+// keys only the details have, and its persons as `site` names them. `html`
+// replaces the annotation.
+function details(book, seed, html, site) {
   const prng = createPrng('details:' + seed + ':' + book.id);
   const pool = [...GENRES];
   const genres = Array.from({ length: prng.int(1, 3) }, (_, i) => ({ ...pool.splice(prng.int(0, pool.length - 1), 1)[0], is_main: i === 0 }));
@@ -89,8 +93,8 @@ function details(book, seed, html) {
   return {
     ...book,
     prices: { ...book.prices, price_with_bonus: null, earned_bonuses_amount: null, can_earned_bonuses_amount_after_sign_up_loyalty: 0 },
-    persons: book.persons.map((person) => ({ ...person, image_url: null, metric_counters: [], is_subscribed: false })),
-    linked_arts: [linkedArt(book)],
+    persons: personsOn(site, book.persons).map((person) => ({ ...person, image_url: null, metric_counters: [], is_subscribed: false })),
+    linked_arts: [linkedArt(book, site)],
     is_subscribed_to_podcast: false,
     is_subscribed_to_audio_draft: false,
     is_trusted_cover: false,
@@ -249,7 +253,7 @@ export function register(router, { state }) {
   };
   router.add('GET', '/arts/:artId', (ctx) => {
     const book = find(ctx);
-    return { data: details(book, state.seed, annotations.has(book.id) ? annotations.get(book.id) : annotation(book)) };
+    return { data: details(book, state.seed, annotations.has(book.id) ? annotations.get(book.id) : annotation(book), ctx.site) };
   });
   router.add('GET', '/arts/:artId/files/grouped', (ctx) => ({ data: files(find(ctx)) }));
   return { details: { annotations, annotation } };
