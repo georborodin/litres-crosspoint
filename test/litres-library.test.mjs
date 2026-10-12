@@ -26,7 +26,7 @@ const PAGE_FILE = PLUGIN_DIR + '/library-page.json';
 const DETAILS_FILE = PLUGIN_DIR + '/book-details.json';
 // Every element id the card uses.
 const IDS = [
-  'litres-account', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
+  'litres-account', 'litres-site', 'litres-site-msg', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
   'litres-signin', 'litres-signout', 'litres-cancel', 'litres-retry',
   'litres-library', 'litres-books-load', 'litres-books-status', 'litres-books-search', 'litres-books-count',
   'litres-books-list', 'litres-books-more', 'litres-books-refresh', 'litres-books-shelf', 'litres-books-sort',
@@ -1811,3 +1811,65 @@ for (const site of ['www.litres.ru', 'litres.pl']) {
     }, { sid: null, site, fakeOptions: { deviceInterval: 0 } });
   });
 }
+
+// Chooses a site on the card, as the browser does: the select's value, then
+// change.
+function chooseSite(card, host) {
+  card.el('litres-site').value = host;
+  return card.el('litres-site').onchange();
+}
+
+test('choosing another site drops the library and offers it again, and loading it asks for that site, with its names', async () => {
+  await withLibrary(async (card) => {
+    const { fake } = card;
+    await showBooks(card);
+    const war = fake.state.library.find((b) => b.title === 'War and Peace');
+    assert.equal(rowOf(card, war).author, 'Leo Tolstoy');
+    fake.clearRequests();
+    await chooseSite(card, 'litres.pl');
+    assert.match(card.library(), /<button id="litres-books-load">Show my books<\/button>/);
+    assert.doesNotMatch(card.library(), /litres-books-list/);
+    assert.match(card.account(), /Signed in as/);
+    assert.equal(card.session(), JSON.stringify({ sid: fake.seededSession }));
+    assert.deepEqual(fake.requests, []);
+
+    await showBooks(card);
+    const lists = card.lists();
+    assert.ok(lists.length >= 4);
+    assert.deepEqual(lists.filter((r) => r.headers['client-host'] !== 'litres.pl').map((r) => r.path), []);
+    assert.equal(rowOf(card, war).author, 'Lew Tołstoj');
+    assert.equal(rowOf(card, war).title, 'War and Peace');
+    // Every row has its author's litres.pl name.
+    for (const book of expectedBooks(fake.state)) {
+      assert.notEqual(rowOf(card, book).author, authorOf(book), book.title);
+    }
+  }, { fakeOptions: {} });
+});
+
+test('choosing another site stops the sends that haven\'t started, and ignores what comes back late', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const books = sendable(card).slice(0, 3);
+    const queue = press(card, 'send', books[0]);
+    press(card, 'send', books[1]);
+    press(card, 'send', books[2]);
+    await Promise.all([queue, chooseSite(card, 'litres.com')]);
+    assert.equal(card.links().length, 1);
+    assert.match(card.library(), /<button id="litres-books-load">Show my books<\/button>/);
+  });
+});
+
+test('choosing the site already chosen keeps the library as it is', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const library = card.library();
+    assert.match(library, /<div id="litres-books-list">/);
+    const requests = card.fake.requests.length;
+    await chooseSite(card, 'www.litres.ru');
+    assert.equal(card.library(), library);
+    assert.ok(rows(card).length > 0);
+    assert.equal(card.el('litres-site-msg').textContent, '');
+    assert.equal(card.sd.exists('/.crosspoint/litres-site.json'), false);
+    assert.equal(card.fake.requests.length, requests);
+  }, { fakeOptions: {} });
+});

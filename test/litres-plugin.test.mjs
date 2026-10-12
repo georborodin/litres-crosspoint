@@ -16,10 +16,11 @@ const MANIFEST = readFileSync(new URL('../litres/device.json', import.meta.url),
 const PLUGIN_DIR = '/.crosspoint/plugins/litres';
 const CONFIG_FILE = PLUGIN_DIR + '/config.json';
 const SESSION_FILE = '/.crosspoint/litres-session.json';
+const SITE_FILE = '/.crosspoint/litres-site.json';
 const PRODUCTION = 'https://api.litres.ru/foundation/api';
 // Every element id the card uses.
 const IDS = [
-  'litres-account', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
+  'litres-account', 'litres-site', 'litres-site-msg', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
   'litres-signin', 'litres-signout', 'litres-cancel', 'litres-retry',
   'litres-library', 'litres-books-load', 'litres-books-status', 'litres-books-search', 'litres-books-count',
   'litres-books-list', 'litres-books-more', 'litres-books-refresh', 'litres-books-shelf', 'litres-books-sort',
@@ -38,7 +39,10 @@ const SPEEDUP = 100;
 // {times, as}: that many of the device's /download reads of it fail first,
 // with no answer ('reject') or with the status `as`. `card.reads` counts the
 // reads of each path, and `card.readFailures` can be changed as the test goes.
-async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = {} } = {}) {
+// `card.writes` lists the paths the card writes, in order. The device refuses
+// writes to the paths in `refuseWrites`, which `card.refused` holds as a Set
+// the test can change.
+async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = {}, refuseWrites = [] } = {}) {
   const fake = createFakeLitres(fakeOptions);
   await fake.listen(0);
   const sd = createSdCard();
@@ -81,10 +85,19 @@ async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = 
     events.push({ relay: url, body, status: res.status, retryAfter });
     return res;
   };
+  const writes = [];
+  const refused = new Set(refuseWrites);
+  const writeFile = plugin.api.writeFile;
+  plugin.api.writeFile = async (path, data) => {
+    writes.push(path);
+    // As the host throws for the device's error answer.
+    if (refused.has(path)) throw new Error('/api/plugin-fs 500: SD card write failed');
+    return writeFile(path, data);
+  };
   const container = { innerHTML: '', isConnected: true };
   const el = (id) => plugin.document.elements[id];
   const card = {
-    fake, sd, plugin, container, events, el, reads, readFailures,
+    fake, sd, plugin, container, events, el, reads, readFailures, writes, refused,
     relayed: () => events.filter((e) => e.relay),
     account: () => el('litres-account').innerHTML,
     session: () => sd.readText(SESSION_FILE),
@@ -216,20 +229,24 @@ test('a settings read that keeps failing sends nothing and locks the settings, u
     assert.match(card.account(), /<button id="litres-retry">Try again<\/button>/);
     assert.deepEqual(card.fake.requests, []);
     assert.equal(card.el('litres-api').value, '');
-    for (const id of ['litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, true, id);
-    // Pressed anyway, Save and Restore default leave the files alone.
+    for (const id of ['litres-site', 'litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, true, id);
+    // Pressed anyway, Save, Restore default and the site setting leave the files alone.
     const config = card.sd.readText(CONFIG_FILE);
     card.el('litres-api').value = 'http://127.0.0.1:9/foundation/api';
     await card.el('litres-save').onclick();
     await card.el('litres-restore').onclick();
+    card.el('litres-site').value = 'litres.com';
+    await card.el('litres-site').onchange();
     assert.equal(card.sd.readText(CONFIG_FILE), config);
+    assert.equal(card.sd.exists(SITE_FILE), false);
+    assert.deepEqual(card.writes, []);
     assert.equal(card.session(), JSON.stringify({ sid: card.fake.seededSession }));
     // Once the SD card answers again.
     card.readFailures[CONFIG_FILE].times = 0;
     await card.el('litres-retry').onclick();
     assert.match(card.account(), /Signed in as/);
     assert.equal(card.el('litres-api').value, card.fake.baseUrl);
-    for (const id of ['litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, false, id);
+    for (const id of ['litres-site', 'litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, false, id);
   }, { sid: (fake) => fake.seededSession, readFailures: { [CONFIG_FILE]: { times: Infinity, as: 'reject' } } });
 });
 
@@ -548,6 +565,125 @@ test('saving the address unchanged keeps the session', async () => {
     assert.equal(JSON.parse(card.session()).sid, card.fake.seededSession);
     assert.match(card.account(), /Signed in as/);
   }, { sid: (fake) => fake.seededSession });
+});
+
+// --- The Litres site ----------------------------------------------------------------
+
+// The sites the card offers, as [host, label], in its order.
+const SITES = [['www.litres.ru', 'litres.ru'], ['litres.com', 'litres.com'], ['litres.pl', 'litres.pl'],
+  ['litres.az', 'litres.az'], ['litres.uz', 'litres.uz'], ['litres-tr.com', 'litres-tr.com']];
+const WARNING = 'Books already on the reader keep the names they got on litres.ru, so this page won\'t mark them as on ' +
+  'the reader, and sending one again makes a second copy and uses another download.';
+
+// The site setting's options, as [value, label].
+function siteOptions(card) {
+  const select = /<select id="litres-site">(.*?)<\/select>/.exec(card.container.innerHTML)[1];
+  return [...select.matchAll(/<option value="([^"]*)">(.*?)<\/option>/g)].map(([, value, label]) => [value, label]);
+}
+
+// Chooses a site, as the browser does: the select's value, then change.
+function chooseSite(card, host) {
+  card.el('litres-site').value = host;
+  return card.el('litres-site').onchange();
+}
+
+// config.json on the fake's address, with a client id the card must keep.
+const onFake = (site) => (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl, client_id: '7', site }));
+
+test('the Litres site setting offers the six sites in order, above the API address, with the configured one chosen', async () => {
+  for (const [site, chosen] of [['litres.com', 'litres.com'], ['litres-tr.com', 'litres-tr.com'], ['litres.de', 'www.litres.ru'],
+    [undefined, 'www.litres.ru']]) {
+    await withCard(async (card) => {
+      assert.deepEqual(siteOptions(card), SITES, String(site));
+      assert.equal(card.el('litres-site').value, chosen, String(site));
+      assert.equal(card.el('litres-site').disabled, false, String(site));
+      const html = card.container.innerHTML;
+      assert.ok(html.indexOf('<h3>Litres site</h3>') < html.indexOf('<select id="litres-site">'));
+      assert.ok(html.indexOf('<select id="litres-site">') < html.indexOf('<h3>API address</h3>'));
+    }, { prepare: onFake(site) });
+  }
+});
+
+test('signed out on production, choosing litres.com saves it with its own API address, and leaves the session file', async () => {
+  await withCard(async (card) => {
+    assert.match(card.account(), /Not signed in to Litres\./);
+    await chooseSite(card, 'litres.com');
+    assert.deepEqual(card.writes, [SITE_FILE, CONFIG_FILE]);
+    assert.equal(card.sd.readText(SITE_FILE), JSON.stringify({ site: 'litres.com' }));
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '0', site: 'litres.com' });
+    assert.equal(card.session(), '{}');
+    assert.equal(card.el('litres-site').value, 'litres.com');
+    assert.equal(card.el('litres-api').value, 'https://api.litres.com/foundation/api');
+    assert.equal(card.el('litres-site-msg').textContent, WARNING);
+    assert.match(card.account(), /Not signed in to Litres\./);
+    // Nothing went to Litres, which the device can't reach here anyway.
+    assert.deepEqual(card.relayed(), []);
+  }, { config: { api: PRODUCTION, client_id: '0', site: 'www.litres.ru' }, prepare: (fake, sd) => sd.write(SESSION_FILE, '{}') });
+});
+
+test('on a test address, choosing litres.pl saves it where the card keeps it first, keeps the address, the client and the session, and warns', async () => {
+  await withCard(async (card) => {
+    assert.match(card.account(), /Signed in as/);
+    const account = card.account();
+    card.fake.clearRequests();
+    await chooseSite(card, 'litres.pl');
+    assert.deepEqual(card.writes, [SITE_FILE, CONFIG_FILE]);
+    assert.equal(card.sd.readText(SITE_FILE), JSON.stringify({ site: 'litres.pl' }));
+    assert.deepEqual(card.config(), { api: card.fake.baseUrl, client_id: '7', site: 'litres.pl' });
+    assert.equal(card.session(), JSON.stringify({ sid: card.fake.seededSession }));
+    assert.equal(card.account(), account);
+    assert.equal(card.el('litres-api').value, card.fake.baseUrl);
+    assert.equal(card.el('litres-site-msg').textContent, WARNING);
+    // The session isn't checked again.
+    assert.deepEqual(card.fake.requests, []);
+  }, { sid: (fake) => fake.seededSession, prepare: onFake('www.litres.ru') });
+});
+
+test('choosing litres.com over another site warns with that site\'s name', async () => {
+  await withCard(async (card) => {
+    await chooseSite(card, 'litres.com');
+    assert.equal(card.el('litres-site-msg').textContent, WARNING.replace('on litres.ru', 'on litres.pl'));
+    assert.deepEqual(card.config(), { api: card.fake.baseUrl, client_id: '7', site: 'litres.com' });
+  }, { prepare: onFake('litres.pl') });
+});
+
+test('choosing the site already chosen writes nothing and warns of nothing', async () => {
+  await withCard(async (card) => {
+    const config = card.sd.readText(CONFIG_FILE);
+    await chooseSite(card, 'litres.pl');
+    assert.deepEqual(card.writes, []);
+    assert.equal(card.sd.readText(CONFIG_FILE), config);
+    assert.equal(card.el('litres-site-msg').textContent, '');
+    assert.equal(card.el('litres-site').value, 'litres.pl');
+  }, { prepare: onFake('litres.pl') });
+});
+
+test('a refused write of the kept site changes nothing, and says so', async () => {
+  await withCard(async (card) => {
+    const config = card.sd.readText(CONFIG_FILE);
+    await chooseSite(card, 'litres.com');
+    assert.deepEqual(card.writes, [SITE_FILE]);
+    assert.equal(card.sd.readText(CONFIG_FILE), config);
+    assert.equal(card.sd.exists(SITE_FILE), false);
+    assert.equal(card.el('litres-site').value, 'www.litres.ru');
+    assert.equal(card.el('litres-site-msg').textContent, 'Could not save your Litres site: /api/plugin-fs 500: SD card write failed');
+    assert.match(card.account(), /Signed in as/);
+  }, { sid: (fake) => fake.seededSession, prepare: onFake('www.litres.ru'), refuseWrites: [SITE_FILE] });
+});
+
+test('a refused write of config.json says so, and leaves the new site where the card keeps it', async () => {
+  await withCard(async (card) => {
+    const config = card.sd.readText(CONFIG_FILE);
+    await chooseSite(card, 'litres.com');
+    assert.deepEqual(card.writes, [SITE_FILE, CONFIG_FILE]);
+    assert.equal(card.sd.readText(CONFIG_FILE), config);
+    assert.equal(card.sd.readText(SITE_FILE), JSON.stringify({ site: 'litres.com' }));
+    // The card goes on with config.json's site, as the reader does.
+    assert.equal(card.el('litres-site').value, 'www.litres.ru');
+    assert.equal(card.el('litres-site-msg').textContent, 'Could not save litres.com in the plugin\'s settings: ' +
+      '/api/plugin-fs 500: SD card write failed. This page tries again the next time it opens.');
+    assert.match(card.account(), /Signed in as/);
+  }, { sid: (fake) => fake.seededSession, prepare: onFake('www.litres.ru'), refuseWrites: [CONFIG_FILE] });
 });
 
 // --- Escaping -----------------------------------------------------------------------
