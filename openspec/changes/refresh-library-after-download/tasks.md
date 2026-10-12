@@ -44,7 +44,7 @@ No task here talks to production. The change sends Litres nothing new, and the L
   - `npm run simulator:check` passes;
   - it fails naming "reader download" for a plugin copy (`--plugin`) whose `device.json` has no sidecar, and naming "web UI send" for one whose `plugin.js` writes no marker;
   - `--reader-only` passes with `$CHROME` pointing at nothing.
-- [ ] 5.2 Update "Running in the simulator" in `docs/development.md`: the summary of what the check goes through, the step table with the three new rows and the two changed ones, `--reader-only`'s steps, the new screenshots, and the other book and Library's index on the run's SD card. Say in the paragraph on lost requests that the card's marker write meets them right after each send's transfer, and is tried again. Verify the documented commands as written.
+- [x] 5.2 Update "Running in the simulator" in `docs/development.md`: the summary of what the check goes through, the step table with the three new rows and the two changed ones, `--reader-only`'s steps, the new screenshots, and the other book and Library's index on the run's SD card. Say in the paragraph on lost requests that the card's marker write meets them right after each send's transfer, and is tried again. Verify the documented commands as written.
 
 ## 6. Integration
 
