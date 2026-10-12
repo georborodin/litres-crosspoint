@@ -7,8 +7,10 @@ import * as covers from './routes/covers.mjs';
 import * as details from './routes/details.mjs';
 import * as files from './routes/files.mjs';
 import * as oauth from './routes/oauth.mjs';
+import * as sites from './routes/sites.mjs';
 import * as users from './routes/users.mjs';
 import { createSessionStore, seededSessionId } from './sessions.mjs';
+import { siteOf } from './sites.mjs';
 import { createState } from './state.mjs';
 
 export const BASE_PATH = '/foundation/api';
@@ -16,7 +18,7 @@ export const DEFAULT_SEED = 'litres-sd-plugin';
 
 // Each later change adds its endpoints as one more module here. A module's
 // register() may return test controls, which become properties of the fake.
-const ROUTE_MODULES = [users, oauth, auth, arts, files, covers, details];
+const ROUTE_MODULES = [users, oauth, auth, arts, files, covers, details, sites];
 
 // Options:
 //   seed            the seeded data and session id
@@ -60,6 +62,7 @@ export function createFakeLitres({
     });
 
     const inApi = url.pathname === BASE_PATH || url.pathname.startsWith(BASE_PATH + '/');
+    // `site` is the Litres site the request asks for, by its Client-Host.
     const ctx = {
       method: req.method,
       path: inApi ? url.pathname.slice(BASE_PATH.length) || '/' : url.pathname,
@@ -67,6 +70,7 @@ export function createFakeLitres({
       headers: req.headers,
       body: Buffer.concat(chunks).toString('utf8'),
       state,
+      site: siteOf(req.headers['client-host']),
     };
     let reply;
     try {

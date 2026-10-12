@@ -4,7 +4,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
 
 ## 1. The fake answers for a site
 
-- [ ] 1.1 In `dev/fake-litres/`, give each request a site from its `client-host` header: drop an `http://` or `https://` prefix, accept the six hosts of design §2, and fall back to `www.litres.ru` for anything else. Serve `GET /domains` without a session, in production's shape: `payload.data` as a list of `{domain, subdomains}` holding the six sites' domains and hosts. Verify with tests in `test/fake-litres.test.mjs`:
+- [x] 1.1 In `dev/fake-litres/`, give each request a site from its `client-host` header: drop an `http://` or `https://` prefix, accept the six hosts of design §2, and fall back to `www.litres.ru` for anything else. Serve `GET /domains` without a session, in production's shape: `payload.data` as a list of `{domain, subdomains}` holding the six sites' domains and hosts. Verify with tests in `test/fake-litres.test.mjs`:
   - a request without the header and one with `client-host: www.litres.com` get the same answer as one with `www.litres.ru`;
   - `client-host: https://litres.pl` counts as litres.pl;
   - `/domains` answers in the success envelope without a session, and each of the six hosts is among the subdomains;
