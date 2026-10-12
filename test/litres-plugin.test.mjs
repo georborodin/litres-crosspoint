@@ -21,7 +21,8 @@ const SITE_FILE = '/.crosspoint/litres-site.json';
 const PRODUCTION = 'https://api.litres.ru/foundation/api';
 // Every element id the card uses.
 const IDS = [
-  'litres-account', 'litres-site', 'litres-site-msg', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
+  'litres-account', 'litres-site', 'litres-site-msg', 'litres-address', 'litres-api', 'litres-save', 'litres-restore',
+  'litres-settings-msg',
   'litres-signin', 'litres-signout', 'litres-cancel', 'litres-retry',
   'litres-library', 'litres-books-load', 'litres-books-status', 'litres-books-search', 'litres-books-count',
   'litres-books-list', 'litres-books-more', 'litres-books-refresh', 'litres-books-shelf', 'litres-books-sort',
@@ -42,8 +43,9 @@ const SPEEDUP = 100;
 // reads of each path, and `card.readFailures` can be changed as the test goes.
 // `card.writes` lists the paths the card writes, in order. The device refuses
 // writes to the paths in `refuseWrites`, which `card.refused` holds as a Set
-// the test can change.
-async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = {}, refuseWrites = [] } = {}) {
+// the test can change. The Settings page opens with `hash`, such as
+// '#litres-dev'.
+async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = {}, refuseWrites = [], hash = '' } = {}) {
   const fake = createFakeLitres(fakeOptions);
   await fake.listen(0);
   const sd = createSdCard();
@@ -57,6 +59,7 @@ async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = 
   const plugin = await loadPlugin(PLUGIN, {
     ids: IDS,
     device: { sd },
+    hash,
     globals: {
       setTimeout: (fn, ms, ...args) => {
         events.push({ wait: ms });
@@ -101,6 +104,7 @@ async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = 
     fake, sd, plugin, container, events, el, reads, readFailures, writes, refused,
     relayed: () => events.filter((e) => e.relay),
     account: () => el('litres-account').innerHTML,
+    address: () => el('litres-address').innerHTML,
     session: () => sd.readText(SESSION_FILE),
     config: () => JSON.parse(sd.readText(CONFIG_FILE)),
     polls: () => fake.requests.filter((r) => r.path.endsWith('/oauth/token')).length,
@@ -145,7 +149,7 @@ test('without a session the card offers sign-in and sends nothing', async () => 
     assert.match(card.container.innerHTML, /<h2>Litres<\/h2>/);
     assert.match(card.account(), /Not signed in to Litres\./);
     assert.match(card.account(), /<button id="litres-signin">Sign in<\/button>/);
-    assert.equal(card.el('litres-api').value, card.fake.baseUrl);
+    assert.ok(card.address().includes(`This plugin is using a test server at ${card.fake.baseUrl}, not Litres.`), card.address());
     assert.deepEqual(card.fake.requests, []);
   });
 });
@@ -194,21 +198,31 @@ test('the card sends the site config.json holds in Client-Host, and litres.ru fo
 
 test('a settings file that is missing or holds no valid address sends nothing, until an address is saved', async () => {
   const configs = [null, 'not json', '[]', JSON.stringify({ api: 'ftp://elsewhere', client_id: '7' }), JSON.stringify({ client_id: '7' })];
-  for (const config of configs) {
-    await withCard(async (card) => {
-      assert.match(card.account(), /The plugin's settings hold no valid API address\./, String(config));
-      assert.doesNotMatch(card.account(), /<button/, String(config));
-      assert.equal(card.el('litres-api').value, '', String(config));
-      assert.equal(card.el('litres-save').disabled, false, String(config));
-      assert.deepEqual(card.fake.requests, [], String(config));
-      // Restore default writes production's address, keeping the file's client id.
-      await card.el('litres-restore').onclick();
-      assert.deepEqual(card.config(), { api: PRODUCTION, client_id: config && config.includes('"7"') ? '7' : '0', site: 'www.litres.ru' },
-        String(config));
-      assert.match(card.account(), /Not signed in to Litres\./, String(config));
-      assert.equal(card.session(), '{}', String(config));
-      assert.deepEqual(card.fake.requests, [], String(config));
-    }, { config, sid: (fake) => fake.seededSession });
+  for (const hash of ['', '#litres-dev']) {
+    for (const config of configs) {
+      const what = hash + ' ' + String(config);
+      await withCard(async (card) => {
+        // Saving an address is up to the editor, under #litres-dev.
+        const offer = hash ? 'Save one below, or press Restore default to use Litres&#39; own.'
+          : 'Press Restore default below to use Litres&#39; own.';
+        assert.equal(card.account(), '<p>The plugin\'s settings hold no valid API address. ' + offer.replace(/&#39;/g, '\'') + '</p>', what);
+        assert.match(card.address(), /<button id="litres-restore">Restore default<\/button>/, what);
+        assert.equal(/id="litres-api"/.test(card.address()), !!hash, what);
+        assert.doesNotMatch(card.address(), /using a test server/, what);
+        if (hash) {
+          assert.equal(card.el('litres-api').value, '', what);
+          assert.equal(card.el('litres-save').disabled, false, what);
+        }
+        assert.deepEqual(card.fake.requests, [], what);
+        // Restore default writes production's address, keeping the file's client id.
+        await card.el('litres-restore').onclick();
+        assert.deepEqual(card.config(), { api: PRODUCTION, client_id: config && config.includes('"7"') ? '7' : '0', site: 'www.litres.ru' },
+          what);
+        assert.match(card.account(), /Not signed in to Litres\./, what);
+        assert.equal(card.session(), '{}', what);
+        assert.deepEqual(card.fake.requests, [], what);
+      }, { config, sid: (fake) => fake.seededSession, hash });
+    }
   }
 });
 
@@ -219,7 +233,7 @@ test('a settings read that fails once, with no answer or HTTP 500, is tried agai
       assert.equal(card.el('litres-api').value, card.fake.baseUrl, String(as));
       assert.match(card.account(), /Signed in as/, String(as));
       assert.deepEqual(waits(card), [1000], String(as));
-    }, { sid: (fake) => fake.seededSession, readFailures: { [CONFIG_FILE]: { times: 1, as } } });
+    }, { sid: (fake) => fake.seededSession, readFailures: { [CONFIG_FILE]: { times: 1, as } }, hash: '#litres-dev' });
   }
 });
 
@@ -248,7 +262,7 @@ test('a settings read that keeps failing sends nothing and locks the settings, u
     assert.match(card.account(), /Signed in as/);
     assert.equal(card.el('litres-api').value, card.fake.baseUrl);
     for (const id of ['litres-site', 'litres-api', 'litres-save', 'litres-restore']) assert.equal(card.el(id).disabled, false, id);
-  }, { sid: (fake) => fake.seededSession, readFailures: { [CONFIG_FILE]: { times: Infinity, as: 'reject' } } });
+  }, { sid: (fake) => fake.seededSession, readFailures: { [CONFIG_FILE]: { times: Infinity, as: 'reject' } }, hash: '#litres-dev' });
 });
 
 test('a session read that keeps failing says so instead of showing as signed out', async () => {
@@ -528,7 +542,7 @@ test('saving an address writes config.json, signs out, and later sign-ins go the
       // The reader goes to the new address too.
       assert.equal((await reader(card.sd).browse({ list: 0 })).request.url,
         other.baseUrl + '/users/me/arts?art_groups=1&limit=16');
-    }, { sid: (fake) => fake.seededSession });
+    }, { sid: (fake) => fake.seededSession, hash: '#litres-dev' });
   });
 });
 
@@ -541,6 +555,7 @@ test('Restore default writes production\'s address and keeps the other settings'
   }, {
     config: { api: 'http://127.0.0.1:9/foundation/api', client_id: '7', extra: 'kept' },
     sid: () => 'some-session',
+    hash: '#litres-dev',
   });
 });
 
@@ -556,7 +571,7 @@ test('an address that is not an absolute http(s) URL is refused and nothing chan
       assert.equal(JSON.parse(card.session()).sid, card.fake.seededSession, value);
     }
     assert.match(card.account(), /Signed in as/);
-  }, { sid: (fake) => fake.seededSession });
+  }, { sid: (fake) => fake.seededSession, hash: '#litres-dev' });
 });
 
 test('saving the address unchanged keeps the session', async () => {
@@ -565,7 +580,7 @@ test('saving the address unchanged keeps the session', async () => {
     assert.equal(card.el('litres-settings-msg').textContent, 'Saved.');
     assert.equal(JSON.parse(card.session()).sid, card.fake.seededSession);
     assert.match(card.account(), /Signed in as/);
-  }, { sid: (fake) => fake.seededSession });
+  }, { sid: (fake) => fake.seededSession, hash: '#litres-dev' });
 });
 
 // --- The Litres site ----------------------------------------------------------------
@@ -600,7 +615,7 @@ test('the Litres site setting offers the six sites in order, above the API addre
       assert.equal(card.el('litres-site').disabled, false, String(site));
       const html = card.container.innerHTML;
       assert.ok(html.indexOf('<h3>Litres site</h3>') < html.indexOf('<select id="litres-site">'));
-      assert.ok(html.indexOf('<select id="litres-site">') < html.indexOf('<h3>API address</h3>'));
+      assert.ok(html.indexOf('<select id="litres-site">') < html.indexOf('<div id="litres-address">'));
     }, { prepare: onFake(site) });
   }
 });
@@ -619,7 +634,11 @@ test('signed out on production, choosing litres.com saves it with its own API ad
     assert.match(card.account(), /Not signed in to Litres\./);
     // Nothing went to Litres, which the device can't reach here anyway.
     assert.deepEqual(card.relayed(), []);
-  }, { config: { api: PRODUCTION, client_id: '0', site: 'www.litres.ru' }, prepare: (fake, sd) => sd.write(SESSION_FILE, '{}') });
+  }, {
+    config: { api: PRODUCTION, client_id: '0', site: 'www.litres.ru' },
+    prepare: (fake, sd) => sd.write(SESSION_FILE, '{}'),
+    hash: '#litres-dev',
+  });
 });
 
 test('on a test address, choosing litres.pl saves it where the card keeps it first, keeps the address, the client and the session, and warns', async () => {
@@ -637,7 +656,7 @@ test('on a test address, choosing litres.pl saves it where the card keeps it fir
     assert.equal(card.el('litres-site-msg').textContent, WARNING);
     // The session isn't checked again.
     assert.deepEqual(card.fake.requests, []);
-  }, { sid: (fake) => fake.seededSession, prepare: onFake('www.litres.ru') });
+  }, { sid: (fake) => fake.seededSession, prepare: onFake('www.litres.ru'), hash: '#litres-dev' });
 });
 
 test('choosing litres.com over another site warns with that site\'s name', async () => {
@@ -701,7 +720,7 @@ test('after a plugin update reset config.json, the card restores the kept site w
     assert.equal(card.el('litres-site-msg').textContent, RESTORED);
     assert.match(card.account(), /Not signed in to Litres\./);
     assert.deepEqual(card.relayed(), []);
-  }, { config: SHIPPED_CONFIG, prepare: (fake, sd) => sd.write(SITE_FILE, keep('litres.com')) });
+  }, { config: SHIPPED_CONFIG, prepare: (fake, sd) => sd.write(SITE_FILE, keep('litres.com')), hash: '#litres-dev' });
 });
 
 test('on a test address, the card restores the kept site and keeps the address, before its first request', async () => {
@@ -779,6 +798,7 @@ test('a kept site that can\'t be read sends nothing and says the settings can\'t
       sd.write(SITE_FILE, keep('litres.com'));
     },
     readFailures: { [SITE_FILE]: { times: Infinity, as: 500 } },
+    hash: '#litres-dev',
   });
 });
 
@@ -814,6 +834,104 @@ test('without config.json, the card uses the kept site, and Restore default writ
   }, { config: null, prepare: (fake, sd) => sd.write(SITE_FILE, keep('litres.com')) });
 });
 
+// --- The developer switch ------------------------------------------------------------
+
+// Every site's API address on production, litres.ru's first.
+const PRODUCTION_APIS = SITES.map(([host]) => (host === 'www.litres.ru' ? PRODUCTION : `https://api.${host}/foundation/api`));
+const notice = (api) => `<p>This plugin is using a test server at ${api}, not Litres.</p>` +
+  '<p><button id="litres-restore">Restore default</button></p>';
+
+test('without #litres-dev, the card has no field for the API address', async () => {
+  for (const config of [undefined, { api: PRODUCTION, client_id: '0', site: 'www.litres.ru' }, null]) {
+    await withCard(async (card) => {
+      const html = card.container.innerHTML + card.address();
+      assert.doesNotMatch(html, /id="litres-api"|id="litres-save"|<h3>API address<\/h3>/, JSON.stringify(config));
+    }, { config });
+  }
+});
+
+test('on any of production\'s six addresses, the card shows nothing about the API address', async () => {
+  assert.ok(PRODUCTION_APIS.includes('https://api.litres-tr.com/foundation/api'));
+  for (const api of PRODUCTION_APIS) {
+    await withCard(async (card) => {
+      assert.equal(card.address(), '', api);
+      assert.match(card.account(), /Not signed in to Litres\./, api);
+    }, { config: { api, client_id: '0', site: 'www.litres.ru' } });
+  }
+});
+
+test('any other address shows as a test server, with Restore default and no field to change it', async () => {
+  for (const api of [(fake) => fake.baseUrl, () => 'https://api.litres.de/foundation/api', () => 'https://api.litres.ru/foundation/api/v2']) {
+    await withCard(async (card) => {
+      assert.equal(card.address(), notice(api(card.fake)));
+    }, { prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: api(fake), client_id: '0', site: 'www.litres.ru' })) });
+  }
+});
+
+test('Restore default next to a test address goes back to the chosen site\'s API address, and signs out', async () => {
+  await withCard(async (card) => {
+    assert.match(card.account(), /Signed in as/);
+    await card.el('litres-restore').onclick();
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '7', site: 'litres.com' });
+    assert.equal(card.session(), '{}');
+    assert.match(card.account(), /Not signed in to Litres\./);
+    assert.equal(card.address(), '');
+    assert.equal(card.el('litres-settings-msg').textContent, 'Saved. Sign in again to use the new address.');
+    // The reader reads the emptied session file too.
+    assert.deepEqual(await reader(card.sd).browse(), { state: 'signing-in' });
+  }, { sid: (fake) => fake.seededSession, prepare: onFake('litres.com') });
+});
+
+test('with #litres-dev, moving between production\'s addresses keeps the session, and moving to a test address clears it', async () => {
+  await withCard(async (card) => {
+    const session = card.session();
+    assert.equal(card.el('litres-api').value, PRODUCTION);
+    card.el('litres-api').value = 'https://api.litres.com/foundation/api';
+    await card.el('litres-save').onclick();
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '0', site: 'www.litres.ru' });
+    assert.equal(card.session(), session);
+    assert.equal(card.el('litres-settings-msg').textContent, 'Saved.');
+    assert.deepEqual(card.writes, [CONFIG_FILE]);
+
+    card.el('litres-api').value = card.fake.baseUrl;
+    await card.el('litres-save').onclick();
+    assert.equal(card.config().api, card.fake.baseUrl);
+    assert.equal(card.session(), '{}');
+    assert.match(card.account(), /Not signed in to Litres\./);
+  }, { config: { api: PRODUCTION, client_id: '0', site: 'www.litres.ru' }, sid: () => 'a-production-session', hash: '#litres-dev' });
+});
+
+test('adding or removing #litres-dev shows or hides the editor, with no request to the fake or the SD card', async () => {
+  await withCard(async (card) => {
+    const requests = card.fake.requests.length;
+    const reads = JSON.stringify(card.reads);
+    assert.equal(card.address(), notice(card.fake.baseUrl));
+    card.plugin.setHash('#litres-dev');
+    assert.match(card.address(), /^<h3>API address<\/h3>.*<input id="litres-api" type="url"/);
+    assert.equal(card.el('litres-api').value, card.fake.baseUrl);
+    assert.equal(card.el('litres-save').disabled, false);
+    card.plugin.setHash('');
+    assert.equal(card.address(), notice(card.fake.baseUrl));
+    card.plugin.setHash('#litres');
+    assert.equal(card.address(), notice(card.fake.baseUrl));
+    assert.equal(card.fake.requests.length, requests);
+    assert.equal(JSON.stringify(card.reads), reads);
+    assert.deepEqual(card.writes, []);
+    assert.match(card.account(), /Signed in as/);
+  }, { sid: (fake) => fake.seededSession });
+});
+
+test('without an address, adding or removing #litres-dev words what the card offers for the view', async () => {
+  await withCard(async (card) => {
+    assert.match(card.account(), /Press Restore default below to use Litres' own\./);
+    card.plugin.setHash('#litres-dev');
+    assert.match(card.account(), /Save one below, or press Restore default to use Litres' own\./);
+    card.plugin.setHash('');
+    assert.match(card.account(), /Press Restore default below to use Litres' own\./);
+    assert.deepEqual(card.fake.requests, []);
+  }, { config: null });
+});
+
 // --- Escaping -----------------------------------------------------------------------
 
 const MARKUP = '<img src=x onerror=alert(1)>&"\'';
@@ -838,6 +956,13 @@ function hostileDeviceCode(fake, sd, data) {
   }));
   sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/hostile', client_id: '0', site: 'www.litres.ru' }));
 }
+
+test('a test address is escaped in its notice', async () => {
+  await withCard(async (card) => {
+    assert.equal(card.address(), notice('http://127.0.0.1:9/&#60;b&#62;&#39;x&#60;/b&#62;'));
+    assert.doesNotMatch(card.address(), /<b>/);
+  }, { config: { api: "http://127.0.0.1:9/<b>'x</b>", client_id: '0', site: 'www.litres.ru' } });
+});
 
 test('the user code and the link are escaped', async () => {
   await withCard(async (card) => {

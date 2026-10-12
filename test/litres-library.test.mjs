@@ -26,7 +26,8 @@ const PAGE_FILE = PLUGIN_DIR + '/library-page.json';
 const DETAILS_FILE = PLUGIN_DIR + '/book-details.json';
 // Every element id the card uses.
 const IDS = [
-  'litres-account', 'litres-site', 'litres-site-msg', 'litres-api', 'litres-save', 'litres-restore', 'litres-settings-msg',
+  'litres-account', 'litres-site', 'litres-site-msg', 'litres-address', 'litres-api', 'litres-save', 'litres-restore',
+  'litres-settings-msg',
   'litres-signin', 'litres-signout', 'litres-cancel', 'litres-retry',
   'litres-library', 'litres-books-load', 'litres-books-status', 'litres-books-search', 'litres-books-count',
   'litres-books-list', 'litres-books-more', 'litres-books-refresh', 'litres-books-shelf', 'litres-books-sort',
@@ -41,14 +42,15 @@ const PRODUCTION_APIS = [PRODUCTION, ...['litres.com', 'litres.pl', 'litres.az',
 // session by default; none when `sid` is null), with config.json pointing at
 // `api(fake)` (the fake itself by default) with `site` (litres.ru by default).
 // With `api` set to one of production's addresses, the device sends the
-// card's requests on to the fake.
+// card's requests on to the fake. The Settings page opens with `hash`, such
+// as '#litres-dev'.
 // `prepare(fake, sd)` runs before the card renders. `card.calls` records in
 // order each relay() as {relay: url, headers}, each fetchToSd() as {fetch:
 // url, dest, headers} then {fetched: dest} or {failed: dest}, each
 // writeFile() as {write: path}, and each device request as {device: 'METHOD
 // url'}, with the card's own URLs.
 async function withLibrary(fn, {
-  fakeOptions = { generatedBooks: 250 }, sid = (fake) => fake.seededSession, prepare, api, site = 'www.litres.ru',
+  fakeOptions = { generatedBooks: 250 }, sid = (fake) => fake.seededSession, prepare, api, site = 'www.litres.ru', hash = '',
 } = {}) {
   const fake = createFakeLitres(fakeOptions);
   await fake.listen(0);
@@ -62,6 +64,7 @@ async function withLibrary(fn, {
     const plugin = await loadPlugin(PLUGIN, {
       ids: IDS,
       device: { sd },
+      hash,
       globals: { setTimeout: (fn, ms, ...args) => setTimeout(fn, ms / 100, ...args) },
     });
     const calls = [];
@@ -1742,7 +1745,7 @@ test('saving another API address drops the library', async () => {
     await card.el('litres-save').onclick();
     assert.equal(card.library(), '');
     assert.match(card.account(), /Not signed in to Litres\./);
-  });
+  }, { hash: '#litres-dev' });
 });
 
 test('signing out while sends wait stops them', async () => {
