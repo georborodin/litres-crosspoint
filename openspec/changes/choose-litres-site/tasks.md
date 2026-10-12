@@ -78,7 +78,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - against the fake, `domains` matches;
   - against a fake whose `/domains` lacks a host, it fails with "5 of 6", and the output holds no host from the response;
   - a test holds the registry's hosts equal to `SITES` in `litres/plugin.js`.
-- [ ] 4.2 Add `--site <host>`: every request to both servers carries `Client-Host` for that site, and the default is `www.litres.ru`. Production's side defaults to that site's API address, and `--target` still overrides it. A host outside the six ends the run before the session file is read (design §9). Verify with tests:
+- [x] 4.2 Add `--site <host>`: every request to both servers carries `Client-Host` for that site, and the default is `www.litres.ru`. Production's side defaults to that site's API address, and `--target` still overrides it. A host outside the six ends the run before the session file is read (design §9). Verify with tests:
   - the target resolves to `https://api.litres.com/foundation/api` for `--site litres.com`, to the given URL when `--target` is passed too, and to `https://api.litres.ru/foundation/api` without either, all without contacting production;
   - with `--target` set to a fake, the fake's log shows the header on every request, for the default and for `--site litres.com`;
   - `--site litres.de` exits non-zero, the fake records no request, and the session file isn't read.

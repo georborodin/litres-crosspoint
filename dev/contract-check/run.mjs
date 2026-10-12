@@ -2,11 +2,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createFakeLitres } from '../fake-litres/server.mjs';
-import { REQUESTS, selectRequests } from './registry.mjs';
+import { DEFAULT_SITE, REQUESTS, SITES, selectRequests } from './registry.mjs';
 import { compareShapes, extractShape } from './shape.mjs';
 import { SidFileError, readSid, sidFilePath } from './sid-file.mjs';
 
-export const PRODUCTION = 'https://api.litres.ru/foundation/api';
+// Where a run goes by default: the default site's API address on production.
+export const PRODUCTION = SITES[DEFAULT_SITE];
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -21,14 +22,24 @@ const EPUB_TYPE = 'application/epub+zip';
 const errorCode = (err) => (err.cause && err.cause.code) || err.name;
 const ok = (status) => status >= 200 && status < 300;
 
-// One HTTP exchange: {status, text}, or the transport error's code. Headers
-// and bodies stay inside this module; what leaves it is reduced to shapes,
-// statuses, counts and verdicts first.
-async function call(baseUrl, { method, path, headers, body }, sid) {
-  const sent = { 'User-Agent': USER_AGENT, ...headers };
+// The site a run sends in Client-Host, and the server it checks: that site's
+// API address on production, unless `target` names another server. {error}
+// for a site the plugin doesn't offer.
+export function resolveRun({ site = DEFAULT_SITE, target } = {}) {
+  if (!Object.hasOwn(SITES, site)) {
+    return { error: `${site} isn't one of the plugin's sites: ${Object.keys(SITES).join(', ')}.` };
+  }
+  return { site, target: (target || SITES[site]).replace(/\/+$/, '') };
+}
+
+// One HTTP exchange with a server, for its site: {status, text}, or the
+// transport error's code. Headers and bodies stay inside this module; what
+// leaves it is reduced to shapes, statuses, counts and verdicts first.
+async function call(server, { method, path, headers, body }, sid) {
+  const sent = { 'User-Agent': USER_AGENT, ...headers, 'Client-Host': server.site };
   if (sid) sent['Session-Id'] = sid;
   try {
-    const res = await fetch(baseUrl + path, { method, headers: sent, body, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+    const res = await fetch(server.baseUrl + path, { method, headers: sent, body, redirect: 'manual', signal: AbortSignal.timeout(20000) });
     return { status: res.status, text: await res.text() };
   } catch (err) {
     return { error: errorCode(err) };
@@ -149,7 +160,7 @@ async function fetchImage(url) {
 async function pathOn(server, request) {
   const { resolve } = request;
   if (!resolve) return { path: request.path };
-  const listed = await call(server.baseUrl, { method: 'GET', path: resolve.list }, server.sid);
+  const listed = await call(server, { method: 'GET', path: resolve.list }, server.sid);
   if (listed.error) return { error: listed.error };
   if (!ok(listed.status)) return { error: 'status ' + listed.status };
   const payload = valueAt(listed.text, 'payload');
@@ -162,7 +173,7 @@ async function pathOn(server, request) {
 // The request's shape on one server, with how many of the hosts in `lists`
 // it lists, and with `follow`, what fetching the URL in a 2xx response gave.
 async function exchange(server, request, path) {
-  const res = await call(server.baseUrl, { ...request, path }, request.session ? server.sid : '');
+  const res = await call(server, { ...request, path }, request.session ? server.sid : '');
   if (res.error) return { error: res.error };
   const shape = extractShape(res.status, res.text);
   if (request.lists) shape.listed = ok(res.status) ? listedHosts(res.text, request.lists) : 0;
@@ -256,12 +267,13 @@ function report(out, request, result, width) {
   return match ? 'match' : 'fail';
 }
 
-// Runs the check and returns the exit status: 0 when no request fails, 1
-// when one does, 2 when the check refuses to run. Its output holds only
-// request names and paths, statuses, key paths, types, counts and verdicts,
-// and no host production lists.
+// Runs the check for `site`, the plugin's default unless named, and returns
+// the exit status: 0 when no request fails, 1 when one does, 2 when the check
+// refuses to run. Its output holds only request names and paths, statuses,
+// key paths, types, counts and verdicts, and no host production lists.
 export async function runContractCheck({
-  target = PRODUCTION,
+  target,
+  site,
   sidFile,
   names = [],
   env = process.env,
@@ -273,6 +285,11 @@ export async function runContractCheck({
 } = {}) {
   if (env.CI !== undefined) {
     out('The contract check is local-only: it refuses to run when CI is set.');
+    return 2;
+  }
+  const run = resolveRun({ site, target });
+  if (run.error) {
+    out(run.error);
     return 2;
   }
   const { selected, error } = selectRequests(registry, names);
@@ -295,11 +312,13 @@ export async function runContractCheck({
   const fake = createFake();
   await fake.listen(0);
   try {
-    out(`Contract check: ${target} against the fake API (key paths and types only; no values)`);
+    out(`Contract check: ${run.target} against the fake API (key paths and types only; no values)`);
     const width = Math.max(...selected.map((r) => r.name.length));
     const verdicts = { match: 0, fail: 0, 'not compared': 0 };
+    const production = { baseUrl: run.target, sid, site: run.site };
+    const local = { baseUrl: fake.baseUrl, sid: fake.seededSession, site: run.site };
     for (const request of selected) {
-      const result = await check(request, { baseUrl: target, sid }, { baseUrl: fake.baseUrl, sid: fake.seededSession });
+      const result = await check(request, production, local);
       verdicts[report(out, request, result, width)]++;
     }
     const skipped = verdicts['not compared'] ? `, ${verdicts['not compared']} not compared` : '';
