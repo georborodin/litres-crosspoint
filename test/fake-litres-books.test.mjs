@@ -515,3 +515,100 @@ test('art_groups=1 lists PDF and EPUB books with the text books, and no audioboo
     assert.ok(audio.length > 0 && audio.every((b) => b.art_type === AUDIOBOOK));
   }, { generatedBooks: 250 });
 });
+
+// --- Authors' names by site ------------------------------------------------------
+
+// The seeded authors' names on litres.pl.
+const POLISH_NAMES = {
+  'Leo Tolstoy': 'Lew Tołstoj',
+  'Fyodor Dostoevsky': 'Fiodor Dostojewski',
+  'Alexander Pushkin': 'Aleksander Puszkin',
+  'Nikolai Gogol': 'Mikołaj Gogol',
+  'Mikhail Lermontov': 'Michaił Lermontow',
+  'Ivan Turgenev': 'Iwan Turgieniew',
+  'Ivan Goncharov': 'Iwan Gonczarow',
+  'Alexander Griboyedov': 'Aleksander Gribojedow',
+  'Anton Chekhov': 'Anton Czechow',
+  'Nikolai Chernyshevsky': 'Mikołaj Czernyszewski',
+  'Mikhail Saltykov-Shchedrin': 'Michaił Sałtykow-Szczedrin',
+};
+
+// A page of one of the four lists, as the site in Client-Host gives it.
+async function listOn(fake, site, path, query) {
+  const res = await fetch(fake.baseUrl + '/users/me/arts' + path + query, {
+    headers: { 'Session-Id': fake.seededSession, 'Client-Host': site },
+  });
+  assert.equal(res.status, 200);
+  return (await res.json()).payload;
+}
+
+// A record without its persons' names, for comparing everything else.
+const unnamed = (book) => ({
+  ...book,
+  persons: book.persons.map((person) => ({ ...person, full_name: null, full_rodit: null })),
+});
+
+test('every seeded author has a Polish name, and no Polish name is one of the English ones', () => {
+  const { library } = createFakeLitres().state;
+  const authors = new Set(library.map((b) => b.persons[0].full_name));
+  assert.deepEqual([...authors].sort(), Object.keys(POLISH_NAMES).sort());
+  for (const name of Object.values(POLISH_NAMES)) assert.ok(!authors.has(name), name);
+});
+
+test('for litres.pl, each list gives every author their Polish name, and every title and the rest as for litres.ru', async () => {
+  await withFake(async (fake) => {
+    for (const path of ['', '/in-progress', '/finished', '/archive']) {
+      for (const query of ['?art_groups=1&limit=100', '?limit=100']) {
+        const ru = await listOn(fake, 'www.litres.ru', path, query);
+        const pl = await listOn(fake, 'litres.pl', path, query);
+        assert.ok(pl.data.length > 0, path + query);
+        assert.deepEqual(pl.data.map((b) => b.title), ru.data.map((b) => b.title), path + query);
+        assert.deepEqual(pl.pagination, ru.pagination, path + query);
+        pl.data.forEach((book, i) => {
+          const [author] = book.persons;
+          const english = ru.data[i].persons[0].full_name;
+          assert.equal(author.full_name, POLISH_NAMES[english], book.title);
+          assert.equal(author.full_rodit, POLISH_NAMES[english], book.title);
+          assert.deepEqual(unnamed(book), unnamed(ru.data[i]), book.title);
+          // Narrators keep their names.
+          assert.deepEqual(book.persons.slice(1), ru.data[i].persons.slice(1), book.title);
+        });
+      }
+    }
+    // The audiobooks among them have a narrator.
+    const audio = (await listOn(fake, 'litres.pl', '', '?art_groups=2&limit=100')).data;
+    assert.ok(audio.length > 0 && audio.every((b) => b.persons[1].role === 'reader'));
+  });
+});
+
+test('for litres.pl, the generated books have their authors\' Polish names too', async () => {
+  await withFake(async (fake) => {
+    const seeded = new Set(createFakeLitres().state.library.map((b) => b.id));
+    const books = [
+      ...(await listOn(fake, 'litres.pl', '', '?limit=100')).data,
+      ...(await listOn(fake, 'litres.pl', '/archive', '?limit=100')).data,
+    ];
+    const generated = books.filter((b) => !seeded.has(b.id));
+    assert.equal(generated.length, 40);
+    for (const book of generated) {
+      const record = fake.state.library.find((b) => b.id === book.id);
+      assert.equal(book.persons[0].full_name, POLISH_NAMES[record.persons[0].full_name], book.title);
+      assert.equal(book.title, record.title);
+    }
+  }, { generatedBooks: 40 });
+});
+
+test('a book\'s cover is the same image whatever the site', async () => {
+  await withFake(async (fake) => {
+    const origin = new URL(fake.baseUrl).origin;
+    const image = async (path, site) => Buffer.from(await (await fetch(origin + path, { headers: site ? { 'Client-Host': site } : {} })).arrayBuffer());
+    for (const book of fake.state.library.slice(0, 3)) {
+      const plain = await image(book.cover_url);
+      assert.ok(plain.length > 0);
+      for (const site of ['www.litres.ru', 'litres.pl', 'litres.com']) {
+        assert.deepEqual(await image(book.cover_url, site), plain, book.title + ' on ' + site);
+        assert.deepEqual(await image(`/pub/c/cover_100/${book.id}.webp`, site), plain, book.title + ' on ' + site);
+      }
+    }
+  });
+});
