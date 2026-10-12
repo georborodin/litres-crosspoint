@@ -1,13 +1,13 @@
 // npm run simulator:check -- [--reader-only] [--plugin <dir>]
 // Runs the plugin on the simulator without a window, against a fake API it
-// starts, through the device scenarios of sign-in, of the reader's library and
-// of the card's library: on the reader, and on the web UI card in headless
-// Chrome. In between it opens CrossPoint's Library, which must list the books
-// the plugin put on the card. Saves screenshots and the simulator's logs, and
-// exits 0 only when every step passes. See docs/development.md, "Running in
-// the simulator".
+// starts, through the device scenarios of sign-in, of the reader's library, of
+// the card's library and of the Litres site: on the reader, and on the web UI
+// card in headless Chrome. In between it opens CrossPoint's Library, which must
+// list the books the plugin put on the card. Saves screenshots and the
+// simulator's logs, and exits 0 only when every step passes. See
+// docs/development.md, "Running in the simulator".
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
@@ -16,9 +16,10 @@ import { sanitizeFilename } from '../../test/harness/device-json.mjs';
 import { LIBRARY_MARKER } from '../../test/harness/firmware.mjs';
 import { PLACEHOLDER_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
+import { personsOn } from '../fake-litres/sites.mjs';
 import { ARCHIVED, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../fake-litres/state.mjs';
 import { findChrome, launchBrowser } from './browser.mjs';
-import { PLUGIN_DIR, SESSION_FILE, cacheDir, installPlugin, layout, runSteps } from './lib.mjs';
+import { PLUGIN_DIR, SESSION_FILE, SITE_FILE, cacheDir, installPlugin, layout, runSteps } from './lib.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -124,6 +125,21 @@ function storedSession() {
     return '';
   }
 }
+
+// A JSON file on the simulated SD card, or null when it is missing or broken.
+function sdJson(file) {
+  try {
+    return JSON.parse(readFileSync(path.join(sd, file), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// The Litres site the reader's requests should carry: litres.ru's until
+// "web UI site" chooses litres.pl on the card.
+let site = 'www.litres.ru';
+// The Client-Host values of requests, for a failure message.
+const sitesOf = (requests) => [...new Set(requests.map((r) => r.headers['client-host'] ?? 'none'))].join(', ') || 'none';
 
 // 150 generated books after the seeded ones, so the card's "my books" spans
 // two pages of 100.
@@ -260,12 +276,13 @@ async function loadLibrary(page) {
   return Number(count.trim().split(' ')[0]);
 }
 
-// Opens the card once the web UI's plugin list answers, and resolves to its
-// account text. The simulator's web server now and then mishandles the page's
-// first requests: the card's script never arrives, the card can't read its
-// settings or its session, or its first relay fails. So a card that isn't
-// ready within 10 s, rendered with the fake's address and its session
-// checked, is loaded once more.
+// Opens the card at /settings#litres-dev, so it shows the API address
+// editor, once the web UI's plugin list answers, and resolves to its account
+// text. The simulator's web server now and then mishandles the page's first
+// requests: the card's script never arrives, the card can't read its
+// settings, the site it keeps or its session, or its first relay fails. So a
+// card that isn't ready within 10 s, rendered with the fake's address and its
+// session checked, is loaded once more.
 async function openCard(page) {
   await waitFor(() => fetch(webUi + '/api/plugins').then((r) => r.ok, () => false), 'the simulator\'s web UI', 20000);
   let shows = '';
@@ -276,7 +293,9 @@ async function openCard(page) {
     return text && !/Checking|Could not (check|read)/.test(text) && address === fake.baseUrl ? text : null;
   };
   for (let load = 1; ; load++) {
-    await page.goto(webUi + '/settings');
+    // Going to the same address with a hash wouldn't load the page again.
+    if (load > 1) await page.goto('about:blank');
+    await page.goto(webUi + '/settings#litres-dev');
     try {
       return await waitFor(ready, 'the card to load', load === 1 ? 10000 : 20000);
     } catch {
@@ -332,6 +351,9 @@ const readerLists = {
     const opened = listsSent().map((r) => [r.path, r.query.art_groups, r.query.limit, r.headers['session-id']]);
     check(JSON.stringify(opened) === JSON.stringify(LISTS.map(([, endpoint]) => [api(endpoint), '1', '16', sid])),
       `the reader requested ${opened.length ? opened.map(([p]) => p).join(', ') : 'no list'}, not each list once with its session`);
+    // Before any site is chosen, the reader sends litres.ru's.
+    check(listsSent().every((r) => r.headers['client-host'] === 'www.litres.ru'),
+      `the reader's lists carried Client-Host ${sitesOf(listsSent())}, not www.litres.ru`);
     check(linksSent().length === 0, 'the reader requested a file link without a book being selected');
   },
 };
@@ -646,6 +668,55 @@ const libraryAfterSend = {
   },
 };
 
+// Chooses litres.pl on the card, then loads the library for it.
+const webSite = {
+  name: 'web UI site',
+  async run() {
+    const sid = storedSession();
+    check(sid, 'no session is stored');
+    const sim = simulator('13-web-site', TO_WEB_UI);
+    const browser = await launchBrowser(chrome);
+    try {
+      const { page } = browser;
+      check(/Signed in as/.test(await openCard(page)), 'the card does not show the sign-in');
+      fake.clearRequests();
+      await page.choose('litres-site', 'litres.pl');
+      await page.waitForText('litres-site-msg', (t) => /keep the names they got on litres\.ru/.test(t) || /^Could not/.test(t.trim()),
+        'the card to save the site', 20000);
+      await page.screenshot(path.join(out, '13-web-site-chosen.png'));
+      const config = sdJson(path.join(PLUGIN_DIR, 'config.json')) || {};
+      check(config.site === 'litres.pl', `config.json holds the site ${config.site}, not litres.pl`);
+      check(config.api === fake.baseUrl, `config.json holds the address ${config.api}, not the fake's`);
+      check((sdJson(SITE_FILE) || {}).site === 'litres.pl', `${SITE_FILE} doesn't hold litres.pl`);
+      check(storedSession() === sid, 'choosing a site changed the session file');
+      check(fake.requests.length === 0, 'choosing a site sent a request to the fake');
+      check(/Signed in as/.test(await page.text('litres-account')), 'the card no longer shows the sign-in');
+      site = 'litres.pl';
+
+      // The library, dropped by the switch, loads anew for litres.pl.
+      fake.clearRequests();
+      await loadLibrary(page);
+      const requests = fake.requests.filter((r) => r.path.startsWith(api('/')));
+      check(listsSent().length > 4, `loading the library sent ${listsSent().length} list requests`);
+      check(requests.every((r) => r.headers['client-host'] === 'litres.pl'),
+        `the library's requests carried Client-Host ${sitesOf(requests)}, not litres.pl`);
+      // Each row shown names its author as litres.pl does.
+      const rows = await cardRows(page);
+      check(rows.length > 0, 'the card shows no rows');
+      for (const row of rows) {
+        const book = fake.state.library.find((b) => String(b.id) === row.id);
+        const author = personsOn('litres.pl', book.persons)[0].full_name;
+        check(author !== book.persons[0].full_name && row.text.includes(' \u2014 ' + author),
+          `the row of "${book.title}" doesn't name its author ${author}, as litres.pl does`);
+      }
+      await page.screenshot(path.join(out, '13-web-site.png'));
+    } finally {
+      await browser.close();
+      await sim.stop();
+    }
+  },
+};
+
 const readerSignedIn = {
   name: 'reader opens to the lists',
   async run() {
@@ -656,17 +727,22 @@ const readerSignedIn = {
       [[6500, '7-reader-lists.bmp'], [9000, '7-reader-recent.bmp']]);
     await sim.exited;
     check(sent('/oauth/authorize-device').length === 0, 'the reader asked to sign in again');
-    check(sent('/users/me/arts').some((r) => r.headers['session-id'] === sid), 'the reader did not request Recent with the stored session');
+    const recent = sent('/users/me/arts').filter((r) => r.headers['session-id'] === sid);
+    check(recent.length > 0, 'the reader did not request Recent with the stored session');
+    // The site the card chose, or litres.ru's without the web UI steps.
+    check(recent.every((r) => r.headers['client-host'] === site), `the reader's Recent carried Client-Host ${sitesOf(recent)}, not ${site}`);
   },
 };
 
 installPlugin(sd, { api: fake.baseUrl, clientId: PLACEHOLDER_CLIENT_ID }, values.plugin && path.resolve(values.plugin));
+// No site kept from an earlier run: every run starts with litres.ru.
+rmSync(path.join(sd, SITE_FILE), { force: true });
 console.log(`Simulator check against the fake API at ${fake.baseUrl}`);
 console.log(`Screenshots and simulator logs: ${out}`);
 const status = await runSteps(values['reader-only']
   ? [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, readerSignedIn]
   : [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, webSignOut, readerSignedOut, webSignIn,
-    webLibrary, webSend, libraryAfterSend, readerSignedIn]);
+    webLibrary, webSend, libraryAfterSend, webSite, readerSignedIn]);
 await fake.close();
 console.log(status === 0 ? 'Every step passed.' : 'The check failed; see the screenshots and logs above.');
 process.exit(status);
