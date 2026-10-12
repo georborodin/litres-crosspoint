@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-10-12
+goal: "Backlog, unscheduled. Depends on: refresh-library-after-download.
+  CrossPoint's firmware marks its Library index stale when a plugin puts a book
+  on the card, so the plugin no longer has to."
