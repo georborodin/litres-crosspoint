@@ -8,7 +8,20 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { api: 'https://api.litres.ru/foundation/api', client_id: '0' };
+  const DEFAULTS = { api: 'https://api.litres.ru/foundation/api', client_id: '0', site: 'www.litres.ru' };
+  // The Litres sites the card offers, in its order, as [host, label, API
+  // address]. The host is what Litres expects in Client-Host, as its /domains
+  // gives it, and the label the site's name in a browser. The six addresses
+  // are production's; any other is a test server's. The contract check keeps
+  // a copy (dev/contract-check/registry.mjs), which a test holds to this one.
+  const SITES = [
+    ['www.litres.ru', 'litres.ru', 'https://api.litres.ru/foundation/api'],
+    ['litres.com', 'litres.com', 'https://api.litres.com/foundation/api'],
+    ['litres.pl', 'litres.pl', 'https://api.litres.pl/foundation/api'],
+    ['litres.az', 'litres.az', 'https://api.litres.az/foundation/api'],
+    ['litres.uz', 'litres.uz', 'https://api.litres.uz/foundation/api'],
+    ['litres-tr.com', 'litres-tr.com', 'https://api.litres-tr.com/foundation/api'],
+  ];
   const SESSION_FILE = '/.crosspoint/litres-session.json';
   const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
@@ -45,12 +58,19 @@
   const EPUB_TYPES = [0, 24];
   // Search results shown at a time.
   const SHOWN = 50;
-  // Where the browser loads covers from, by the API address's origin:
-  // production's cover paths are served by Litres' cover host. Any other
-  // address serves its own, so a test server never sends the browser to
-  // Litres. The contract check keeps a copy (dev/contract-check/registry.mjs),
-  // which a test holds to this one.
-  const COVER_HOSTS = { 'https://api.litres.ru': 'https://cdn.litres.ru' };
+  // Where the browser loads covers from, by the API address's origin: every
+  // site's cover paths are served by Litres' cover host, the only one that
+  // has them. Any other address serves its own, so a test server never sends
+  // the browser to Litres. The contract check keeps a copy
+  // (dev/contract-check/registry.mjs), which a test holds to this one.
+  const COVER_HOSTS = {
+    'https://api.litres.ru': 'https://cdn.litres.ru',
+    'https://api.litres.com': 'https://cdn.litres.ru',
+    'https://api.litres.pl': 'https://cdn.litres.ru',
+    'https://api.litres.az': 'https://cdn.litres.ru',
+    'https://api.litres.uz': 'https://cdn.litres.ru',
+    'https://api.litres-tr.com': 'https://cdn.litres.ru',
+  };
   // A row: the cover, 48 px wide, beside the text, which wraps rather than
   // widening the page on a phone.
   const ROW_STYLE = 'display:flex;gap:10px;align-items:flex-start;margin:0 0 14px';
@@ -117,6 +137,10 @@
   }
 
   const seconds = (value, fallback) => (typeof value === 'number' && value >= 0 ? value : fallback);
+
+  // The entry in SITES for a host, or undefined for one the card doesn't
+  // offer.
+  const siteEntry = (host) => SITES.find(([known]) => known === host);
 
   // An absolute http(s) URL without a query, fragment or trailing slash, or ''.
   function normalizeApi(value) {
@@ -462,14 +486,22 @@
     }
 
     // The settings file over the defaults, but with only the address the file
-    // holds: '' when it is missing, broken or names no valid one. Null when
-    // the file couldn't be read.
+    // holds: '' when it is missing, broken or names no valid one. A site the
+    // card doesn't offer, or none, is litres.ru, as Litres counts it. Null
+    // when the file couldn't be read.
     async function readSettings() {
       const read = await readJsonFile(configFile);
       if (read.failed) return null;
       const doc = read.doc && typeof read.doc === 'object' && !Array.isArray(read.doc) ? read.doc : {};
-      return Object.assign({}, DEFAULTS, doc, { api: normalizeApi(doc.api) });
+      return Object.assign({}, DEFAULTS, doc, {
+        api: normalizeApi(doc.api),
+        site: siteEntry(doc.site) ? doc.site : DEFAULTS.site,
+      });
     }
+
+    // A request's headers for Litres: `extra`, with the card's site in
+    // Client-Host, as the reader sends it.
+    const litresHeaders = (extra) => Object.assign({}, extra, { 'Client-Host': settings.site });
 
     // The stored session id: '' when there is none, null when the session
     // file couldn't be read.
@@ -539,7 +571,7 @@
       showAccountHtml('<p>Checking your Litres session...</p>');
       let res;
       try {
-        res = await api.relay('GET', settings.api + '/users/me', { 'Session-Id': sid }, '');
+        res = await api.relay('GET', settings.api + '/users/me', litresHeaders({ 'Session-Id': sid }), '');
       } catch (e) {
         return showUnchecked(sid, 'Litres could not be reached.');
       }
@@ -569,7 +601,7 @@
       const clientId = encodeURIComponent(String(settings.client_id));
       let res;
       try {
-        res = await api.relay('POST', settings.api + '/oauth/authorize-device', FORM, 'client_id=' + clientId);
+        res = await api.relay('POST', settings.api + '/oauth/authorize-device', litresHeaders(FORM), 'client_id=' + clientId);
       } catch (e) {
         res = null;
       }
@@ -596,7 +628,7 @@
         wait = interval + 1;
         let poll;
         try {
-          poll = await api.relay('POST', settings.api + '/oauth/token', FORM, body);
+          poll = await api.relay('POST', settings.api + '/oauth/token', litresHeaders(FORM), body);
         } catch (e) {
           continue;  // A dropped connection: try again after the interval.
         }
@@ -622,7 +654,7 @@
       showAccountHtml('<p>Signing out...</p>');
       let ended = false;
       try {
-        const res = await api.relay('POST', settings.api + '/auth/logout', { 'Session-Id': sid }, '');
+        const res = await api.relay('POST', settings.api + '/auth/logout', litresHeaders({ 'Session-Id': sid }), '');
         // 401 or 403: Litres no longer knows the session, so nothing stays active.
         ended = (res.status >= 200 && res.status < 300) || res.status === 401 || res.status === 403;
       } catch (e) {
@@ -660,12 +692,12 @@
       el('litres-books-load').onclick = loadLibrary;
     }
 
-    // A Litres answer the device fetches into `dest` with the session, since
-    // it can be far over the relay's 32 KB, and the card reads back. Its
-    // payload, or null when the request or the read failed.
+    // A Litres answer the device fetches into `dest` with the session and the
+    // site, since it can be far over the relay's 32 KB, and the card reads
+    // back. Its payload, or null when the request or the read failed.
     async function fetchPayload(url, dest) {
       try {
-        await api.fetchToSd(url, dest, { 'Session-Id': session });
+        await api.fetchToSd(url, dest, litresHeaders({ 'Session-Id': session }));
       } catch (e) {
         return null;
       }
@@ -784,7 +816,7 @@
     async function libraryFailed(run) {
       let res;
       try {
-        res = await api.relay('GET', settings.api + '/users/me', { 'Session-Id': session }, '');
+        res = await api.relay('GET', settings.api + '/users/me', litresHeaders({ 'Session-Id': session }), '');
       } catch (e) {
         res = null;
       }
@@ -1035,7 +1067,8 @@
     }
 
     // One link, requested right before its file since links expire, then the
-    // file itself without the session, which never reaches the file's host.
+    // file itself without the session or the site, which never reach the
+    // file's host.
     // The device replaces a copy already there only once the new file is
     // complete.
     async function sendBook(book, run) {
@@ -1046,7 +1079,7 @@
       let res;
       try {
         res = await api.relay('GET', settings.api + '/arts/files/' + encodeURIComponent(book.fileId) +
-          '/link?extension=epub', { 'Session-Id': session }, '');
+          '/link?extension=epub', litresHeaders({ 'Session-Id': session }), '');
       } catch (e) {
         return failed('Litres could not be reached.');
       }

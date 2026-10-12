@@ -33,23 +33,29 @@ const IDS = [
 ];
 const COST = "Each send uses one of the book's downloads on Litres.";
 const PRODUCTION = 'https://api.litres.ru/foundation/api';
+// Every site's API address on production, litres.ru's first.
+const PRODUCTION_APIS = [PRODUCTION, ...['litres.com', 'litres.pl', 'litres.az', 'litres.uz', 'litres-tr.com']
+  .map((site) => `https://api.${site}/foundation/api`)];
 
 // Renders the card against a fake, signed in with `sid(fake)` (the seeded
 // session by default; none when `sid` is null), with config.json pointing at
-// `api(fake)` (the fake itself by default). With `api` set to production's
-// address, the device sends the card's requests on to the fake.
+// `api(fake)` (the fake itself by default) with `site` (litres.ru by default).
+// With `api` set to one of production's addresses, the device sends the
+// card's requests on to the fake.
 // `prepare(fake, sd)` runs before the card renders. `card.calls` records in
 // order each relay() as {relay: url, headers}, each fetchToSd() as {fetch:
 // url, dest, headers} then {fetched: dest} or {failed: dest}, each
 // writeFile() as {write: path}, and each device request as {device: 'METHOD
 // url'}, with the card's own URLs.
-async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (fake) => fake.seededSession, prepare, api } = {}) {
+async function withLibrary(fn, {
+  fakeOptions = { generatedBooks: 250 }, sid = (fake) => fake.seededSession, prepare, api, site = 'www.litres.ru',
+} = {}) {
   const fake = createFakeLitres(fakeOptions);
   await fake.listen(0);
   const container = { innerHTML: '', isConnected: true };
   try {
     const sd = createSdCard();
-    sd.write(CONFIG_FILE, JSON.stringify({ api: api ? api(fake) : fake.baseUrl, client_id: '0' }));
+    sd.write(CONFIG_FILE, JSON.stringify({ api: api ? api(fake) : fake.baseUrl, client_id: '0', site }));
     if (sid) sd.write(SESSION_FILE, JSON.stringify({ sid: sid(fake) }));
     if (prepare) await prepare(fake, sd);
     // The card's timers run 100 times faster, so a sign-in polls every 10 ms.
@@ -60,7 +66,10 @@ async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (f
     });
     const calls = [];
     const { relay, fetchToSd } = plugin.api;
-    const toFake = (url) => (url.startsWith(PRODUCTION) ? fake.baseUrl + url.slice(PRODUCTION.length) : url);
+    const toFake = (url) => {
+      const production = PRODUCTION_APIS.find((address) => url.startsWith(address));
+      return production ? fake.baseUrl + url.slice(production.length) : url;
+    };
     plugin.api.relay = async (method, url, headers, body) => {
       calls.push({ relay: url, headers });
       return relay(method, toFake(url), headers, body);
@@ -656,7 +665,7 @@ test('the card\'s cover addresses agree with the contract check\'s copy', async 
   const addresses = ['/pub/c/cover/1.jpg', '/pub/c/cover/2.png', '/pub/c/cover_415/3.webp', '/static/no_cover.svg',
     'https://images.example/a.jpg', 'http://images.example/b.jpg', 'javascript:alert(1)', '//elsewhere.example/c.jpg',
     'pub/c/cover/4.jpg', '', null];
-  for (const api of [(fake) => fake.baseUrl, () => PRODUCTION]) {
+  for (const api of [(fake) => fake.baseUrl, ...PRODUCTION_APIS.map((address) => () => address)]) {
     let books;
     await withLibrary(async (card) => {
       await showBooks(card);
@@ -670,6 +679,26 @@ test('the card\'s cover addresses agree with the contract check\'s copy', async 
       prepare: (fake) => { books = addresses.map((cover, i) => addBook(fake, { title: 'Cover ' + i, cover_url: cover })); },
     });
   }
+});
+
+test('with any site\'s API address, covers come from Litres\' cover host, and with the fake\'s from the fake', async () => {
+  for (const address of PRODUCTION_APIS) {
+    await withLibrary(async (card) => {
+      await showBooks(card);
+      const shown = rows(card).filter((r) => r.cover);
+      assert.ok(shown.length > 10, address);
+      for (const row of shown) assert.equal(row.cover.src, `https://cdn.litres.ru/pub/c/cover_100/${row.id}.webp`, address);
+      // The card's own requests went to the address, which the test sent on to the fake.
+      assert.ok(card.calls.filter((c) => c.fetch).every((c) => c.fetch.startsWith(address + '/')), address);
+    }, { api: () => address, fakeOptions: {} });
+  }
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const origin = new URL(card.fake.baseUrl).origin;
+    const shown = rows(card).filter((r) => r.cover);
+    assert.ok(shown.length > 10);
+    for (const row of shown) assert.equal(row.cover.src, `${origin}/pub/c/cover_100/${row.id}.webp`);
+  }, { fakeOptions: {} });
 });
 
 // --- Series and progress ------------------------------------------------------------
@@ -1111,7 +1140,7 @@ test('Send requests one link with the session, then the file without it, into th
     // The reader's own download of the same book from the same fake goes to the
     // same file.
     const readerSd = createSdCard({
-      [CONFIG_FILE]: JSON.stringify({ api: fake.baseUrl, client_id: '0' }),
+      [CONFIG_FILE]: JSON.stringify({ api: fake.baseUrl, client_id: '0', site: 'www.litres.ru' }),
       [SESSION_FILE]: JSON.stringify({ sid: fake.seededSession }),
     });
     const download = await createReader({ manifest: MANIFEST, sd: readerSd, pluginDir: PLUGIN_DIR })
@@ -1735,3 +1764,50 @@ test('while the card can\'t check the session, it offers no library', async () =
     assert.equal(card.library(), '');
   }, { prepare: (fake) => fake.close() });
 });
+
+// --- The Litres site ----------------------------------------------------------------
+
+// Presses Sign in on the card, approves the code once the fake has issued it,
+// and waits for the sign-in to end.
+async function signInOnCard(card) {
+  const done = card.el('litres-signin').onclick();
+  for (;;) {
+    const pending = card.fake.oauth.pending().at(-1);
+    if (pending) {
+      card.fake.oauth.approve(pending.userCode);
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  await done;
+}
+
+for (const site of ['www.litres.ru', 'litres.pl']) {
+  test(`with ${site} chosen, every request of a session on the card carries it in Client-Host, and the book's file none`, async () => {
+    await withLibrary(async (card) => {
+      const { fake } = card;
+      await signInOnCard(card);
+      assert.match(card.account(), /Signed in as/);
+      await showBooks(card);
+      const book = sendable(card)[0];
+      await press(card, 'details', book);
+      await press(card, 'send', book);
+      assert.ok(rowOf(card, book).onReader);
+      await card.el('litres-signout').onclick();
+      assert.match(card.account(), /Signed out\./);
+
+      const files = fake.requests.filter((r) => r.path.startsWith('/files/'));
+      assert.equal(files.length, 1);
+      assert.equal(files[0].headers['client-host'], undefined);
+      const api = fake.requests.filter((r) => !r.path.startsWith('/files/'));
+      assert.equal(api.length + files.length, fake.requests.length);
+      // Each kind of request the card sends to Litres.
+      for (const path of ['/oauth/authorize-device', '/oauth/token', '/users/me', '/users/me/arts', '/users/me/arts/archive',
+        '/users/me/arts/in-progress', '/users/me/arts/finished', `/arts/${book.id}`, `/arts/${book.id}/files/grouped`,
+        `/arts/files/${book.release_file_id}/link`, '/auth/logout']) {
+        assert.ok(api.some((r) => r.path === '/foundation/api' + path), path);
+      }
+      assert.deepEqual(api.filter((r) => r.headers['client-host'] !== site).map((r) => r.path), []);
+    }, { sid: null, site, fakeOptions: { deviceInterval: 0 } });
+  });
+}
