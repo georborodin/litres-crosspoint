@@ -2,15 +2,18 @@
 // Runs the plugin on the simulator without a window, against a fake API it
 // starts, through the device scenarios of sign-in, of the reader's library and
 // of the card's library: on the reader, and on the web UI card in headless
-// Chrome. Saves screenshots and the simulator's logs, and exits 0 only when
-// every step passes. See docs/development.md, "Running in the simulator".
+// Chrome. In between it opens CrossPoint's Library, which must list the books
+// the plugin put on the card. Saves screenshots and the simulator's logs, and
+// exits 0 only when every step passes. See docs/development.md, "Running in
+// the simulator".
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 import { sanitizeFilename } from '../../test/harness/device-json.mjs';
+import { LIBRARY_MARKER } from '../../test/harness/firmware.mjs';
 import { PLACEHOLDER_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
 import { ARCHIVED, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../fake-litres/state.mjs';
@@ -49,6 +52,10 @@ const webUi = `http://127.0.0.1:${webPort}`;
 const TO_PLUGIN = ['1500:DOWN', '2000:DOWN', '2500:ENTER', '3500:ENTER', '5000:ENTER'];
 // From the home screen to File Transfer > Create Hotspot, which starts the web UI.
 const TO_WEB_UI = ['1500:DOWN', '2000:DOWN', '2500:DOWN', '3000:ENTER', '4500:DOWN', '5000:DOWN', '5500:ENTER'];
+// From the home screen into Library, which first rebuilds its index when the
+// index is missing or the Library marker is there. Then a screenshot, and out.
+const TO_LIBRARY = ['1500:DOWN', '2000:ENTER', '6000:QUIT'];
+const LIBRARY_SHOT = 5000;
 // The lists in the picker's order, with the path each requests.
 const LISTS = [
   ['Recent', '/users/me/arts'],
@@ -128,11 +135,52 @@ const listsSent = () => fake.requests.filter((r) => r.path.startsWith(api('/user
 const linksSent = () => fake.requests.filter((r) => r.path.startsWith(api('/arts/files/')));
 const filesSent = () => fake.requests.filter((r) => r.path.startsWith('/files/'));
 
-// Where the reader and the card save a book: its name through the device.json
-// checker's sanitizeFilename, in fs_/Litres.
-const bookFile = (book) => path.join(sd, 'fs_', 'Litres', sanitizeFilename(`${book.persons[0].full_name} - ${book.title}.epub`));
+// The name the reader and the card give a book's file, through the
+// device.json checker's sanitizeFilename, and where they save it: in
+// fs_/Litres.
+const bookName = (book) => sanitizeFilename(`${book.persons[0].full_name} - ${book.title}.epub`);
+const bookFile = (book) => path.join(sd, 'fs_', 'Litres', bookName(book));
 // The book "reader download" saves: the first one in Recent.
 let downloaded = null;
+// The book "web UI send" sends.
+let sentBook = null;
+// The book "Library before downloads" puts on the card, which the check
+// never downloads or sends.
+let otherBook = null;
+
+// Library's index, and the marker that makes Library rebuild it on entry.
+const libraryIndex = path.join(sd, 'fs_', '.crosspoint', 'library.idx');
+const libraryMarker = path.join(sd, 'fs_', LIBRARY_MARKER);
+
+// Whether Library's index lists a book. The index stores each book's file name
+// as plain bytes (CLX1 in docs/file-formats.md in the firmware).
+function indexLists(book) {
+  try {
+    return readFileSync(libraryIndex).includes(Buffer.from(bookName(book)));
+  } catch {
+    return false;
+  }
+}
+
+// What a step's log says of Library's rebuild, for a failure message.
+function rebuildLog(name) {
+  let log = '';
+  try {
+    log = readFileSync(path.join(out, name + '.log'), 'utf8');
+  } catch {
+    return 'the step left no log';
+  }
+  const lines = log.split('\n').filter((line) => /\[(INF|ERR)\] \[LIB(IDX)?\] /.test(line))
+    .map((line) => line.replace(/^\[\d+\] \[\w+\] /, ''));
+  return lines.length ? `its log says: ${lines.join('; ')}` : 'its log shows no rebuild';
+}
+
+// Opens Library on the reader, as the step `name`, and waits until the
+// simulator quits.
+async function visitLibrary(name) {
+  const sim = simulator(name, TO_LIBRARY, [[LIBRARY_SHOT, name + '.bmp']]);
+  await sim.exited;
+}
 
 // The fake's text books as the card lists them: "my books" in its order, then
 // the archive, the most recently archived first.
@@ -288,6 +336,24 @@ const readerLists = {
   },
 };
 
+// Library builds its index with a book on the card, so that each later visit
+// finds an index in place, without the plugin's new book. The Library marker
+// is then what makes Library list it.
+const libraryBefore = {
+  name: 'Library before downloads',
+  async run() {
+    // The most recently archived book, which Recent leaves out, so neither
+    // side downloads it. At the card's root, outside /Litres, so the card
+    // doesn't count it as on the reader.
+    otherBook = libraryBooks().find((book) => readingState(fake.state, book).state === ARCHIVED);
+    writeFileSync(path.join(sd, 'fs_', bookName(otherBook)), fake.files.epub(otherBook));
+    await visitLibrary('10-library-before');
+    check(existsSync(libraryIndex), `Library left no index on the simulated SD card; ${rebuildLog('10-library-before')}`);
+    check(indexLists(otherBook), `Library's index doesn't list ${bookName(otherBook)}; ${rebuildLog('10-library-before')}`);
+    check(!existsSync(libraryMarker), 'the Library marker is on the simulated SD card after Library opened');
+  },
+};
+
 const readerDownload = {
   name: 'reader download',
   async run() {
@@ -317,6 +383,19 @@ const readerDownload = {
     check(files[0].headers['session-id'] === undefined, 'the file request carried the session');
     check(existsSync(file), `no ${path.relative(sd, file)} on the simulated SD card`);
     check(readFileSync(file).equals(fake.files.epub(book)), `${path.relative(sd, file)} doesn't hold the bytes the fake served`);
+    check(existsSync(libraryMarker), 'the download left no Library marker on the simulated SD card');
+    check(!indexLists(book), `Library's index lists ${bookName(book)} before Library opened again`);
+  },
+};
+
+const libraryAfterDownload = {
+  name: 'Library after the download',
+  async run() {
+    await visitLibrary('11-library-after-download');
+    for (const book of [downloaded, otherBook]) {
+      check(indexLists(book), `Library's index doesn't list ${bookName(book)}; ${rebuildLog('11-library-after-download')}`);
+    }
+    check(!existsSync(libraryMarker), 'the Library marker is still on the simulated SD card after Library opened');
   },
 };
 
@@ -518,8 +597,10 @@ const webSend = {
       await loadLibrary(page);
       // The second book in "my books", which isn't on the reader.
       const book = libraryBooks()[1];
+      sentBook = book;
       check(!existsSync(bookFile(book)), `${path.relative(sd, bookFile(book))} is on the simulated SD card already`);
       check((await findRow(page, book)).actions.join() === 'send', `the card offers no Send for "${book.title}"`);
+      check(!existsSync(libraryMarker), 'the Library marker is on the simulated SD card before the send');
       fake.clearRequests();
       await page.clickSelector(`#litres-books-list button[data-action="send"][data-id="${book.id}"]`);
       await waitFor(async () => /On the reader\./.test((await cardRow(page, book))?.text || ''), 'the card to mark the sent book', 60000);
@@ -535,6 +616,9 @@ const webSend = {
       const file = bookFile(book);
       check(existsSync(file), `no ${path.relative(sd, file)} on the simulated SD card`);
       check(readFileSync(file).equals(fake.files.epub(book)), `${path.relative(sd, file)} doesn't hold the bytes the fake served`);
+      // The card marks the row once it has written the marker or given up.
+      check(existsSync(libraryMarker), 'the send left no Library marker on the simulated SD card');
+      check(!indexLists(book), `Library's index lists ${bookName(book)} before Library opened again`);
       // Send on the book "reader download" saved asks first, and Cancel sends
       // nothing.
       await findRow(page, downloaded);
@@ -550,6 +634,15 @@ const webSend = {
       await browser.close();
       await sim.stop();
     }
+  },
+};
+
+const libraryAfterSend = {
+  name: 'Library after the send',
+  async run() {
+    await visitLibrary('12-library-after-send');
+    check(indexLists(sentBook), `Library's index doesn't list ${bookName(sentBook)}; ${rebuildLog('12-library-after-send')}`);
+    check(!existsSync(libraryMarker), 'the Library marker is still on the simulated SD card after Library opened');
   },
 };
 
@@ -571,8 +664,9 @@ installPlugin(sd, { api: fake.baseUrl, clientId: PLACEHOLDER_CLIENT_ID }, values
 console.log(`Simulator check against the fake API at ${fake.baseUrl}`);
 console.log(`Screenshots and simulator logs: ${out}`);
 const status = await runSteps(values['reader-only']
-  ? [readerSignIn, readerLists, readerDownload, readerSignedIn]
-  : [readerSignIn, readerLists, readerDownload, webSignOut, readerSignedOut, webSignIn, webLibrary, webSend, readerSignedIn]);
+  ? [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, readerSignedIn]
+  : [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, webSignOut, readerSignedOut, webSignIn,
+    webLibrary, webSend, libraryAfterSend, readerSignedIn]);
 await fake.close();
 console.log(status === 0 ? 'Every step passed.' : 'The check failed; see the screenshots and logs above.');
 process.exit(status);
