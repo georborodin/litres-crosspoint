@@ -1,5 +1,22 @@
 # Spec Delta
 
+## MODIFIED Requirements
+
+### Requirement: Covers from the configured server
+The card SHALL take each cover from the server its API address belongs to: from Litres for any of production's six addresses, and from the server at the address otherwise. While the card is pointed at a test server, the browser SHALL request nothing from Litres.
+
+#### Scenario: Production
+- **WHEN** the API address is production's
+- **THEN** the browser loads the covers from Litres
+
+#### Scenario: Another site's address
+- **WHEN** the API address is `https://api.litres.com/foundation/api`
+- **THEN** the browser loads the covers from Litres' cover host, the same as for `https://api.litres.ru/foundation/api`, and not from the API address
+
+#### Scenario: Test server
+- **WHEN** the API address is the fake API's and the library is shown
+- **THEN** the browser loads the covers from the fake, and sends no request to any Litres host
+
 ## ADDED Requirements
 
 ### Requirement: Library dropped on another site
@@ -10,8 +27,8 @@ Choosing another Litres site on the card SHALL drop the loaded library, so it is
 - **THEN** the library is no longer shown, the user stays signed in, and the card offers to load the library
 
 #### Scenario: Loading after the switch
-- **WHEN** the user loads the library after choosing litres.com
-- **THEN** every list request of that load carries `Client-Host: litres.com`, and each book shows its author's name as Litres gives it for litres.com
+- **WHEN** the user on production loads the library after choosing litres.com
+- **THEN** every list request of that load goes to `https://api.litres.com/foundation/api` and carries `Client-Host: litres.com`, and each book shows its author's name as Litres gives it for litres.com
 
 #### Scenario: Same site chosen again
 - **WHEN** the user chooses the site that is already chosen
