@@ -16,3 +16,18 @@ The check SHALL send `GET /domains` without a session to both servers and compar
 #### Scenario: The plugin's list and the check's
 - **WHEN** the tests run
 - **THEN** they fail if the hosts the check confirms differ from the hosts the web UI card offers
+
+### Requirement: Requests for a chosen site
+The check SHALL send every request to both servers with `Client-Host` set to the plugin's default site, `www.litres.ru`, unless the developer names another of the plugin's six sites for the run. It SHALL refuse a site the plugin doesn't offer before contacting any server.
+
+#### Scenario: Default site
+- **WHEN** the developer runs the check without naming a site
+- **THEN** every request to both servers carries `Client-Host: www.litres.ru`
+
+#### Scenario: Another site
+- **WHEN** the developer names litres.com for a run
+- **THEN** every request to both servers carries `Client-Host: litres.com`, the developer's session included
+
+#### Scenario: A site the plugin doesn't offer
+- **WHEN** the developer names `litres.de`
+- **THEN** the check says it isn't one of the plugin's sites and exits with a non-zero status before contacting any server
