@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { createDeviceApi } from './harness/device-api.mjs';
+import { LIBRARY_MARKER, isPluginPath } from './harness/firmware.mjs';
 import { deviceFetch, fakeDocument, fireEvent, loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
@@ -274,6 +275,15 @@ test('writeFile writes decoded bytes and rejects unsafe or empty files', async (
   await assert.rejects(api.writeFile('/.crosspoint/WIFI.json', 'eA=='), (err) => err.status === 400);
   await assert.rejects(api.writeFile('/x.json', ''), /empty body/);
   await assert.rejects(api.writeFile('/x.bin', Buffer.alloc(256 * 1024 + 1).toString('base64')), (err) => err.status === 413);
+});
+
+// The firmware checks a sidecar's path and a writeFile path with the same
+// isPluginPath, so both sides of the plugin may create the Library marker.
+test('the Library marker is a path a plugin may write', async () => {
+  assert.equal(isPluginPath(LIBRARY_MARKER), true);
+  const { api, sd } = createDeviceApi();
+  await api.writeFile(LIBRARY_MARKER, Buffer.from('litres').toString('base64'));
+  assert.equal(sd.readText(LIBRARY_MARKER), 'litres');
 });
 
 test('name, dir and pluginFile behave as on the device', () => {
