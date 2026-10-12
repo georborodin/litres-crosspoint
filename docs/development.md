@@ -559,35 +559,48 @@ npm run simulator:check
 runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it
 starts. It presses the keys itself and drives the plugin's card in headless Chrome. It
 takes about two minutes, and goes through sign-in on both sides, the four lists, a download,
-and the library on the card, with its covers, shelves and details, and a send from it. Its
-fake has 150 generated books, so the card's "my books" spans two pages:
+and the library on the card, with its covers, shelves and details, and a send from it. It
+also opens CrossPoint's Library before the download, after it and after the send, to see
+that Library lists the books the plugin puts on the card. Its fake has 150 generated books,
+so the card's "my books" spans two pages:
 
 | Step | Passes when |
 |---|---|
 | reader sign-in | opening the plugin signed out requests a code with no key press for Sign in. Once the check approves it, the reader stores a session the fake issued and shows the lists without a request, and opening Recent requests it with the new session |
 | reader lists | opening each list in turn, with Back to the lists in between, requests all four with the session, and no file link |
-| reader download | selecting the first book in Recent requests exactly one file link, with the session. The file request carries no `Session-Id`, and the book's file in `fs_/Litres` holds the bytes the fake served |
+| Library before downloads | with another book at the SD card's root, outside `/Litres`: the most recently archived, which the check never downloads or sends. Opening Library from the home screen builds Library's index: `fs_/.crosspoint/library.idx` lists that book, and there is no Library marker, `fs_/.crosspoint/library.dirty` |
+| reader download | selecting the first book in Recent requests exactly one file link, with the session. The file request carries no `Session-Id`, and the book's file in `fs_/Litres` holds the bytes the fake served. The download leaves the Library marker, and Library's index doesn't list the book yet |
+| Library after the download | opening Library again rebuilds its index, which lists the downloaded book and the other one, and the marker is gone |
 | web UI sign-out | the card shows the reader's sign-in, and Sign out ends the session on the fake and empties the session file |
 | reader after the web UI sign-out | opening the plugin requests a new code and no list. The check doesn't approve that code |
 | web UI sign-in | the card shows the code the fake issued, and once the check approves it, stores the new session. The check approves the card's code, the newest, not the one the reader left |
 | web UI library | Show my books requests "my books", the archive, Reading now and Finished at 100 per page with the session, and follows every next page. The card's count equals the fake's text books in "my books" and the archive, and a search for the last archived book finds it. The book from "reader download" is marked as on the reader, the four kinds the card can't send offer no Send, no file link is requested, and the SD card holds no page file afterwards. Each row shown has its cover from the fake, loaded, but for the book without one and the book whose cover the fake doesn't serve, which ends hidden. No cover request carries a `Session-Id` or a `Referer`. Each shelf shows the fake's count of its books, and sorting by Title puts the first title first. Details on a book the card can send requests the book and its files once each with the session and no file link, shows the size of the fake's EPUB, and leaves no details file |
-| web UI send | Send on a book that isn't on the reader requests one file link, with the session. The file request carries no `Session-Id`, the book's file in `fs_/Litres` holds the bytes the fake served, and its row is marked. Then Send on the book from "reader download" asks first, and Cancel requests no link |
+| web UI send | Send on a book that isn't on the reader requests one file link, with the session. The file request carries no `Session-Id`, the book's file in `fs_/Litres` holds the bytes the fake served, and its row is marked. There was no Library marker before the send and there is one after it, and Library's index doesn't list the book yet. Then Send on the book from "reader download" asks first, and Cancel requests no link |
+| Library after the send | opening Library rebuilds its index, which lists the sent book, and the marker is gone |
 | reader opens to the lists | opening the plugin requests no code, and opening Recent requests it with the card's session |
 
-The check looks at the fake's request log, the session file, the card's rows and the
-saved files, not at pixels. A book's file name comes from its author and title through the
-`device.json` checker's `sanitizeFilename`, so the check and the checker agree on names.
-The card's rows are found through its own search box, as a user would.
+The check looks at the fake's request log, the session file, the card's rows, the saved
+files and Library's index, not at pixels. A book's file name comes from its author and title
+through the `device.json` checker's `sanitizeFilename`, so the check and the checker agree on
+names. The card's rows are found through its own search box, as a user would. Library's
+index lists a book when it holds the book's file name, which it stores as plain bytes.
+Library also rebuilds its index when the index is missing or unreadable, or after a change of
+its metadata setting, which the check doesn't touch. So before each Library visit after the
+first, the index is in place without the new book, and the Library marker is what makes
+Library list it. A failed Library step quotes what its log says of the rebuild.
+
 Each run saves the simulator's screenshots (BMP) and logs, and the card's screenshots
 (PNG), in a new folder under `checks/` in the cache, and prints its path. The screenshots
-include the lists, a list, the finished download, and on the card the library, a search,
-the covers, the Reading now shelf, a book's details, a sent book and the question before
-sending a book again. The run's SD card is the `sd`
-folder next to them, with the downloaded and the sent book in `sd/fs_/Litres`. The check exits with status 0
-only when every step passes. Otherwise it names the first step that failed.
+include the lists, a list, the finished download, Library before the download, after it and
+after the send, and on the card the library, a search, the covers, the Reading now shelf, a
+book's details, a sent book and the question before sending a book again. The run's SD card
+is the `sd` folder next to them, with the downloaded and the sent book in `sd/fs_/Litres`,
+the other book at its root, and Library's index in `sd/fs_/.crosspoint`. The check exits
+with status 0 only when every step passes. Otherwise it names the first step that failed.
 
 - `--reader-only` runs the reader steps alone, without a browser: reader sign-in, reader
-  lists, reader download, and the reader opening to the lists.
+  lists, Library before downloads, reader download, Library after the download, and the
+  reader opening to the lists.
 - `--plugin <dir>` checks another copy of the plugin's files instead of `litres/`.
 - `$CHROME` points at the browser when it isn't in the usual place.
 - The check's web UI uses port 18080, so an interactive simulator on 8080 can keep running.
@@ -609,6 +622,11 @@ each relay and each fetch. The device then answers as if the card had asked for 
 or for the root folder: the card can't check its session after signing in, a page of the
 library fails to load, or no book shows as on the reader. The simulator's log shows the
 request with nothing done for it. Running the check again usually passes.
+
+The card's write of the Library marker meets this on every send, since it follows right
+after the send's last fetch. A write that lost its path gets 400 and writes nothing. The
+card tries it again a second later, as it does its reads, so the lost request alone
+doesn't fail "web UI send".
 
 ### What the simulator doesn't show
 
