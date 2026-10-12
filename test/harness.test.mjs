@@ -54,6 +54,29 @@ test('the fake document fails on an unexpected element id', async () => {
   await assert.rejects(plugin.render(), /unexpected element lookup: fx-go/);
 });
 
+test('location.hash is the page\'s hash, and setHash changes it and fires hashchange at the window', async () => {
+  const source = `CrossPoint.registerPlugin((container) => {
+    const show = () => { container.innerHTML = 'hash=' + location.hash; };
+    window.addEventListener('hashchange', show);
+    show();
+  });`;
+  const plugin = await loadPlugin('inline.js', { source, hash: '#dev' });
+  const container = { innerHTML: '' };
+  await plugin.render(container);
+  assert.equal(container.innerHTML, 'hash=#dev');
+  plugin.setHash('');
+  assert.equal(container.innerHTML, 'hash=');
+  // Set directly, the hash fires nothing until the test fires hashchange.
+  plugin.context.location.hash = '#other';
+  assert.equal(container.innerHTML, 'hash=');
+  fireEvent(plugin.context.window, 'hashchange');
+  assert.equal(container.innerHTML, 'hash=#other');
+  // Without the option the page has no hash.
+  const plain = await loadPlugin('inline.js', { source });
+  await plain.render(container);
+  assert.equal(container.innerHTML, 'hash=');
+});
+
 test('a capture listener on a container gets an error event fired at an element inside it', () => {
   const list = fakeDocument(['fx-list']).getElementById('fx-list');
   const image = { tagName: 'IMG', hidden: false };
