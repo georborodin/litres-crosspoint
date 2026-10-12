@@ -3,7 +3,7 @@
 // into the firmware checkout. See docs/development.md, "Running in the
 // simulator".
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,22 +94,26 @@ export function simulatorEnvironment(sample, simulatorDir) {
 }
 
 export const PRODUCTION_API = 'https://api.litres.ru/foundation/api';
-// Where the firmware looks for plugins and keeps the session, inside the
-// simulated SD card's `fs_` folder.
+// Where the firmware looks for plugins and keeps the session, and where the
+// card keeps the chosen Litres site, inside the simulated SD card's `fs_`
+// folder.
 export const PLUGIN_DIR = path.join('fs_', '.crosspoint', 'plugins', 'litres');
 export const SESSION_FILE = path.join('fs_', '.crosspoint', 'litres-session.json');
+export const SITE_FILE = path.join('fs_', '.crosspoint', 'litres-site.json');
 
 // Installs the plugin's files from `source` (the repository's litres/ by
 // default) on the simulated SD card at `sdRoot`, the folder the simulator
-// runs in, with config.json for `api` and `clientId`. The session file
-// isn't touched.
+// runs in. Its config.json gets `api` and `clientId` over the shipped one, so
+// the default site and any other setting come along. As a plugin update does,
+// it leaves the session file and the site the card keeps alone.
 export function installPlugin(sdRoot, { api, clientId }, source = path.join(REPO_ROOT, 'litres')) {
   const target = path.join(sdRoot, PLUGIN_DIR);
   mkdirSync(target, { recursive: true });
   for (const entry of readdirSync(source, { withFileTypes: true })) {
     if (entry.isFile() && entry.name !== 'config.json') copyFileSync(path.join(source, entry.name), path.join(target, entry.name));
   }
-  writeFileSync(path.join(target, 'config.json'), JSON.stringify({ api, client_id: String(clientId) }) + '\n');
+  const shipped = JSON.parse(readFileSync(path.join(source, 'config.json'), 'utf8'));
+  writeFileSync(path.join(target, 'config.json'), JSON.stringify({ ...shipped, api, client_id: String(clientId) }) + '\n');
   return target;
 }
 
