@@ -33,7 +33,8 @@ None.
 - Changes `litres/device.json` (the catalog's fields and `download.sidecar`), `litres/plugin.js`, `litres/README.md` and the simulator check. The `device.json` test harness already models sidecars.
 - No Litres API change.
 - CrossPoint's option to move finished books to `/read` doesn't move the sidecar, so a moved book loses its ids.
+- `device.json` has only one `download.sidecar`. `refresh-library-after-download` uses it to tell CrossPoint's Library that a downloaded book is new, until `move-library-refresh-upstream` moves that job into the firmware. If this change comes first, it takes the sidecar back. A book downloaded on the reader then shows in the Library only after **Refresh library**. Books sent from the card still show up on their own.
 
 ## Roadmap position
 
-Backlog, not scheduled. Depends on `add-web-library`. Can start any time. `sync-reading-position` depends on it.
+Backlog, not scheduled. Depends on `add-web-library`. Can start any time. `sync-reading-position` depends on it. Until `move-library-refresh-upstream`, another change uses `download.sidecar` (see Impact).
