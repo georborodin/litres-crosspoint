@@ -1162,7 +1162,8 @@
         el('litres-save').onclick = () => saveApi(el('litres-api').value);
         for (const id of ['litres-api', 'litres-save']) el(id).disabled = !settings;
       } else if (settings && !isProduction(settings.api)) {
-        // No address at all says so in the account part.
+        // Without any address, the account part says so, and only Restore
+        // default shows here.
         el('litres-address').innerHTML = (settings.api
           ? '<p>This plugin is using a test server at ' + escapeHtml(settings.api) + ', not Litres.</p>' : '') +
           '<p>' + restore + '</p>';
