@@ -811,6 +811,12 @@ or other header of the plugin's, and matches when both answers are 200 and hold 
 When your Recent list is empty, or no book in it has a cover, these requests are reported
 as not compared.
 
+`domains` asks each server for its list of Litres' sites, and compares the shapes like the
+others. It also counts how many of the six sites the plugin offers production lists among
+their hosts, and fails when one is missing: Litres answers a host it doesn't have as
+litres.ru, with no error, so a site it retired would otherwise go unnoticed. The output
+gives only the count, never a host from the list.
+
 The output is one row per request with both statuses and a verdict, then the key paths
 that differ. Say production changed the type of one field, and your Archive list is
 empty:
@@ -843,7 +849,9 @@ arts.files.link.unknown-file           production 404  fake 404  match (7 key pa
 arts.files.link.signed-out             production 401  fake 401  match (7 key paths compared)
 auth.logout.signed-out                 production 403  fake 403  match (5 key paths compared)
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
-22 requests: 21 match, 1 fail
+domains                                production 200  fake 200  match (10 key paths compared)
+    6 of 6 of the plugin's sites listed
+23 requests: 22 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
@@ -861,7 +869,7 @@ item shape, so a list that is empty in your account is covered by the others.
 The check exits with status 0 only when no request fails. The output contains only
 request names, statuses, key paths, types and counts, and whether a cover was an image. It
 never shows response values, response headers, your session id, book or file ids, cursors,
-cover addresses or signed URLs.
+cover addresses, signed URLs or the hosts production lists.
 
 ### Checking a download
 
@@ -889,6 +897,21 @@ arts.files.link  production 200  fake 200  match (6 key paths compared)  (has si
 
 The request passes only when the link responses match and both files are EPUBs.
 
+### A Litres site
+
+Every request goes to both servers with `Client-Host`, as the plugin sends it:
+`www.litres.ru` unless you name another of the plugin's sites with `--site`. A named site
+also moves production's side to that site's API address (see "API address"), so a run
+checks that address, and your session on that site:
+
+```bash
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.com
+```
+
+`--target` still picks the server. A host the plugin doesn't offer, such as `litres.de`,
+ends the run before the check reads your session file or contacts a server. Files and
+covers are fetched without `Client-Host`, as the reader and the browser fetch them.
+
 ### Another server
 
 `--target <base URL>` checks another server instead of production, such as the fake in
@@ -899,4 +922,10 @@ to the target:
 npm run fake -- --port 8787          # in another terminal; note its session id
 (umask 077; read -rs sid && printf '%s' "$sid" > /tmp/fake-sid)
 npm run contract-check -- --target http://127.0.0.1:8787/foundation/api --sid-file /tmp/fake-sid
+```
+
+With `--site`, the requests carry that site instead, and the fake answers for it:
+
+```bash
+npm run contract-check -- --site litres.pl --target http://127.0.0.1:8787/foundation/api --sid-file /tmp/fake-sid
 ```
