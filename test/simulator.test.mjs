@@ -13,6 +13,7 @@ import {
   PLUGIN_DIR,
   PRODUCTION_API,
   SESSION_FILE,
+  SITE_FILE,
   cacheDir,
   installPlugin,
   layout,
@@ -101,7 +102,10 @@ test('docs/development.md names the pinned firmware and simulator commits', () =
   assert.ok(section.includes(FIRMWARE_COMMIT), 'the section should name ' + FIRMWARE_COMMIT);
 });
 
-test('installing the plugin copies the current files and writes the settings for the target', () => {
+// litres/config.json as the plugin ships it.
+const SHIPPED_CONFIG = JSON.parse(readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8'));
+
+test('installing the plugin copies the current files and writes the shipped settings with the target\'s address and client', () => {
   const sd = tempDir();
   const dir = installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: '0' });
   assert.equal(dir, path.join(sd, PLUGIN_DIR));
@@ -110,17 +114,33 @@ test('installing the plugin copies the current files and writes the settings for
     assert.deepEqual(readFileSync(path.join(dir, name)), readFileSync(new URL('../litres/' + name, import.meta.url)), name);
   }
   assert.deepEqual(readdirSync(dir).sort(), [...shipped, 'config.json'].sort());
-  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')),
-    { api: 'http://127.0.0.1:8787/foundation/api', client_id: '0' });
+  const config = JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8'));
+  assert.deepEqual(config, { ...SHIPPED_CONFIG, api: 'http://127.0.0.1:8787/foundation/api', client_id: '0' });
+  assert.equal(config.site, 'www.litres.ru');
 });
 
-test('installing again keeps the session and switches the settings', () => {
+test('installing again keeps the session and the kept site, and switches the settings', () => {
   const sd = tempDir();
   installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: '0' });
   writeFileSync(path.join(sd, SESSION_FILE), JSON.stringify({ sid: 'kept' }));
+  writeFileSync(path.join(sd, SITE_FILE), JSON.stringify({ site: 'litres.pl' }));
   const dir = installPlugin(sd, { api: PRODUCTION_API, clientId: 12345 });
   assert.equal(readFileSync(path.join(sd, SESSION_FILE), 'utf8'), JSON.stringify({ sid: 'kept' }));
-  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')), { api: PRODUCTION_API, client_id: '12345' });
+  assert.equal(readFileSync(path.join(sd, SITE_FILE), 'utf8'), JSON.stringify({ site: 'litres.pl' }));
+  // The default site, until the card opens and restores the kept one, as after a plugin update.
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')),
+    { ...SHIPPED_CONFIG, api: PRODUCTION_API, client_id: '12345', site: 'www.litres.ru' });
+});
+
+test('installing another copy of the plugin writes that copy\'s settings with the target\'s address and client', () => {
+  const copy = tempDir();
+  for (const name of readdirSync(new URL('../litres/', import.meta.url))) {
+    writeFileSync(path.join(copy, name), readFileSync(new URL('../litres/' + name, import.meta.url)));
+  }
+  writeFileSync(path.join(copy, 'config.json'), JSON.stringify({ api: 'https://example.invalid', client_id: '9', site: 'litres.com', extra: 1 }));
+  const dir = installPlugin(tempDir(), { api: 'http://127.0.0.1:8787/foundation/api', clientId: '0' }, copy);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')),
+    { api: 'http://127.0.0.1:8787/foundation/api', client_id: '0', site: 'litres.com', extra: 1 });
 });
 
 test('steps run in order, and the first failure is named and stops the run', async () => {
