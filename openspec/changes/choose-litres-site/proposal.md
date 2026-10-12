@@ -11,9 +11,9 @@ The card's only setting today is the API address. It exists so developers can po
 - The web UI card gets a **Litres site** setting with six choices: litres.ru, litres.com, litres.pl, litres.az, litres.uz and litres-tr.com. The default is litres.ru. `config.json` holds the choice as the host name Litres expects, which is `www.litres.ru` for litres.ru. Litres treats a host it doesn't know as litres.ru without any error, so the card offers only these six.
 - The reader and the card send the chosen site in the `Client-Host` header with every Litres request. The API address doesn't change with the site.
 - A plugin update replaces `config.json`, so the card also keeps the choice in `/.crosspoint/litres-site.json`. When the two differ, the card writes the kept choice back into `config.json` and says it did. Until the card is opened after an update, the reader uses litres.ru.
-- Choosing another site keeps the session and reloads the library. The card warns that books already on the reader keep the file names they got under the old site. The card then no longer marks them as on the reader, and sending one again makes a second copy and uses another download.
+- Choosing another site keeps the session and drops the loaded library, so the next load asks Litres for the new site. The card warns that books already on the reader keep the file names they got under the old site. The card then no longer marks them as on the reader, and sending one again makes a second copy and uses another download.
 - **BREAKING** for developers: the API address leaves the card's normal view. Its editor shows only when the Settings page is opened as `/settings#litres-dev`. Without that, an address other than production's shows as a notice with **Restore default**, so nobody stays on a test server without knowing it. Plugin updates still reset the address.
-- The fake API answers for the site in `Client-Host`, with author names translated for some sites, and lists its sites at `/domains`. The contract check confirms that production still lists the six sites at `/domains`. The simulator tooling writes the site setting, and the scripted check opens the card through `#litres-dev`.
+- The fake API answers for the site in `Client-Host`, with other author names for litres.pl, and lists its sites at `/domains`. The contract check confirms that production still lists the six sites at `/domains`. The simulator tooling writes the site setting, and the scripted check opens the card through `#litres-dev`.
 - The README describes the site setting. It also says that author names, and so the names of downloaded files, follow the chosen site, so the site is best chosen before downloading. The API address moves to `docs/development.md`.
 
 ## Capabilities
@@ -25,7 +25,7 @@ None.
 ### Modified Capabilities
 
 - `plugin-settings`: a site setting that both sides send with every Litres request, and that the card keeps across plugin updates. The API address becomes a developer setting, behind `#litres-dev`, with a notice when it isn't production's.
-- `web-library`: choosing another site reloads the library and warns about the books already on the reader.
+- `web-library`: choosing another site drops the loaded library and warns about the books already on the reader.
 - `reader-downloads`: a downloaded book's file name uses the author's name as the chosen site gives it, and the README says so.
 - `fake-litres-api`: the fake answers for the site in `Client-Host` and lists its sites at `/domains`.
 - `contract-check`: the check confirms that production still lists each site the plugin offers.
