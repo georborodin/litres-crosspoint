@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { LIBRARY_MARKER } from './harness/firmware.mjs';
+
 const root = new URL('../', import.meta.url);
 
 // The same contract sd-plugins checks for every plugin it ships.
@@ -56,6 +58,31 @@ test('litres/README.md explains the library on the web UI card', async () => {
     assert.ok(plugin.includes("'" + reason + "'"), 'the card shows the reason ' + reason);
   }
   assert.match(section, /\*\*Browse Files\*\* right away/);
+});
+
+// The README says where downloaded and sent books show on the reader: in
+// Library the next time it opens, and in Browse Files. It gives the steps for
+// Refresh library once, for a book Library leaves out, and keeps the marker
+// that makes Library list a book to itself.
+test('litres/README.md says books show in Library the next time it opens, and how to refresh it', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  // A section up to the next heading of any level.
+  const section = (heading) => {
+    const start = readme.indexOf(heading + '\n');
+    assert.ok(start >= 0, 'the README has the section ' + heading);
+    return readme.slice(start, readme.indexOf('\n#', start + 1));
+  };
+  const downloading = section('## Downloading books');
+  assert.match(downloading, /\*\*Library\*\* on the home screen the next time you\s+open Library/);
+  assert.match(downloading, /\*\*Browse Files\*\*/);
+  assert.match(downloading, /hold the\s+button that opens it, and choose \*\*Refresh library\*\*/);
+  const sent = section('### Finding sent books on the reader');
+  assert.match(sent, /\*\*Browse Files\*\* right away/);
+  assert.match(sent, /\*\*Library\*\* the\s+next time you open Library/);
+  assert.match(sent, /\*\*Refresh library\*\* as\s+\[Downloading books\]\(#downloading-books\)/);
+  // The steps are written once.
+  assert.equal(readme.match(/hold the\s+button that opens it/g).length, 1);
+  assert.ok(!readme.includes(LIBRARY_MARKER.split('/').pop()), 'the README names the Library marker');
 });
 
 // The README describes the shelves and the sort orders, the covers, progress
