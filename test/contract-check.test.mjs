@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs, { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { AUDIOBOOK, TEXT_BOOK } from '../dev/fake-litres/state.mjs';
 import { COVER_HOSTS, REQUESTS, SITES, coverAddress, selectRequests } from '../dev/contract-check/registry.mjs';
-import { PRODUCTION, isImage, runContractCheck } from '../dev/contract-check/run.mjs';
+import { PRODUCTION, isImage, resolveRun, runContractCheck } from '../dev/contract-check/run.mjs';
 import { compareShapes, extractShape } from '../dev/contract-check/shape.mjs';
 import { readSid, sidFilePath } from '../dev/contract-check/sid-file.mjs';
 
@@ -442,17 +443,19 @@ const linkRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/f
 const fileRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/files/'));
 const totalDownloads = (fake) => fake.state.library.reduce((sum, b) => sum + fake.files.downloads(b.id), 0);
 
-// Runs the check against a stand-in for production, with `local` as the fake.
-// `standin` holds options for the stand-in. Returns the exit status and the
-// output.
-async function checkAgainstStandin({ names, sid, edit = () => {}, local = createFakeLitres(), standin = {} } = {}) {
+// Runs the check against a stand-in for production, with `local` as the fake,
+// for `site` (the default when undefined). `standin` holds options for the
+// stand-in. Returns the exit status and the output.
+async function checkAgainstStandin({ names, sid, site, edit = () => {}, local = createFakeLitres(), standin = {} } = {}) {
   const target = createFakeLitres({ seed: 'production-standin', ...standin });
   edit(target);
   await target.listen(0);
   try {
     const sidFile = writeSid(tempDir(), sid ? sid(target) : target.seededSession);
     const lines = [];
-    const status = await runContractCheck({ target: target.baseUrl, sidFile, names, env: {}, out: (l) => lines.push(l), createFake: () => local });
+    const status = await runContractCheck({
+      target: target.baseUrl, site, sidFile, names, env: {}, out: (l) => lines.push(l), createFake: () => local,
+    });
     return { status, output: lines.join('\n'), target, local };
   } finally {
     await target.close();
@@ -852,4 +855,65 @@ test('an empty production list of sites fails with none counted', async () => {
   });
   assert.equal(status, 1, output);
   assert.match(output, /^ {4}0 of 6 of the plugin's sites listed$/m);
+});
+
+// --- Checking a site ------------------------------------------------------------------
+
+test('a run checks the site\'s API address, another server named with --target, and litres.ru\'s without either', () => {
+  assert.deepEqual(resolveRun({ site: 'litres.com' }), { site: 'litres.com', target: 'https://api.litres.com/foundation/api' });
+  assert.deepEqual(resolveRun({ site: 'litres.com', target: 'http://127.0.0.1:8787/foundation/api/' }),
+    { site: 'litres.com', target: 'http://127.0.0.1:8787/foundation/api' });
+  assert.deepEqual(resolveRun({}), { site: 'www.litres.ru', target: 'https://api.litres.ru/foundation/api' });
+  assert.deepEqual(resolveRun({ site: undefined, target: undefined }), resolveRun());
+  for (const [site, api] of Object.entries(SITES)) assert.deepEqual(resolveRun({ site }), { site, target: api });
+  assert.equal(PRODUCTION, SITES['www.litres.ru']);
+  for (const site of ['litres.de', 'www.litres.com', 'litres.ru', '']) {
+    assert.equal(resolveRun({ site }).error, `${site} isn't one of the plugin's sites: ${Object.keys(SITES).join(', ')}.`, site);
+  }
+});
+
+test('every request to both servers carries the site in Client-Host, litres.ru by default, and covers none', async () => {
+  for (const site of [undefined, 'litres.com', 'litres.pl']) {
+    const local = createFakeLitres();
+    const { status, output, target } = await checkAgainstStandin({ site, local });
+    assert.equal(status, 0, output);
+    for (const fake of [target, local]) {
+      const api = fake.requests.filter((r) => r.path.startsWith('/foundation/api/'));
+      assert.ok(api.length > DEFAULT_RUN.length, String(site));
+      assert.deepEqual([...new Set(api.map((r) => r.headers['client-host']))], [site || 'www.litres.ru'], String(site));
+      // The cover is fetched as a browser does.
+      const covers = fake.requests.filter((r) => r.path.startsWith('/pub/c/'));
+      assert.equal(covers.length, 1, String(site));
+      assert.equal(covers[0].headers['client-host'], undefined, String(site));
+    }
+    // Your session reaches the stand-in with the site too.
+    assert.ok(target.requests.some((r) => r.headers['session-id'] === target.seededSession && r.headers['client-host'] === (site || 'www.litres.ru')));
+  }
+});
+
+test('a site the plugin doesn\'t offer ends the run before the session file is read or any server is contacted', async () => {
+  const target = createFakeLitres();
+  await target.listen(0);
+  try {
+    const lines = [];
+    const status = await runContractCheck({
+      target: target.baseUrl, site: 'litres.de', sidFile: path.join(tempDir(), 'missing'), env: {}, out: (l) => lines.push(l),
+      createFake: () => assert.fail('no fake should start'),
+    });
+    assert.equal(status, 2);
+    assert.deepEqual(lines, [`litres.de isn't one of the plugin's sites: ${Object.keys(SITES).join(', ')}.`]);
+    assert.deepEqual(target.requests, []);
+
+    // The same through the command line.
+    const env = { ...process.env };
+    delete env.CI;
+    const cli = spawnSync(process.execPath, [path.join(repoRoot, 'dev/contract-check/cli.mjs'), '--site', 'litres.de', '--target',
+      target.baseUrl, '--sid-file', path.join(tempDir(), 'missing')], { encoding: 'utf8', env });
+    assert.equal(cli.status, 2, cli.stdout + cli.stderr);
+    assert.match(cli.stdout, /^litres\.de isn't one of the plugin's sites: /);
+    assert.doesNotMatch(cli.stdout + cli.stderr, /session file/i);
+    assert.deepEqual(target.requests, []);
+  } finally {
+    await target.close();
+  }
 });

@@ -95,6 +95,8 @@ export const SITES = {
   'litres.uz': 'https://api.litres.uz/foundation/api',
   'litres-tr.com': 'https://api.litres-tr.com/foundation/api',
 };
+// The site the plugin sends unless the user chooses another: litres.ru.
+export const DEFAULT_SITE = 'www.litres.ru';
 
 export const REQUESTS = [
   { name: 'users.me.signed-out', method: 'GET', path: '/users/me', session: false, sideEffects: false },
