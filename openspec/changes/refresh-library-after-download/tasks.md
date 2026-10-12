@@ -11,7 +11,7 @@ No task here talks to production. The change sends Litres nothing new, and the L
 
 ## 2. On the reader
 
-- [ ] 2.1 Add `"sidecar": { "path": "/.crosspoint/library.dirty", "body": "litres" }` to `download` in `litres/device.json` (design §2). Verify with tests in `test/litres-device-json.test.mjs`:
+- [x] 2.1 Add `"sidecar": { "path": "/.crosspoint/library.dirty", "body": "litres" }` to `download` in `litres/device.json` (design §2). Verify with tests in `test/litres-device-json.test.mjs`:
   - selecting a book writes `LIBRARY_MARKER` after the book's file, as the last write of the download, with `reader.issues` empty;
   - `device.json`'s sidecar path is `LIBRARY_MARKER`, with no placeholder in it, and its body isn't empty;
   - selecting the book again, with the marker deleted in between, writes it again;
