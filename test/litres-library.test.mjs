@@ -39,8 +39,9 @@ const PRODUCTION = 'https://api.litres.ru/foundation/api';
 // address, the device sends the card's requests on to the fake.
 // `prepare(fake, sd)` runs before the card renders. `card.calls` records in
 // order each relay() as {relay: url, headers}, each fetchToSd() as {fetch:
-// url, dest, headers} then {fetched: dest} or {failed: dest}, and each device
-// request as {device: 'METHOD url'}, with the card's own URLs.
+// url, dest, headers} then {fetched: dest} or {failed: dest}, each
+// writeFile() as {write: path}, and each device request as {device: 'METHOD
+// url'}, with the card's own URLs.
 async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (fake) => fake.seededSession, prepare, api } = {}) {
   const fake = createFakeLitres(fakeOptions);
   await fake.listen(0);
@@ -74,6 +75,18 @@ async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (f
         throw err;
       }
     };
+    // `card.refusals[path] = n` makes the device refuse the next n writes of a
+    // path, as it does a request that lost its fields: 400, and nothing written.
+    const refusals = {};
+    const { writeFile } = plugin.api;
+    plugin.api.writeFile = async (path, data) => {
+      calls.push({ write: path });
+      if (refusals[path] > 0) {
+        refusals[path]--;
+        throw Object.assign(new Error('/api/plugin-fs 400: bad path'), { status: 400 });
+      }
+      return writeFile(path, data);
+    };
     // `card.failures[path] = n` makes the next n /download reads of a path
     // get no answer.
     const failures = {};
@@ -90,7 +103,7 @@ async function withLibrary(fn, { fakeOptions = { generatedBooks: 250 }, sid = (f
     };
     const el = (id) => plugin.document.elements[id];
     const card = {
-      fake, sd, plugin, container, calls, el, relay, failures,
+      fake, sd, plugin, container, calls, el, relay, failures, refusals,
       library: () => el('litres-library').innerHTML,
       account: () => el('litres-account').innerHTML,
       session: () => sd.readText(SESSION_FILE),
