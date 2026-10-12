@@ -1,10 +1,11 @@
 // Litres card for the CrossPoint web UI: device-code sign-in, sign-out, the
-// API address setting, and the user's whole library of text books, with
-// covers, reading progress, shelves and details, to search, sort, and send
-// books from to the reader. The reader's side of the plugin is
-// device.json. Both sides read the settings from config.json in the plugin
-// folder and the session from /.crosspoint/litres-session.json, so signing in
-// or out on either side applies to both.
+// Litres site setting, the API address for developers, and the user's whole
+// library of text books, with covers, reading progress, shelves and details,
+// to search, sort, and send books from to the reader. The reader's side of
+// the plugin is device.json. Both sides read the settings from config.json in
+// the plugin folder and the session from /.crosspoint/litres-session.json, so
+// signing in or out on either side applies to both, and so does the site
+// chosen on the card.
 (() => {
   'use strict';
 
@@ -26,6 +27,9 @@
   // Where the card also keeps the chosen site, outside the plugin folder: a
   // plugin update installs config.json again, and leaves this file alone.
   const SITE_FILE = '/.crosspoint/litres-site.json';
+  // The Settings page's hash that shows the API address editor, for
+  // developers: /settings#litres-dev.
+  const DEV_HASH = '#litres-dev';
   const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
   const MAY_STAY_ACTIVE = 'The session may stay active on Litres until you revoke it from your Litres account.';
@@ -452,10 +456,7 @@
         'on the reader, and so the names of the books you download. Choose it before you download.</p>',
       '<p><select id="litres-site">' + siteOptions + '</select></p>',
       '<p id="litres-site-msg"></p>',
-      '<h3>API address</h3>',
-      '<p>Where the plugin sends its Litres requests, on this page and on the reader. Changing it signs you out.</p>',
-      '<p><input id="litres-api" type="url" size="40" spellcheck="false"></p>',
-      '<p><button id="litres-save">Save</button> <button id="litres-restore">Restore default</button></p>',
+      '<div id="litres-address"></div>',
       '<p id="litres-settings-msg"></p>',
     ].join('');
     const el = (id) => document.getElementById(id);
@@ -559,10 +560,11 @@
     }
 
     // The settings name no address: nothing goes to any server until one is
-    // saved.
+    // saved. Only the editor, under DEV_HASH, saves one.
     function showNoAddress() {
-      showAccountHtml('<p>The plugin\'s settings hold no valid API address. Save one below, or press Restore ' +
-        'default to use Litres\' own.</p>');
+      showAccountHtml('<p>The plugin\'s settings hold no valid API address. ' + (location.hash === DEV_HASH
+        ? 'Save one below, or press Restore default to use Litres\' own.</p>'
+        : 'Press Restore default below to use Litres\' own.</p>'));
     }
 
     // Signed in as far as the SD card knows, but Litres couldn't confirm it.
@@ -1140,10 +1142,45 @@
     function showSettings(message) {
       el('litres-site').value = settings ? settings.site : DEFAULTS.site;
       el('litres-site').disabled = !settings;
-      el('litres-api').value = settings ? settings.api : '';
-      for (const id of ['litres-api', 'litres-save', 'litres-restore']) el(id).disabled = !settings;
+      showAddress();
       el('litres-settings-msg').textContent = message || '';
     }
+
+    // The API address part of the card. Under DEV_HASH it is the editor, for
+    // developers. Otherwise an address other than production's shows with
+    // Restore default, so nobody stays on a test server without knowing, and
+    // production's addresses show nothing.
+    function showAddress() {
+      const restore = '<button id="litres-restore">Restore default</button>';
+      if (location.hash === DEV_HASH) {
+        el('litres-address').innerHTML = '<h3>API address</h3>' +
+          '<p>Where the plugin sends its Litres requests, on this page and on the reader. Moving to or from a test ' +
+          'server signs you out.</p>' +
+          '<p><input id="litres-api" type="url" size="40" spellcheck="false"></p>' +
+          '<p><button id="litres-save">Save</button> ' + restore + '</p>';
+        el('litres-api').value = settings ? settings.api : '';
+        el('litres-save').onclick = () => saveApi(el('litres-api').value);
+        for (const id of ['litres-api', 'litres-save']) el(id).disabled = !settings;
+      } else if (settings && !isProduction(settings.api)) {
+        // No address at all says so in the account part.
+        el('litres-address').innerHTML = (settings.api
+          ? '<p>This plugin is using a test server at ' + escapeHtml(settings.api) + ', not Litres.</p>' : '') +
+          '<p>' + restore + '</p>';
+      } else {
+        el('litres-address').innerHTML = '';
+        return;
+      }
+      // The chosen site's own API address.
+      el('litres-restore').onclick = () => saveApi(settings ? siteEntry(settings.site)[2] : DEFAULTS.api);
+      el('litres-restore').disabled = !settings;
+    }
+
+    // Adding or removing DEV_HASH shows or hides the editor without reloading
+    // the page, and words the missing address for what is at hand.
+    window.addEventListener('hashchange', () => {
+      showAddress();
+      if (settings && !settings.api) showNoAddress();
+    });
 
     // Saves a site chosen on the card: first in SITE_FILE, then in the
     // settings file, which the reader reads. The card copies SITE_FILE into
@@ -1195,23 +1232,22 @@
       }
       if (next === settings.api) return showSettings('Saved.');
       const updated = Object.assign({}, settings, { api: next });
+      // A session from one server means nothing on another, but production's
+      // addresses all lead to the same Litres.
+      const keepSession = isProduction(settings.api) && isProduction(next);
       try {
         await writeJson(configFile, updated);
-        // A session from one server means nothing on another.
-        await writeJson(SESSION_FILE, {});
+        if (!keepSession) await writeJson(SESSION_FILE, {});
       } catch (e) {
         el('litres-settings-msg').textContent = 'Could not save the address: ' + e.message;
         return;
       }
       settings = updated;
+      if (keepSession) return showSettings('Saved.');
       showSettings('Saved. Sign in again to use the new address.');
       attempt++;
       showSignedOut();
     }
-
-    el('litres-save').onclick = () => saveApi(el('litres-api').value);
-    // The chosen site's own API address.
-    el('litres-restore').onclick = () => saveApi(settings ? siteEntry(settings.site)[2] : DEFAULTS.api);
 
     // Puts the kept site back into the settings file, which a plugin update
     // replaced, keeping the file's other values: with the site's API address

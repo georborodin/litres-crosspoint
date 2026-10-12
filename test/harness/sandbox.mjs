@@ -11,37 +11,42 @@ import { isSensitivePath } from './firmware.mjs';
 // The firmware's file manager hides these names (HIDDEN_ITEMS).
 const HIDDEN_ITEMS = ['System Volume Information', 'XTCache'];
 
+// What takes listeners as the browser does, an element or the window: the
+// same one once per type and phase. fireEvent() hands them an event.
+function eventTarget() {
+  const listeners = [];
+  const capture = (options) => (typeof options === 'object' && options !== null ? !!options.capture : !!options);
+  const same = (type, listener, options) => (l) => l.type === type && l.listener === listener && l.capture === capture(options);
+  return {
+    listeners,
+    addEventListener(type, listener, options) {
+      if (!listeners.some(same(type, listener, options))) listeners.push({ type, listener, capture: capture(options) });
+    },
+    removeEventListener(type, listener, options) {
+      const at = listeners.findIndex(same(type, listener, options));
+      if (at >= 0) listeners.splice(at, 1);
+    },
+  };
+}
+
 // A fake document holding only the listed element ids. Any other lookup fails
 // the test, so a test lists every id its code path touches. Elements take
-// listeners as the browser does, the same one once per type and phase, and
-// fireEvent() hands them an event.
+// listeners as the browser does.
 export function fakeDocument(ids, defaults = {}) {
-  const elements = Object.fromEntries(ids.map((id) => {
-    const listeners = [];
-    const capture = (options) => (typeof options === 'object' && options !== null ? !!options.capture : !!options);
-    const same = (type, listener, options) => (l) => l.type === type && l.listener === listener && l.capture === capture(options);
-    return [id, {
-      id,
-      value: '',
-      textContent: '',
-      innerHTML: '',
-      disabled: false,
-      checked: false,
-      onclick: null,
-      onchange: null,
-      oninput: null,
-      style: {},
-      listeners,
-      addEventListener(type, listener, options) {
-        if (!listeners.some(same(type, listener, options))) listeners.push({ type, listener, capture: capture(options) });
-      },
-      removeEventListener(type, listener, options) {
-        const at = listeners.findIndex(same(type, listener, options));
-        if (at >= 0) listeners.splice(at, 1);
-      },
-      ...(defaults[id] || {}),
-    }];
-  }));
+  const elements = Object.fromEntries(ids.map((id) => [id, {
+    id,
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    disabled: false,
+    checked: false,
+    onclick: null,
+    onchange: null,
+    oninput: null,
+    style: {},
+    ...eventTarget(),
+    ...(defaults[id] || {}),
+  }]));
   return {
     elements,
     getElementById(id) {
@@ -186,9 +191,14 @@ function baseGlobals() {
 //   render(container) calls the registered render function with the api
 //   api, sd           the emulated device API and its in-memory SD card
 //   document          the fake document (from `ids`, or `globals.document`)
-// Options: source (instead of reading `file`), ids, globals, device (options
-// for createDeviceApi), pluginRoot (folder holding <name>/ for /plugin),
-// fetch (fallback for non-device URLs).
+//   setHash(hash)     changes the page's hash, '' or '#...', and fires
+//                     `hashchange` at the window, as the browser does
+// The window is the plugin's global scope, as in the browser, and takes
+// listeners like an element. `location` holds only the page's hash, which
+// a test may also set directly. Options: source (instead of reading `file`),
+// ids, globals, device (options for createDeviceApi), pluginRoot (folder
+// holding <name>/ for /plugin), fetch (fallback for non-device URLs), hash
+// (the page's hash as it loads, '' by default).
 export async function loadPlugin(file, options = {}) {
   const source = options.source ?? await readFile(file, 'utf8');
   const { api, sd } = createDeviceApi(options.device);
@@ -196,8 +206,10 @@ export async function loadPlugin(file, options = {}) {
   let registered;
   const context = vm.createContext({
     ...baseGlobals(),
+    ...eventTarget(),
     CrossPoint: { registerPlugin(fn) { registered = fn; } },
     document,
+    location: { hash: options.hash || '' },
     fetch: deviceFetch({ sd, pluginRoot: options.pluginRoot, fallback: options.fetch }),
     ...options.globals,
   });
@@ -210,5 +222,9 @@ export async function loadPlugin(file, options = {}) {
     document,
     context,
     render: (container = { innerHTML: '' }) => registered(container, api),
+    setHash(hash) {
+      context.location.hash = hash;
+      return fireEvent(context.window, 'hashchange');
+    },
   };
 }
