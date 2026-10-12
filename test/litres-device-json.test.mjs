@@ -56,13 +56,15 @@ const LISTS = [
 
 // --- Settings ----------------------------------------------------------------
 
-test('litres/config.json holds production\'s API and the placeholder client', () => {
+test('litres/config.json holds production\'s API, the placeholder client and litres.ru', () => {
   const config = JSON.parse(CONFIG);
-  assert.deepEqual(Object.keys(config).sort(), ['api', 'client_id']);
+  assert.deepEqual(Object.keys(config).sort(), ['api', 'client_id', 'site']);
   const api = new URL(config.api);
   assert.equal(api.protocol, 'https:');
   assert.equal(config.api, 'https://api.litres.ru/foundation/api');
   assert.equal(config.client_id, PLACEHOLDER_CLIENT_ID);
+  // litres.ru as Litres expects it in Client-Host.
+  assert.equal(config.site, 'www.litres.ru');
   // The reader reads config files of at most 2 KB.
   assert.ok(Buffer.byteLength(CONFIG) <= MAX_TOKEN_FILE_SIZE);
 });
@@ -80,7 +82,7 @@ test('the reader signs in with a device code and stores only the session id', as
     assert.equal(code.verifyUrl, `http://${new URL(fake.baseUrl).host}/connect?code=${code.userCode}`);
     assert.equal(code.request.url, 'https://api.litres.ru/foundation/api/oauth/authorize-device');
     assert.equal(code.request.body, 'client_id=0');
-    assert.deepEqual(code.request.headers, [['Content-Type', 'application/x-www-form-urlencoded']]);
+    assert.deepEqual(code.request.headers, [['Content-Type', 'application/x-www-form-urlencoded'], ['Client-Host', 'www.litres.ru']]);
 
     const pending = await reader.poll();
     assert.equal(pending.status, 403);
@@ -100,7 +102,7 @@ test('the reader signs in with a device code and stores only the session id', as
     assert.equal((await reader.browse()).state, 'lists');
     const recent = await reader.browse({ list: 0 });
     assert.equal(recent.state, 'browsing');
-    assert.deepEqual(recent.request.headers, [['Session-Id', done.token]]);
+    assert.deepEqual(recent.request.headers, [['Session-Id', done.token], ['Client-Host', 'www.litres.ru']]);
     assert.deepEqual(reader.issues, []);
   });
 });
@@ -171,7 +173,7 @@ for (const [i, list] of LISTS.entries()) {
       const page = await reader.browse({ list: i });
       assert.equal(page.state, 'browsing');
       assert.equal(page.request.url, `${PRODUCTION_API}${list.path}?art_groups=1&limit=16`);
-      assert.deepEqual(page.request.headers, [['Session-Id', fake.seededSession]]);
+      assert.deepEqual(page.request.headers, [['Session-Id', fake.seededSession], ['Client-Host', 'www.litres.ru']]);
       assert.deepEqual(fake.requests.map((r) => [r.path, r.query]), [[`/foundation/api${list.path}`, { art_groups: '1', limit: '16' }]]);
 
       const books = list.books(fake.state);
@@ -279,7 +281,7 @@ test('selecting a book requests one EPUB link with the session, and fetches the 
     const file = await reader.download(page.items[0]);
 
     assert.equal(file.hop.request.url, `${PRODUCTION_API}/arts/files/${book.release_file_id}/link?extension=epub`);
-    assert.deepEqual(file.hop.request.headers, [['Session-Id', fake.seededSession]]);
+    assert.deepEqual(file.hop.request.headers, [['Session-Id', fake.seededSession], ['Client-Host', 'www.litres.ru']]);
     assert.deepEqual(fake.requests.map((r) => [r.path, r.query, r.headers['session-id']]), [
       [`/foundation/api/arts/files/${book.release_file_id}/link`, { extension: 'epub' }, fake.seededSession],
       [new URL(file.url).pathname, {}, undefined],
@@ -453,4 +455,53 @@ test('a download that fails leaves no Library marker', async () => {
 test('device.json stays under the reader\'s 8 KB limit', () => {
   assert.ok(Buffer.byteLength(MANIFEST) <= MAX_MANIFEST_SIZE, Buffer.byteLength(MANIFEST) + ' bytes');
   assert.deepEqual(parseManifest(MANIFEST, PLUGIN_DIR).issues, []);
+});
+
+// --- The Litres site ------------------------------------------------------------------
+
+// config.json with another site, as the web UI card writes it.
+const withSite = (sd, site) => sd.write(PLUGIN_DIR + '/config.json', JSON.stringify({ ...JSON.parse(CONFIG), site }));
+
+for (const site of ['www.litres.ru', 'litres.pl']) {
+  test(`with ${site} chosen, every request to Litres carries it in Client-Host, and the book's file none`, async () => {
+    await withReader(async ({ fake, sd, reader }) => {
+      if (site !== 'www.litres.ru') withSite(sd, site);
+      const code = await reader.signIn();
+      assert.ok((await reader.poll()).pending);
+      fake.oauth.approve(code.userCode);
+      assert.ok((await reader.poll()).token);
+      for (const i of LISTS.keys()) assert.equal((await reader.browse({ list: i })).state, 'browsing');
+      const [book] = (await reader.browse({ list: 0 })).items;
+      assert.equal((await reader.download(book)).status, 200);
+
+      const sent = fake.requests.map((r) => [r.path.replace(/\/files\/\w+$/, '/files/<token>'), r.headers['client-host']]);
+      assert.deepEqual(sent, [
+        ['/foundation/api/oauth/authorize-device', site],
+        ['/foundation/api/oauth/token', site],
+        ['/foundation/api/oauth/token', site],
+        ...LISTS.map((list) => ['/foundation/api' + list.path, site]),
+        ['/foundation/api/users/me/arts', site],
+        [`/foundation/api/arts/files/${book.id}/link`, site],
+        ['/files/<token>', undefined],
+      ]);
+      assert.deepEqual(reader.issues, []);
+    });
+  });
+}
+
+test('with litres.pl chosen, a downloaded book is named after its author as litres.pl gives the name', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    withSite(sd, 'litres.pl');
+    signedIn(sd, fake.seededSession);
+    const page = await reader.browse({ list: 0 });
+    const selected = page.items.find((it) => it.title === 'War and Peace');
+    assert.equal(selected.author, 'Lew Tołstoj');
+    const file = await reader.download(selected);
+    assert.equal(file.dest, '/Litres/Lew Tołstoj - War and Peace.epub');
+    const book = fake.state.library.find((b) => b.title === 'War and Peace');
+    assert.deepEqual(sd.read(file.dest), fake.files.epub(book));
+    // litres.ru's name, the default, gives another file.
+    assert.equal(sd.exists('/Litres/Leo Tolstoy - War and Peace.epub'), false);
+    assert.deepEqual(reader.issues, []);
+  });
 });

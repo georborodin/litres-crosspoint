@@ -18,7 +18,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
 
 ## 2. The reader sends the site
 
-- [ ] 2.1 Add `"site": "www.litres.ru"` to `litres/config.json`, and `"Client-Host": "{cfg.site}"` to `browse.headers`, `download.headers`, `auth.request.headers` and `auth.poll.headers` in `litres/device.json` (design §3). Verify with tests in `test/litres-device-json.test.mjs`:
+- [x] 2.1 Add `"site": "www.litres.ru"` to `litres/config.json`, and `"Client-Host": "{cfg.site}"` to `browse.headers`, `download.headers`, `auth.request.headers` and `auth.poll.headers` in `litres/device.json` (design §3). Verify with tests in `test/litres-device-json.test.mjs`:
   - `config.json` holds exactly `api`, `client_id` and `site`, with `site` set to `www.litres.ru`, and stays within the reader's 2 KB;
   - with the shipped files, Recent, each other list, the file-link request, and sign-in's authorize and poll requests carry `client-host: www.litres.ru`, the file request carries no `client-host`, and `reader.issues` is empty;
   - with `site` set to `litres.pl`, the same requests carry `litres.pl`, and a downloaded book's file is named with its author's Polish name, such as `/Litres/Lew Tołstoj - War and Peace.epub`;
