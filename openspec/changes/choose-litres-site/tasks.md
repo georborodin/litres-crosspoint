@@ -89,7 +89,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
 - [x] 5.1 Have `installPlugin` in `dev/simulator/lib.mjs` write the repository's `litres/config.json` with the run's `api` and `client_id` over it, and leave `/.crosspoint/litres-site.json` alone. Verify with tests in `test/simulator.test.mjs`:
   - the installed `config.json` equals the shipped one with `api` and `client_id` replaced, `site` included;
   - an existing kept file is unchanged after an install.
-- [ ] 5.2 In `dev/simulator/check.mjs`, apply design §10:
+- [x] 5.2 In `dev/simulator/check.mjs`, apply design §10:
   - delete `fs_/.crosspoint/litres-site.json` before the first step;
   - open the card at `/settings#litres-dev`;
   - assert `client-host: www.litres.ru` in "reader lists";
