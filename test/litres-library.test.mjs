@@ -12,6 +12,7 @@ import {
   ARCHIVED, AUDIOBOOK, EPUB_BOOK, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState,
 } from '../dev/fake-litres/state.mjs';
 import { createReader, render, sanitizeFilename } from './harness/device-json.mjs';
+import { LIBRARY_MARKER } from './harness/firmware.mjs';
 import { fireEvent, loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
@@ -1329,6 +1330,158 @@ test('a book the card can\'t send never gets a link, even when asked', async () 
     }
     assert.deepEqual(card.links(), []);
   });
+});
+
+// --- The reader's Library ------------------------------------------------------------
+
+// Library lists books from an index it rebuilds on entry while the marker
+// exists. The firmware doesn't create the marker after /api/fetch, so each send
+// does once its file is saved.
+
+// The card's writes of the marker so far.
+const marks = (card) => card.calls.filter((c) => c.write === LIBRARY_MARKER).length;
+
+// What the sends did, in order: each file link, each file saved into /Litres,
+// and each write of the marker.
+const sendSteps = (card) => card.calls.flatMap((c) => {
+  if (c.relay && c.relay.includes('/arts/files/')) return ['link ' + c.relay.match(/files\/(\d+)\//)[1]];
+  if (c.fetched && c.fetched.startsWith('/Litres/')) return ['saved ' + c.fetched];
+  return c.write === LIBRARY_MARKER ? ['marker'] : [];
+});
+const sentSteps = (book) => ['link ' + book.release_file_id, 'saved ' + readerPath(book), 'marker'];
+
+test('a send marks Library\'s index stale once, after the book\'s file is saved', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    assert.equal(card.sd.exists(LIBRARY_MARKER), false);
+    await press(card, 'send', book);
+    assert.deepEqual(sendSteps(card), sentSteps(book));
+    // The same marker the reader's download leaves.
+    assert.equal(card.sd.readText(LIBRARY_MARKER), DEVICE.download.sidecar.body);
+    assert.ok(rowOf(card, book).onReader);
+  });
+});
+
+test('sends in a row each mark the index before the next book\'s link', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const books = sendable(card).slice(0, 2);
+    press(card, 'send', books[0]);
+    await press(card, 'send', books[1]);
+    assert.deepEqual(sendSteps(card), books.flatMap(sentSteps));
+  });
+});
+
+test('Send again, once confirmed, marks the index again', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    await press(card, 'send', book);
+    // As Library's rebuild does.
+    card.sd.remove(LIBRARY_MARKER);
+    // Asking first writes nothing.
+    assert.equal(await press(card, 'send', book), null);
+    assert.equal(marks(card), 1);
+    await press(card, 'again', book);
+    assert.deepEqual(sendSteps(card), [...sentSteps(book), ...sentSteps(book)]);
+    assert.ok(card.sd.exists(LIBRARY_MARKER));
+  });
+});
+
+test('a send that saves no file leaves no Library marker', async () => {
+  // Litres refuses the link: the book's downloads are used up.
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    await press(card, 'send', book);
+    assert.match(rowOf(card, book).text, /^Sending failed: the book's downloads on Litres are used up\./);
+    assert.equal(marks(card), 0);
+    assert.equal(card.sd.exists(LIBRARY_MARKER), false);
+  }, { fakeOptions: { generatedBooks: 250, downloadLimit: 0 } });
+
+  // The file fails on both tries.
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    const asked = failTransfers(card, () => true);
+    await press(card, 'send', book);
+    assert.equal(asked.length, 2);
+    assert.match(rowOf(card, book).text, /^Sending failed: the file could not be saved\./);
+    assert.equal(marks(card), 0);
+    assert.equal(card.sd.exists(LIBRARY_MARKER), false);
+  });
+});
+
+test('a marker write the device refuses is made again, and the book is marked as on the reader', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    card.refusals[LIBRARY_MARKER] = 1;
+    await press(card, 'send', book);
+    assert.deepEqual(sendSteps(card), [...sentSteps(book), 'marker']);
+    assert.ok(card.sd.exists(LIBRARY_MARKER));
+    assert.ok(rowOf(card, book).onReader);
+  });
+});
+
+test('when every marker write is refused, the card tries three times, marks the book and goes on', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const [book, next] = sendable(card);
+    card.refusals[LIBRARY_MARKER] = 3;
+    press(card, 'send', book);
+    await press(card, 'send', next);
+    // Three tries for the first book, none more, then the next send.
+    assert.deepEqual(sendSteps(card), [...sentSteps(book), 'marker', 'marker', ...sentSteps(next)]);
+    // The row says nothing of the marker.
+    const row = rowOf(card, book);
+    assert.ok(row.onReader);
+    assert.equal(row.text, 'On the reader. Send');
+    assert.deepEqual(card.sd.read(readerPath(next)), card.fake.files.epub(next));
+  });
+});
+
+test('signing out while a book\'s file is saved still marks the index once the file is in place', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    const book = sendable(card)[0];
+    const fetchToSd = card.plugin.api.fetchToSd;
+    let signOut;
+    card.plugin.api.fetchToSd = (url, dest, headers) => {
+      // Signing out drops the library while the device is still fetching.
+      if (dest.startsWith('/Litres/')) signOut = card.el('litres-signout').onclick();
+      return fetchToSd(url, dest, headers);
+    };
+    await press(card, 'send', book);
+    await signOut;
+    assert.equal(card.library(), '');
+    assert.deepEqual(card.sd.read(readerPath(book)), card.fake.files.epub(book));
+    assert.deepEqual(sendSteps(card), sentSteps(book));
+    assert.ok(card.sd.exists(LIBRARY_MARKER));
+  });
+});
+
+test('loading the library, details, signing out and signing in leave the index alone', async () => {
+  await withLibrary(async (card) => {
+    await showBooks(card);
+    await press(card, 'details', sendable(card)[0]);
+    await card.el('litres-signout').onclick();
+    const done = card.el('litres-signin').onclick();
+    const code = await (async () => {
+      for (;;) {
+        const pending = card.fake.oauth.pending().at(-1);
+        if (pending) return pending.userCode;
+        await new Promise((resolve) => setTimeout(resolve, 2));
+      }
+    })();
+    card.fake.oauth.approve(code);
+    await done;
+    assert.match(card.account(), /Signed in as/);
+    // The card wrote the session, and nothing else.
+    assert.deepEqual([...new Set(card.calls.filter((c) => c.write).map((c) => c.write))], [SESSION_FILE]);
+    assert.equal(card.sd.exists(LIBRARY_MARKER), false);
+  }, { fakeOptions: { generatedBooks: 250, deviceInterval: 0 } });
 });
 
 // --- Details ------------------------------------------------------------------------

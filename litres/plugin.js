@@ -34,6 +34,12 @@
   // and download.filename), so a book sent from here is the same file.
   const DEST_DIR = '/Litres';
   const FILENAME = '{author} - {title}.epub';
+  // The firmware's mark that Library's index is stale (LibraryBuilder.cpp):
+  // Library rebuilds the index on entry while it exists, and so lists the
+  // books sent since. The firmware doesn't create it after /api/fetch, so each
+  // send does, as device.json's download.sidecar does after a download.
+  // Nothing reads what it holds, but the device refuses an empty file.
+  const LIBRARY_MARKER = '/.crosspoint/library.dirty';
   // The art_type values the file link gives as EPUB: Litres' own format, and
   // EPUB books.
   const EPUB_TYPES = [0, 24];
@@ -52,8 +58,9 @@
   const TEXT_STYLE = 'flex:1;min-width:0;overflow-wrap:anywhere';
   // The pause before a failed transfer is tried once more, in milliseconds.
   const RETRY_WAIT = 2000;
-  // A file on the SD card is read this many times before the card gives up,
-  // this many milliseconds apart: the device's web server can drop a request.
+  // A file on the SD card is read, or the Library marker written, this many
+  // times before the card gives up, this many milliseconds apart: the
+  // device's web server can drop a request.
   const READ_TRIES = 3;
   const READ_WAIT = 1000;
   // The named character references an annotation may hold, besides numeric
@@ -1011,6 +1018,22 @@
       }
     }
 
+    // Marks Library's index stale, so Library lists the book just saved the
+    // next time it opens. A write the device refuses or doesn't answer is
+    // tried READ_TRIES times in all. One that never lands is left at that: the
+    // book is on the reader all the same, and Refresh library lists it.
+    async function markLibrary() {
+      for (let tries = 1; ; tries++) {
+        try {
+          await api.writeFile(LIBRARY_MARKER, b64('litres'));
+          return;
+        } catch (e) {
+          if (tries >= READ_TRIES) return;
+        }
+        await sleep(READ_WAIT);
+      }
+    }
+
     // One link, requested right before its file since links expire, then the
     // file itself without the session, which never reaches the file's host.
     // The device replaces a copy already there only once the new file is
@@ -1045,6 +1068,8 @@
         if (current()) saved = await save();
       }
       if (!saved) return failed('the file could not be saved. A copy already on the reader stays as it was.');
+      // The file is on the card even when the library was dropped meanwhile.
+      await markLibrary();
       if (run !== libraryRun) return;
       library.files.add(book.file);
       book.state = 'sent';

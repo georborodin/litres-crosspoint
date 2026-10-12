@@ -21,7 +21,7 @@ No task here talks to production. The change sends Litres nothing new, and the L
 ## 3. On the card
 
 - [x] 3.1 Let the card fixture in `test/litres-library.test.mjs` record each `api.writeFile` in `card.calls` as `{write: path}`, and refuse the next n writes of a path when a test asks, as `card.failures` does for reads. Verify that every existing test still passes unchanged.
-- [ ] 3.2 In `litres/plugin.js`, add `LIBRARY_MARKER` next to `DEST_DIR`, and have `sendBook` write it once the file is saved, before the check for a dropped library. Try the write up to `READ_TRIES` times, `READ_WAIT` apart, and leave the row as it is when every try fails (design §3). Verify with tests:
+- [x] 3.2 In `litres/plugin.js`, add `LIBRARY_MARKER` next to `DEST_DIR`, and have `sendBook` write it once the file is saved, before the check for a dropped library. Try the write up to `READ_TRIES` times, `READ_WAIT` apart, and leave the row as it is when every try fails (design §3). Verify with tests:
   - a send writes the marker once, after the book's file is fetched, and two sends in a row go link, file, marker, link, file, marker;
   - Send again, once confirmed, writes it again;
   - a send whose link Litres refuses, and one whose file fails on both tries, write no marker;
