@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -7,7 +7,7 @@ import test, { after } from 'node:test';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { AUDIOBOOK, TEXT_BOOK } from '../dev/fake-litres/state.mjs';
-import { COVER_HOSTS, REQUESTS, coverAddress, selectRequests } from '../dev/contract-check/registry.mjs';
+import { COVER_HOSTS, REQUESTS, SITES, coverAddress, selectRequests } from '../dev/contract-check/registry.mjs';
 import { PRODUCTION, isImage, runContractCheck } from '../dev/contract-check/run.mjs';
 import { compareShapes, extractShape } from '../dev/contract-check/shape.mjs';
 import { readSid, sidFilePath } from '../dev/contract-check/sid-file.mjs';
@@ -221,6 +221,7 @@ test('the registry covers the requests the plugin relies on', () => {
     ['arts.files.link', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, true],
     ['auth.logout.signed-out', 'POST', '/auth/logout', false, false],
     ['oauth.authorize-device.unknown-client', 'POST', '/oauth/authorize-device', false, false],
+    ['domains', 'GET', '/domains', false, false],
   ]);
   const device = REQUESTS.find((r) => r.name === 'oauth.authorize-device.unknown-client');
   assert.equal(device.body, 'client_id=1');
@@ -804,4 +805,51 @@ test('a production Recent list without covers leaves arts.cover not compared, an
   assert.equal(status, 0, output);
   assert.match(output, /^arts\.cover +not compared: no book with a cover in production's \/users\/me\/arts\?art_groups=1&limit=16$/m);
   assert.deepEqual(coverRequests(local), []);
+});
+
+// --- The sites the plugin offers --------------------------------------------------------
+
+test('the check\'s sites are the ones the card offers, with the same API addresses', () => {
+  // The list, as litres/plugin.js declares it.
+  const list = /const SITES = (\[[\s\S]*?\]);/.exec(readFileSync(path.join(repoRoot, 'litres/plugin.js'), 'utf8'))[1];
+  const offered = new Function('return ' + list)();
+  assert.equal(offered.length, 6);
+  assert.deepEqual(Object.entries(SITES), offered.map(([host, , api]) => [host, api]));
+  assert.deepEqual(REQUESTS.find((r) => r.name === 'domains').lists, Object.keys(SITES));
+});
+
+test('domains matches the fake, and counts every site the plugin offers among production\'s', async () => {
+  const { status, output, target } = await checkAgainstStandin({ names: ['domains'] });
+  assert.equal(status, 0, output);
+  assert.match(output, /^domains +production 200 +fake 200 +match \(\d+ key paths compared\)$/m);
+  assert.match(output, /^ {4}6 of 6 of the plugin's sites listed$/m);
+  assert.match(output, /^1 requests: 1 match, 0 fail$/m);
+  // Sent without a session.
+  assert.deepEqual(target.requests.map((r) => [r.path, r.headers['session-id']]), [['/foundation/api/domains', undefined]]);
+});
+
+test('a production list of sites without one the plugin offers fails with the count, and prints no host', async () => {
+  const { status, output, target } = await checkAgainstStandin({
+    names: ['domains'],
+    edit: (standin) => {
+      standin.domains.splice(standin.domains.findIndex((site) => site.default === 'litres.az'), 1);
+      // Hosts the plugin doesn't offer, which the output mustn't show either.
+      standin.domains.push({ domain: 'litres.example', subdomains: ['mirror.litres.example', 'litres.example'], default: 'litres.example' });
+    },
+  });
+  assert.equal(status, 1, output);
+  assert.match(output, /^domains +production 200 +fake 200 +FAIL \(\d+ key paths compared\)$/m);
+  assert.match(output, /^ {4}5 of 6 of the plugin's sites listed$/m);
+  const hosts = target.domains.flatMap((site) => [site.domain, site.default, ...site.subdomains]);
+  assert.ok(hosts.length > 10);
+  for (const host of hosts) assert.ok(!output.includes(host), 'output contains ' + host);
+});
+
+test('an empty production list of sites fails with none counted', async () => {
+  const { status, output } = await checkAgainstStandin({
+    names: ['domains'],
+    edit: (standin) => { standin.domains.length = 0; },
+  });
+  assert.equal(status, 1, output);
+  assert.match(output, /^ {4}0 of 6 of the plugin's sites listed$/m);
 });

@@ -23,6 +23,9 @@
 //                fetched the way a browser fetches one, without the session or
 //                any other header of the plugin's. The request passes only
 //                when both answers are 200 and hold an image.
+//   lists        optional: hosts that production's answer must list among
+//                the subdomains of its sites. The request passes only when it
+//                lists them all, and the output gives only how many it lists.
 //
 // Sign-out with a session is never registered: it would end the developer's
 // own Litres session.
@@ -80,6 +83,18 @@ export function coverAddress(coverUrl, api) {
 
 // The first book in a list whose cover the card shows.
 const withCover = (payload) => payload.data.find((book) => coverAddress(book && book.cover_url, 'https://api.invalid'));
+
+// A copy of the Litres sites the web UI card offers (litres/plugin.js,
+// SITES), which a test keeps in step with the card: each site's host, as
+// Litres expects it in Client-Host, and the site's API address on production.
+export const SITES = {
+  'www.litres.ru': 'https://api.litres.ru/foundation/api',
+  'litres.com': 'https://api.litres.com/foundation/api',
+  'litres.pl': 'https://api.litres.pl/foundation/api',
+  'litres.az': 'https://api.litres.az/foundation/api',
+  'litres.uz': 'https://api.litres.uz/foundation/api',
+  'litres-tr.com': 'https://api.litres-tr.com/foundation/api',
+};
 
 export const REQUESTS = [
   { name: 'users.me.signed-out', method: 'GET', path: '/users/me', session: false, sideEffects: false },
@@ -200,6 +215,9 @@ export const REQUESTS = [
     session: false,
     sideEffects: false,
   },
+  // Production's list of its sites, which must still hold every site the card
+  // offers: Litres answers a host it doesn't have as litres.ru, with no error.
+  { name: 'domains', method: 'GET', path: '/domains', lists: Object.keys(SITES), session: false, sideEffects: false },
 ];
 
 // With no names, every side-effect-free request; otherwise exactly the named
