@@ -100,7 +100,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - `npm run simulator:check` passes;
   - it fails naming "web UI site" for a plugin copy (`--plugin`) whose `plugin.js` sends no `Client-Host`, and naming "reader lists" for one whose `device.json` sends none;
   - `--reader-only` passes with `$CHROME` pointing at nothing.
-- [ ] 5.3 Update "Running in the simulator" in `docs/development.md`:
+- [x] 5.3 Update "Running in the simulator" in `docs/development.md`:
   - the step table with "web UI site" and the new assertions;
   - that the check opens the card at `/settings#litres-dev`;
   - that interactive runs keep the chosen site, so a restart behaves like a plugin update.
