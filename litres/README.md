@@ -79,8 +79,9 @@ button while the tabs at the top are selected reverses the sort instead. On a to
 tap the refresh button at the top.
 
 Each file is named after the book's author and title, such as
-**Leo Tolstoy - War and Peace.epub**. Characters a file name can't hold, such as `?` or
-`:`, become `_`, and a long name is shortened to fit the SD card.
+**Leo Tolstoy - War and Peace.epub**. The author's name is the one the Litres site you chose
+gives, so a book downloaded under another site can get another name. Characters a file name
+can't hold, such as `?` or `:`, become `_`, and a long name is shortened to fit the SD card.
 
 **Every download uses one of the book's downloads on Litres**, which limits how many
 times you can download each book. That includes downloading a book again, a download you

@@ -23,7 +23,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - with the shipped files, Recent, each other list, the file-link request, and sign-in's authorize and poll requests carry `client-host: www.litres.ru`, the file request carries no `client-host`, and `reader.issues` is empty;
   - with `site` set to `litres.pl`, the same requests carry `litres.pl`, and a downloaded book's file is named with its author's Polish name, such as `/Litres/Lew Tołstoj - War and Peace.epub`;
   - `device.json` stays under the reader's 8 KB limit.
-- [ ] 2.2 In "Downloading books" in `litres/README.md`, say that the author's name in a file name is the one the chosen Litres site gives. Verify with a test in `test/manifest.test.mjs` that the part on downloading books says so.
+- [x] 2.2 In "Downloading books" in `litres/README.md`, say that the author's name in a file name is the one the chosen Litres site gives. Verify with a test in `test/manifest.test.mjs` that the part on downloading books says so.
 
 ## 3. The card's site setting
 

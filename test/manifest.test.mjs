@@ -39,6 +39,16 @@ test('litres/README.md names the reader\'s lists, the download folder and file n
   assert.match(readme, /DRM-protected books/);
 });
 
+// The README says that the author's name in a downloaded book's file name
+// follows the chosen Litres site.
+test('litres/README.md says the author\'s name in a file name is the one the chosen Litres site gives', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const start = readme.indexOf('## Downloading books');
+  assert.ok(start > 0, 'the README has a section on downloading books');
+  const section = readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
+  assert.ok(section.includes('The author\'s name is the one the Litres site you chose gives'), section);
+});
+
 // The README describes the library on the web UI card: how to open it, where
 // sent books go, what each send costs, and the reasons a book can't be sent,
 // as the card words them.
