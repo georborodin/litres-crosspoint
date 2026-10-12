@@ -82,7 +82,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - the target resolves to `https://api.litres.com/foundation/api` for `--site litres.com`, to the given URL when `--target` is passed too, and to `https://api.litres.ru/foundation/api` without either, all without contacting production;
   - with `--target` set to a fake, the fake's log shows the header on every request, for the default and for `--site litres.com`;
   - `--site litres.de` exits non-zero, the fake records no request, and the session file isn't read.
-- [ ] 4.3 Document `domains` and `--site` in "Contract check" in `docs/development.md`. Verify that the documented commands run as written against the fake.
+- [x] 4.3 Document `domains` and `--site` in "Contract check" in `docs/development.md`. Verify that the documented commands run as written against the fake.
 
 ## 5. The simulator
 
