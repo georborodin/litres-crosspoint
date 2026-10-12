@@ -405,8 +405,21 @@ git diff 26ccbe2 origin/develop -- \
   src/network/ProtectedPaths.h \
   src/network/CrossPointWebServer.cpp \
   src/network/html/shared/PluginHost.js.inc \
+  lib/LibraryIndex/LibraryBuilder.cpp \
+  src/activities/library/LibraryListActivity.cpp \
   freeink-sdk
 ```
+
+The two Library files decide when Library lists a book the plugin put on the card. The
+plugin marks Library's index stale by creating `/.crosspoint/library.dirty`
+(`LIBRARY_MARKER` in `test/harness/firmware.mjs`): the reader through `download.sidecar`
+in `device.json`, and the card after each send. In the diff, check that
+`LibraryBuilder.cpp` still uses that path and deletes the marker after a successful build,
+and that `LibraryListActivity.cpp` still rebuilds the index on entry while the marker
+exists. Also check whether the firmware now creates the marker itself after a plugin's
+download and after a transfer through `/api/fetch`: a `markLibraryIndexDirty()` call in
+`PluginCatalogActivity.cpp` and in `handleFetch` in `CrossPointWebServer.cpp`. Once it
+does both, the plugin no longer needs to.
 
 A change to `freeink-sdk` shows up as a new submodule commit. Diff these files between the
 old and the new submodule commits:
