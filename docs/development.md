@@ -13,8 +13,9 @@ in-process and never contact Litres.
 
 `dev/fake-litres/` is a small stand-in for the parts of the Litres API the plugin uses.
 It serves the same paths as production under `/foundation/api`, uses the same response
-envelope (`status`, `payload`, `error`) and the same error format, and identifies the
-user from the `Session-Id` header. Everything it serves is invented test data.
+envelope (`status`, `payload`, `error`) and the same error format, identifies the user
+from the `Session-Id` header, and the Litres site from the `Client-Host` header. Everything
+it serves is invented test data.
 
 ### The seeded library
 
@@ -113,6 +114,24 @@ SVG of the book's title and author on a colour drawn from its id, the same each 
 whatever the extension. A book the fake doesn't have, a size the cover host doesn't serve,
 and the generated book whose cover the fake doesn't serve get 404.
 
+### Sites
+
+Litres runs several sites, and production takes a request's site from its `Client-Host`
+header. The fake knows the six the plugin offers, by the hosts Litres expects there:
+`www.litres.ru`, `litres.com`, `litres.pl`, `litres.az`, `litres.uz` and `litres-tr.com`.
+A host written with its scheme, such as `https://litres.pl`, counts as the host. A request
+without the header, or with a host the fake doesn't know, such as `www.litres.com`, gets
+litres.ru's answer, as production does.
+
+For `litres.pl`, the four lists and a book's details give the seeded authors their Polish
+names, in `full_name` and `full_rodit`: Lew Tołstoj, Fiodor Dostojewski and so on. Every
+other site gets the English names. Generated books reuse the seeded authors, so they
+follow. Narrators, titles, covers and everything else are the same on every site.
+
+`GET /domains` lists the six sites without a session, in production's shape: each entry
+under `payload.data` has the site's `domain`, its hosts in `subdomains`, and the main one
+in `default`.
+
 ### In tests
 
 ```js
@@ -155,8 +174,11 @@ The object also exposes:
   for comparing with a downloaded file.
 - `details.annotation(book)`: the invented annotation of a book's details.
   `details.annotations`: a `Map` from a book id to the `html_annotation` to serve instead.
+- `domains`: the list `GET /domains` serves, which a test may change, such as to leave a
+  site out.
 - `requests` and `clearRequests()`: the request log, one `{method, path, query, headers}`
-  entry per request (header names are lowercase, so read `headers['session-id']`).
+  entry per request (header names are lowercase, so read `headers['session-id']` or
+  `headers['client-host']`).
 - `router.add(method, path, handler, { session })`: a test-only endpoint.
 
 A test that signs in with a device code, approving it the way a user would on Litres:
@@ -255,6 +277,14 @@ size the web UI card shows, and none of these needs a session:
 curl -o cover.svg 'http://<address>:8787/pub/c/cover_100/<id>.webp'
 curl 'http://<address>:8787/foundation/api/arts/<id>'
 curl 'http://<address>:8787/foundation/api/arts/<id>/files/grouped'
+```
+
+To see the sites the fake knows, and the Recent list as litres.pl gives it, with the
+authors' Polish names:
+
+```bash
+curl 'http://<address>:8787/foundation/api/domains'
+curl -H 'Session-Id: <seeded session id>' -H 'Client-Host: litres.pl' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&limit=16'
 ```
 
 ## Testing plugin.js
