@@ -932,6 +932,22 @@ test('without an address, adding or removing #litres-dev words what the card off
   }, { config: null });
 });
 
+test('docs/development.md lists each site\'s API address, the developer switch, and what an update does', () => {
+  const docs = readFileSync(new URL('../docs/development.md', import.meta.url), 'utf8');
+  const start = docs.indexOf('## API address');
+  assert.ok(start > 0, 'docs/development.md has an "API address" section');
+  const section = docs.slice(start, docs.indexOf('\n## ', start + 1));
+  SITES.forEach(([host, label], i) => {
+    assert.ok(section.includes(`| ${label} | \`${host}\` | \`${PRODUCTION_APIS[i]}\` |`), label);
+  });
+  const text = section.replace(/\s+/g, ' ');
+  assert.ok(text.includes('open the web UI\'s Settings page as `/settings#litres-dev`'));
+  assert.ok(text.includes('"This plugin is using a test server at <address>, not Litres." with **Restore default**'));
+  assert.ok(text.includes('Choosing a site on the card keeps a test address'));
+  assert.ok(text.includes('Updating the plugin installs `config.json` again, with litres.ru and its address'));
+  assert.ok(text.includes('the kept site wins over a site edited into `config.json` by hand'));
+});
+
 // --- Escaping -----------------------------------------------------------------------
 
 const MARKUP = '<img src=x onerror=alert(1)>&"\'';
