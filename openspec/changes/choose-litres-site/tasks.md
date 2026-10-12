@@ -100,6 +100,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - `npm run simulator:check` passes;
   - it fails naming "web UI site" for a plugin copy (`--plugin`) whose `plugin.js` sends no `Client-Host`, and naming "reader lists" for one whose `device.json` sends none;
   - `--reader-only` passes with `$CHROME` pointing at nothing.
+  - Outcome on 2026-10-12: the check passed. A plugin copy whose `plugin.js` sends no `Client-Host` failed naming "web UI site", for the library's requests carrying none, and one whose `device.json` sends none failed naming "reader lists". `--reader-only` passed with `$CHROME` pointing at nothing. The first run found that loading the card again at `/settings#litres-dev` from the same address doesn't reload it, so the check's second load now goes through `about:blank`. How often the check passes is under task 6.2.
 - [x] 5.3 Update "Running in the simulator" in `docs/development.md`:
   - the step table with "web UI site" and the new assertions;
   - that the check opens the card at `/settings#litres-dev`;
@@ -109,7 +110,8 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
 
 ## 6. Integration
 
-- [ ] 6.1 Run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1` and every proxy set to `127.0.0.1:9`. Record the outcome here.
+- [x] 6.1 Run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1` and every proxy set to `127.0.0.1:9`. Record the outcome here.
+  - Outcome on 2026-10-12: all 391 tests passed in about 1.9 s, with `NODE_USE_ENV_PROXY=1`, every proxy set to `127.0.0.1:9`, and `NO_PROXY` covering `127.0.0.1` and `localhost` only.
 - [ ] 6.2 Run `npm run simulator:check` five times. Record how many runs pass, and for each failure its step and whether it was a lost request. In a passing run's "web UI site" screenshot, confirm that the rows show the authors' Polish names. Record the outcome here.
 - [ ] 6.3 The developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check` against production with their session, once for each of the six sites with `--site`, each at its own address. Every request must match each time, and `domains` must report 6 of 6. Matches for the five other sites show that the session works on each of them, and that every site's address answers. Record the verdicts here, without values.
 - [ ] 6.4 The developer runs `LITRES_CLIENT_ID=<test client id> npm run simulator -- --production`, chooses litres.com on the card, and checks at `/settings#litres-dev` that the address became `https://api.litres.com/foundation/api`. The developer then signs in on the reader and opens Recent and Finished. The authors' names must be in English. The developer then loads the library on the card, checks that its rows agree, and says whether the Finished shelf holds the same number of books for litres.ru and litres.com. A download, to see the English name in the file name, is optional and uses one of that book's downloads. Sign out at the end. Record what was seen here, without book titles or counts.
