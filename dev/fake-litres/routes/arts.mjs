@@ -1,4 +1,5 @@
 import { malformedCursor } from '../errors.mjs';
+import { onSite } from '../sites.mjs';
 import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK_TYPES, readingState } from '../state.mjs';
 
 // art_groups values: any book, text books (Litres' own format, PDF books and
@@ -49,7 +50,8 @@ function pageLink(ctx, key, index) {
   return '/api' + ctx.path + '?' + query;
 }
 
-// One page of a list of the signed-in user's books.
+// One page of a list of the signed-in user's books, as the request's site
+// names their persons.
 function page(ctx, books) {
   const groups = ctx.query.getAll('art_groups');
   const filters = (groups.length ? groups : ['0']).map((g) => ART_GROUPS[g] || (() => false));
@@ -72,7 +74,7 @@ function page(ctx, books) {
   const first = slice.length ? slice[0][0] : null;
   const last = slice.length ? slice[slice.length - 1][0] : null;
   return {
-    data: slice.map(([, book]) => book),
+    data: slice.map(([, book]) => onSite(ctx.site, book)),
     pagination: {
       next_page: last !== null && matching.some(([i]) => i > last) ? pageLink(ctx, 'after', last) : null,
       previous_page: first !== null && matching.some(([i]) => i < first) ? pageLink(ctx, 'before', first) : null,
