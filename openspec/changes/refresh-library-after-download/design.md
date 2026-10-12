@@ -9,7 +9,7 @@ What the firmware does, at the pin (`26ccbe2`) unless noted:
 - **Who creates the marker.** The OPDS browser after a download, and the web server's upload handlers after a book file (`.epub`, `.txt`, `.md`, `.xtc`). Not `PluginCatalogActivity` after a catalog download, and not `/api/fetch` or `/api/plugin-fs`.
 - **`download.sidecar`** in `device.json` is `{path, body}`, and the firmware writes it only when both are non-empty. After a download succeeds, it substitutes the item fields, `{md5}` and `{dest}` into both, checks the path with `isPluginPath` (absolute, no `..`, no credential store), and writes the body with `Storage.writeFile`. That happens after the file is in place and its cache cleared, and before the `book_downloaded` event. A failed write is only logged. A manifest has one sidecar.
 - **`api.writeFile(path, base64)`** is `POST /api/plugin-fs?plugin=<name>&path=<path>` with the bytes as a multipart file part. The path must pass `isPluginPath`. The device refuses an empty body and anything over 256 KB, and writes `<path>.tmp` before renaming it over the path. The harness's `writeFile` (`test/harness/device-api.mjs`) checks the same.
-- **The card's send** (`sendBook` in `litres/plugin.js`) requests one link, then saves the file with `api.fetchToSd`, once more after `RETRY_WAIT` if that fails. If the library is still the one it started with, the book is then marked as on the reader. The card reads files on the SD card up to `READ_TRIES` (3) times, `READ_WAIT` (1 s) apart, because the device's web server can drop a request. Its writes aren't retried.
+- **The card's send** (`sendBook` in `litres/plugin.js`) requests one link, then saves the file with `api.fetchToSd`, once more after `RETRY_WAIT` if that fails. If the library is still the one it started with, the book is then marked as on the reader. The card reads files on the SD card up to `READ_TRIES` (3) times, `READ_WAIT` (1 s) apart, because the device's web server can drop a request. Its writes of the settings and the session aren't retried.
 - **The simulator check** starts each step's simulator at the home screen and presses keys at fixed times. With no book opened, the home menu is Browse Files, Library, Plugins, File Transfer, Settings, in that order, in the default theme. The simulated SD card is the run's `sd/fs_`. The check looks at the fake's request log and the files on the card, not at pixels.
 - **The index file.** CLX1, the index format, stores each book's file name, without its folder, as plain bytes in its name blob (`docs/file-formats.md` in the firmware).
 
@@ -39,7 +39,7 @@ What the firmware does, at the pin (`26ccbe2`) unless noted:
 | | How Library learns of the book | Cost |
 |---|---|---|
 | A. Create `/.crosspoint/library.dirty` | the next entry rebuilds, reconciling with the index in place | one small file, which the rebuild deletes |
-| B. Delete or spoil `library.idx` | the next entry builds from nothing | every EPUB's metadata read again, and the order of Recent lost |
+| B. Delete or spoil `library.idx` | the next entry builds from nothing | every book's metadata read again, and the plugin overwriting a file only the firmware should write |
 | C. The README alone, as today | **Refresh library** by hand | the user's trouble |
 
 **The plugin uses A.** It is the firmware's own way to say the card has changed, and the one it uses after OPDS downloads and uploads. B destroys what a rebuild keeps. C is what this change replaces.
