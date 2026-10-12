@@ -32,7 +32,7 @@ The scripted check SHALL start with no site choice kept on the simulated SD card
 
 #### Scenario: Site chosen on the card
 - **WHEN** the check chooses litres.pl on the card and loads the library again
-- **THEN** that step passes only when the settings file and `/.crosspoint/litres-site.json` hold `litres.pl`, the session is kept, and every request of the load carries `Client-Host: litres.pl`
+- **THEN** that step passes only when the settings file holds `litres.pl` and still the fake's address, `/.crosspoint/litres-site.json` holds `litres.pl`, the session is kept, and every request of the load goes to the fake and carries `Client-Host: litres.pl`
 
 #### Scenario: Reader after the switch
 - **WHEN** the reader opens its lists after the switch

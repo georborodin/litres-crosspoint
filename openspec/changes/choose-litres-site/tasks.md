@@ -27,32 +27,46 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
 
 ## 3. The card's site setting
 
-- [ ] 3.1 In `litres/plugin.js`, add `SITES` (design §2) and the card's site to its settings: the file's `site` when it is one of the six, otherwise `www.litres.ru`. Add `litresHeaders(extra)`, and use it for every `api.relay` to Litres and for `fetchPayload`'s `api.fetchToSd`, but not for the book's file (design §4). Update the card fixtures and existing assertions in `test/litres-plugin.test.mjs` and `test/litres-library.test.mjs` for the new key. Verify with tests:
+- [ ] 3.1 In `litres/plugin.js`, add `SITES` with each site's API address (design §2), and the card's site to its settings: the file's `site` when it is one of the six, otherwise `www.litres.ru`. Add `litresHeaders(extra)`, and use it for every `api.relay` to Litres and for `fetchPayload`'s `api.fetchToSd`, but not for the book's file. Map the other five API origins to `https://cdn.litres.ru` in `COVER_HOSTS`, in `plugin.js` and in the contract check's copy in `dev/contract-check/registry.mjs`, and update the exact-table test in `test/contract-check.test.mjs` (design §4). Update the card fixtures and existing assertions in `test/litres-plugin.test.mjs` and `test/litres-library.test.mjs` for the new key. Verify with tests:
   - after sign-in, a library load, a book's details, a send and sign-out against the fake, every request in its log carries `client-host` with the configured site, except the book's file, which carries none;
   - a `config.json` with an unknown site, or none, makes the card send `www.litres.ru`;
+  - a book's cover address is on `https://cdn.litres.ru` for each of the six API addresses, and on the fake for the fake's address;
+  - the test holding `plugin.js`'s `COVER_HOSTS` equal to the registry's still passes;
   - every existing card test passes once updated for `site`.
-- [ ] 3.2 Add the **Litres site** `<select>` above the API address part of the card, with the six labels in order and the card's site chosen. On a change to another site, write `/.crosspoint/litres-site.json` and then `config.json` with the site, keeping its other keys. Then drop the library, offer **Show my books** again when signed in, and show the warning of design §6. Disable the setting while the settings can't be read. Verify with tests:
+- [ ] 3.2 Add the **Litres site** `<select>` above the API address part of the card, with the six labels in order and the card's site chosen. On a change to another site, write `/.crosspoint/litres-site.json` and then `config.json` with the site, keeping its other keys. While `config.json` holds one of production's addresses, the site's own API address goes in too, and a test address stays. Then drop the library, offer **Show my books** again when signed in, and show the warning of design §6. Disable the setting while the settings can't be read. Verify with tests:
   - the options are the six labels in order, with the configured site chosen, and litres.ru chosen for an unknown site;
-  - choosing litres.pl writes the kept file before `config.json`, keeps `api` and `client_id`, leaves the session file and the account as they were, and shows the warning;
+  - signed out on `https://api.litres.ru/foundation/api`, so that no request goes to Litres, choosing litres.com writes `litres.com` and `https://api.litres.com/foundation/api`, and leaves the session file as it was;
+  - on the fake's address, choosing litres.pl writes the kept file before `config.json`, keeps the fake's address and `client_id`, leaves the session file and the account as they were, and shows the warning;
   - after that, the library is dropped and offered again, and loading it sends `client-host: litres.pl` and shows the authors' Polish names;
   - choosing the current site writes nothing, shows no warning and keeps the library;
   - a refused write of the kept file changes nothing and says so;
   - a refused write of `config.json` says so and leaves the kept file holding the new site;
   - with the settings file unreadable three times, the setting is disabled.
 - [ ] 3.3 At start, read `/.crosspoint/litres-site.json` after `config.json`, with the same tries and waits, and restore the kept site as design §5 describes, before any Litres request. Verify with tests:
-  - with `config.json` at its defaults and `litres.com` kept, `config.json` holds `litres.com` with its other keys before the first request to the fake, the card shows the "Restored" message, and that first request carries `client-host: litres.com`;
+  - with `config.json` at its defaults, signed out, and `litres.com` kept, `config.json` holds `litres.com` and `https://api.litres.com/foundation/api`, and the card shows the "Restored" message;
+  - with the fake's address and `litres.com` kept, `config.json` holds `litres.com` and still the fake's address before the first request to the fake, and that first request carries `client-host: litres.com`;
   - a missing kept file, one that isn't JSON, or one holding a host the card doesn't offer leads to no write;
   - a kept file that fails once and then reads is restored;
   - one that fails three times shows "Could not read the plugin's settings from the SD card." with **Try again**, and sends no request to the fake;
   - a refused restore write says so, and the card sends `www.litres.ru`;
-  - with `config.json` missing and `litres.com` kept, the card shows the no-address state, and **Restore default** writes production's address with `site` `litres.com`.
-- [ ] 3.4 Give the card sandbox (`test/harness/sandbox.mjs`) a `location` with a settable `hash` and a way to fire `hashchange` on `window`. Then show the API address editor only while `location.hash` is `#litres-dev`. Without it, show the test-address notice with **Restore default** for an address other than production's, and nothing for production's. Word the no-address state per view (design §7). Verify with tests:
-  - without the hash, the card has no address field; production's address shows nothing; a fake's address shows the notice with the address and **Restore default**;
-  - **Restore default** from the notice writes production's address, clears the session file and shows signed out;
+  - with `config.json` missing and `litres.com` kept, the card shows the no-address state, and **Restore default** writes `https://api.litres.com/foundation/api` with `site` `litres.com`.
+- [ ] 3.4 Give the card sandbox (`test/harness/sandbox.mjs`) a `location` with a settable `hash` and a way to fire `hashchange` on `window`. Then show the API address editor only while `location.hash` is `#litres-dev`. Without it, show the test-address notice with **Restore default** for an address other than production's six, and nothing for theirs. **Restore default** writes the chosen site's API address. Saving an address clears the session only when it moves between production and a test address, or between two test addresses. Word the no-address state per view (design §7). Verify with tests:
+  - without the hash, the card has no address field;
+  - each of production's six addresses shows nothing, and so does `https://api.litres-tr.com/foundation/api`;
+  - a fake's address, and `https://api.litres.de/foundation/api`, show the notice with the address and **Restore default**;
+  - **Restore default** from the notice, with litres.com chosen, writes `https://api.litres.com/foundation/api`, clears the session file and shows signed out;
+  - with `#litres-dev`, saving `https://api.litres.com/foundation/api` over `https://api.litres.ru/foundation/api` keeps the session file, and saving a fake's address over production's clears it;
   - with `#litres-dev`, the existing tests for saving, restoring and refusing an address pass as before;
   - adding or removing the hash shows or hides the editor without another request to the fake or the SD card.
-- [ ] 3.5 Write "Your Litres site" in `litres/README.md`, after "Signing in". Replace "API address" with a pointer to `docs/development.md`, and give `docs/development.md` an "API address" section covering `#litres-dev`, the notice, the reset on update, and the kept site winning over a hand-edited `config.json`. Point "On a real reader (LAN mode)" at `/settings#litres-dev`. Bump `litres/manifest.json` to the next minor version. Verify with tests in `test/manifest.test.mjs`:
-  - the README's site section names the six sites;
+- [ ] 3.5 Write "Your Litres site" in `litres/README.md`, after "Signing in", and replace "API address" with a pointer to `docs/development.md`. Give `docs/development.md` an "API address" section covering:
+  - the six sites' addresses;
+  - `#litres-dev` and the notice;
+  - that choosing a site keeps a test address;
+  - the reset on update;
+  - the kept site winning over a hand-edited `config.json`.
+
+  Point "On a real reader (LAN mode)" at `/settings#litres-dev`. Add to "Re-checking against newer firmware" whether plugin requests verify TLS certificates, and if they do, that the firmware needs the roots of all six API hosts (GlobalSign R46 and R6). Bump `litres/manifest.json` to the next minor version. Verify with tests in `test/manifest.test.mjs`:
+  - the README's site section names the six sites and the API address the plugin talks to for a site;
   - it says the site decides the catalog and the authors' names, and so the file names;
   - it says to choose the site before downloading, and what a plugin update does to the choice;
   - the README no longer tells users to change the API address;
@@ -64,8 +78,9 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - against the fake, `domains` matches;
   - against a fake whose `/domains` lacks a host, it fails with "5 of 6", and the output holds no host from the response;
   - a test holds the registry's hosts equal to `SITES` in `litres/plugin.js`.
-- [ ] 4.2 Add `--site <host>`: every request to both servers carries `Client-Host` for that site, and the default is `www.litres.ru`. A host outside the six ends the run before the session file is read. Verify with tests:
-  - the fake's log shows the header on every request, for the default and for `--site litres.com`;
+- [ ] 4.2 Add `--site <host>`: every request to both servers carries `Client-Host` for that site, and the default is `www.litres.ru`. Production's side defaults to that site's API address, and `--target` still overrides it. A host outside the six ends the run before the session file is read (design §9). Verify with tests:
+  - the target resolves to `https://api.litres.com/foundation/api` for `--site litres.com`, to the given URL when `--target` is passed too, and to `https://api.litres.ru/foundation/api` without either, all without contacting production;
+  - with `--target` set to a fake, the fake's log shows the header on every request, for the default and for `--site litres.com`;
   - `--site litres.de` exits non-zero, the fake records no request, and the session file isn't read.
 - [ ] 4.3 Document `domains` and `--site` in "Contract check" in `docs/development.md`. Verify that the documented commands run as written against the fake.
 
@@ -78,7 +93,7 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
   - delete `fs_/.crosspoint/litres-site.json` before the first step;
   - open the card at `/settings#litres-dev`;
   - assert `client-host: www.litres.ru` in "reader lists";
-  - add the step "web UI site" after "web UI send";
+  - add the step "web UI site" after "web UI send", which also checks that `config.json` keeps the fake's address;
   - assert `client-host: litres.pl` in "reader opens to the lists".
 
   Verify:
@@ -96,8 +111,8 @@ Two tasks talk to production, both the developer's to run: 6.3 runs the contract
 
 - [ ] 6.1 Run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1` and every proxy set to `127.0.0.1:9`. Record the outcome here.
 - [ ] 6.2 Run `npm run simulator:check` five times. Record how many runs pass, and for each failure its step and whether it was a lost request. In a passing run's "web UI site" screenshot, confirm that the rows show the authors' Polish names. Record the outcome here.
-- [ ] 6.3 The developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check` against production with their session, once as it is and once with `--site litres.com`. Every request must match both times, and `domains` must report 6 of 6. A match for litres.com shows that the session works on another site. Record the verdicts here, without values.
-- [ ] 6.4 The developer runs `LITRES_CLIENT_ID=<test client id> npm run simulator -- --production`, chooses litres.com on the card, signs in on the reader, and opens Recent and Finished. The authors' names must be in English. The developer then loads the library on the card, checks that its rows agree, and says whether the Finished shelf holds the same number of books for litres.ru and litres.com. A download, to see the English name in the file name, is optional and uses one of that book's downloads. Sign out at the end. Record what was seen here, without book titles or counts.
+- [ ] 6.3 The developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check` against production with their session, once for each of the six sites with `--site`, each at its own address. Every request must match each time, and `domains` must report 6 of 6. Matches for the five other sites show that the session works on each of them, and that every site's address answers. Record the verdicts here, without values.
+- [ ] 6.4 The developer runs `LITRES_CLIENT_ID=<test client id> npm run simulator -- --production`, chooses litres.com on the card, and checks at `/settings#litres-dev` that the address became `https://api.litres.com/foundation/api`. The developer then signs in on the reader and opens Recent and Finished. The authors' names must be in English. The developer then loads the library on the card, checks that its rows agree, and says whether the Finished shelf holds the same number of books for litres.ru and litres.com. A download, to see the English name in the file name, is optional and uses one of that book's downloads. Sign out at the end. Record what was seen here, without book titles or counts.
 
 ## Workflow follow-up
 
