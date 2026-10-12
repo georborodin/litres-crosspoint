@@ -128,6 +128,57 @@ test('the seeded profile is invented test data', async () => {
   assert.match(user.login, /^test-user-/);
 });
 
+// --- Sites -----------------------------------------------------------------------
+
+// The hosts of the Litres sites the plugin offers, as Litres expects them in
+// Client-Host.
+const SITES = ['www.litres.ru', 'litres.com', 'litres.pl', 'litres.az', 'litres.uz', 'litres-tr.com'];
+
+test('a request\'s site is its Client-Host, without a scheme, and litres.ru for no host or one the fake doesn\'t know', async () => {
+  await withFake(async (fake) => {
+    fake.router.add('GET', '/test/site', (ctx) => ({ site: ctx.site }));
+    const siteFor = async (headers) => (await get(fake, '/test/site', headers)).body.payload.site;
+    for (const host of SITES) assert.equal(await siteFor({ 'Client-Host': host }), host);
+    assert.equal(await siteFor({ 'Client-Host': 'https://litres.pl' }), 'litres.pl');
+    assert.equal(await siteFor({ 'Client-Host': 'http://litres.com' }), 'litres.com');
+    for (const host of [undefined, '', 'www.litres.com', 'litres.ru', 'litres.de']) {
+      assert.equal(await siteFor(host === undefined ? {} : { 'Client-Host': host }), 'www.litres.ru', String(host));
+    }
+  });
+});
+
+test('without Client-Host, or with a host Litres doesn\'t have, the books are litres.ru\'s', async () => {
+  await withFake(async (fake) => {
+    const books = (headers) => get(fake, '/users/me/arts?limit=100', { 'Session-Id': fake.seededSession, ...headers });
+    const ru = await books({ 'Client-Host': 'www.litres.ru' });
+    assert.equal(ru.status, 200);
+    assert.equal((await books({})).text, ru.text);
+    assert.equal((await books({ 'Client-Host': 'www.litres.com' })).text, ru.text);
+    // A host with its scheme counts as the host.
+    assert.equal((await books({ 'Client-Host': 'https://litres.pl' })).text, (await books({ 'Client-Host': 'litres.pl' })).text);
+  });
+});
+
+test('GET /domains lists each site\'s domain and hosts without a session, in the success envelope', async () => {
+  await withFake(async (fake) => {
+    const { status, body } = await get(fake, '/domains');
+    assert.equal(status, 200);
+    assert.equal(body.error, null);
+    const { data } = body.payload;
+    assert.ok(Array.isArray(data) && data.length > 0);
+    for (const entry of data) {
+      assert.deepEqual(Object.keys(entry), ['domain', 'subdomains', 'default']);
+      assert.equal(typeof entry.domain, 'string');
+      assert.ok(entry.subdomains.length > 0 && entry.subdomains.every((host) => typeof host === 'string'), entry.domain);
+      assert.ok(entry.subdomains.includes(entry.default), entry.domain);
+    }
+    const hosts = data.flatMap((entry) => entry.subdomains);
+    for (const host of SITES) assert.ok(hosts.includes(host), host);
+    // A session changes nothing.
+    assert.deepEqual((await get(fake, '/domains', { 'Session-Id': fake.seededSession })).body, body);
+  });
+});
+
 test('the request log records method, path, query and headers', async () => {
   await withFake(async (fake) => {
     await get(fake, '/users/me?x=1', { 'Session-Id': fake.seededSession });
