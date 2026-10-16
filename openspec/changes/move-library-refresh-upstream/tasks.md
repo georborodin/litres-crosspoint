@@ -46,7 +46,7 @@ No task here talks to production. The change sends Litres nothing new, and the m
 
 ## 4. The simulator check and the docs
 
-- [ ] 4.1 In `dev/simulator/check.mjs`, change the comment that says the card writes the marker (design §6), and in "Running in the simulator", say that the marker the check looks for is the firmware's. Drop the paragraph on the card's marker write meeting lost requests. Verify that `npm run simulator:check` passes.
+- [x] 4.1 In `dev/simulator/check.mjs`, change the comment that says the card writes the marker (design §6), and in "Running in the simulator", say that the marker the check looks for is the firmware's. Drop the paragraph on the card's marker write meeting lost requests. Verify that `npm run simulator:check` passes.
 - [x] 4.2 Say in "Testing plugin.js" and "Checking device.json" where the harness creates the marker, and by what rule (design §8). Verify the documented commands as written.
 - [x] 4.3 In `openspec/changes/add-book-sidecar/proposal.md`, say that `download.sidecar` is free, and drop the wait for this change from its roadmap position.
 
