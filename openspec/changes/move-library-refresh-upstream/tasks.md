@@ -52,9 +52,17 @@ No task here talks to production. The change sends Litres nothing new, and the m
 
 ## 5. Integration
 
-- [ ] 5.1 Run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1` and every proxy set to `127.0.0.1:9`. Record the outcome here.
-- [ ] 5.2 Run `npm run simulator:check` five times at the new pins, and record how many runs pass, and for each failure its step and whether it was a lost request. Record the outcome here.
-- [ ] 5.3 On the simulator built at the old pin, `26ccbe2`, run the check with the plugin as this change leaves it, and with a copy of it that keeps the reader's sidecar (design §6). Confirm that the first fails naming "reader download" and the second naming "web UI send". Record the outcome here.
+- [x] 5.1 Run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1` and every proxy set to `127.0.0.1:9`. Record the outcome here.
+  - Outcome on 2026-10-16: all 405 tests passed in about 11.5 s, with `NODE_USE_ENV_PROXY=1`, every proxy set to `127.0.0.1:9`, and `NO_PROXY` covering `127.0.0.1` and `localhost` only. `main` takes about as long, 10.9 s for its own 405.
+  - One full run earlier in the work failed "an expired code gets 403 ExpiredTokenError, even once approved" in `test/fake-litres-sign-in.test.mjs`, whose codes last 50 ms and which waits 80 ms before polling. The file passed eight runs on its own, and every full run since. Nothing this change touches is in its path.
+- [x] 5.2 Run `npm run simulator:check` five times at the new pins, and record how many runs pass, and for each failure its step and whether it was a lost request. Record the outcome here.
+  - Outcome on 2026-10-16, firmware `83f9cc0` and simulator `1915ee0` with both patches: 3 of 5 runs passed all thirteen steps, in 2 minutes 15 seconds to 2 minutes 25 seconds each. One of them loaded the page a second time, as the check does when the card isn't ready. Both failures came from the simulator's request race, in steps that don't look at the Library marker:
+    - Run 1 failed "web UI sign-in". The card's write of the session arrived 2 ms after the simulator restarted its WebSocket server, and the device read `plugin=''` and a garbled `path`, so it refused the write, and the card said the session couldn't be saved.
+    - Run 4 failed "web UI library". The card's first relay crashed the simulator: SIGABRT, a pointer freed that wasn't allocated, in `releaseRequestArguments()` called from `handleRelay()`, as macOS's crash report shows. The card said Litres couldn't be reached, and the page loaded again found no device.
+  - In each passing run, "reader download" and "web UI send" found the firmware's marker. Library's first build took 6 to 8 ms for one book, the rebuild after the download 17 to 20 ms for two, and the rebuild after the send 18 to 21 ms for three, each parsing the new book only. The Library screenshot after the send lists the sent book, the downloaded one and the other book: "1/3 books".
+- [x] 5.3 On the simulator built at the old pin, `26ccbe2`, run the check with the plugin as this change leaves it, and with a copy of it that keeps the reader's sidecar (design §6). Confirm that the first fails naming "reader download" and the second naming "web UI send". Record the outcome here.
+  - Outcome on 2026-10-16, on the simulator built at firmware `26ccbe2` with both patches: with the plugin as this change leaves it, `--reader-only` passed its first three steps and failed "reader download": "the download left no Library marker on the simulated SD card".
+  - The copy that keeps the reader's sidecar passed "reader download" and "Library after the download", and failed "web UI send": "the send left no Library marker on the simulated SD card", after the check had found the sent book's file with the fake's bytes. It took three runs to get there. The first two failed "web UI library" on requests the simulator lost 3 and 5 ms after restarting its WebSocket server: a `/delete` of the page file, and an `/api/fetch` of a library page.
 
 ## Workflow follow-up
 
