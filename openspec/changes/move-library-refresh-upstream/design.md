@@ -37,6 +37,8 @@ What the firmware does at the new pin, `develop` at `83f9cc0` (2026-10-16): the 
 
 The fix's merge, `09fedb9`, would do as well. The pin goes to `develop`'s head instead, because "Re-checking against newer firmware" compares the pin with `origin/develop`, and the one commit past the fix, #3879, only seeds the system clock from a battery-backed RTC at boot. Nothing the harness models depends on that. Stopping at `09fedb9` would leave the pin one commit behind for nothing.
 
+Later on 2026-10-16, `develop` moved on with a switch for the whole plugin system and a plugin hub (#3877), and OPDS 2.0 (#3629), which change `PluginCatalogActivity.cpp`, `CrossPointWebServer.cpp` and `HttpDownloader.cpp`. Those wait for a re-check of their own. This change needs only the fix.
+
 ### 2. The harness creates the marker as the firmware does
 
 - `test/harness/firmware.mjs` gets `isLibraryBookFile(path)` and `markLibraryIndexDirty(sd)`, citing `LibraryBuilder.cpp`, next to `LIBRARY_MARKER`. The marker is empty, and created only when it is missing.
