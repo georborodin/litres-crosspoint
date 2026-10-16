@@ -4,8 +4,9 @@
 // reader would only show as an empty list or a generic error.
 //
 // Modelled: JSON browse with lists, search and paging; device-code sign-in;
-// single-file downloads with an optional url_path hop and a sidecar. Not
-// modelled: XML browse, bundle downloads, the password grant and events.
+// single-file downloads with an optional url_path hop, Library's marker and a
+// sidecar. Not modelled: XML browse, bundle downloads, the password grant and
+// events.
 import { createHash } from 'node:crypto';
 
 import {
@@ -16,7 +17,9 @@ import {
   MAX_REDIRECTS,
   MAX_TOKEN_FILE_SIZE,
   REDIRECT_STATUSES,
+  isLibraryBookFile,
   isPluginPath,
+  markLibraryIndexDirty,
 } from './firmware.mjs';
 import { FIRMWARE_USER_AGENT, checkHost, header, rawRequest } from './http.mjs';
 import { createSdCard } from './sdcard.mjs';
@@ -604,8 +607,9 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
   }
 
   // PluginCatalogActivity::downloadBook: the file URL, through the url_path
-  // hop when there is one, then the file itself, saved at dest, then the
-  // sidecar. Returns what the reader fetched and wrote.
+  // hop when there is one, then the file itself, saved at dest, then Library's
+  // marker for a book file, then the sidecar. Returns what the reader fetched
+  // and wrote.
   async function download(item) {
     const d = manifest.download;
     loadConfig();
@@ -653,7 +657,9 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     const file = await fetchToFile(url, headers, dest);
     if (file.error) return { error: file.error, url, headers, dest, filename, hop, status: file.status, bytes: 0 };
 
-    // The sidecar is written once the file is in place.
+    // Once the file is in place, Library's index is marked stale, and then
+    // the sidecar is written.
+    if (isLibraryBookFile(dest)) markLibraryIndexDirty(sd);
     let sidecar = null;
     if (d.sidecar.path && d.sidecar.body) {
       const md5 = createHash('md5').update(dest).digest('hex');

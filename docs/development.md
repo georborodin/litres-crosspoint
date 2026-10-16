@@ -423,7 +423,7 @@ requests against the fake API, and collects what the reader would get wrong in
 `reader.issues`.
 
 It is modelled on [crosspoint-reader](https://github.com/crosspoint-reader/crosspoint-reader)
-at commit `26ccbe2816dd8a9b2b4f5c89ffaac6f1afbdaedd`, recorded as `FIRMWARE_COMMIT` in
+at commit `83f9cc0583f9792817e6fb3f76277f8d12ac63e8`, recorded as `FIRMWARE_COMMIT` in
 `test/harness/firmware.mjs`.
 
 What it models:
@@ -486,7 +486,7 @@ The pin moves by hand. To compare the pinned commit with a newer one:
 ```bash
 git clone --recurse-submodules https://github.com/crosspoint-reader/crosspoint-reader.git /tmp/crosspoint
 cd /tmp/crosspoint
-git diff 26ccbe2 origin/develop -- \
+git diff 83f9cc0 origin/develop -- \
   src/activities/plugins/PluginCatalogActivity.cpp \
   src/util/PluginHttp.cpp \
   src/util/StringUtils.cpp \
@@ -500,15 +500,15 @@ git diff 26ccbe2 origin/develop -- \
 ```
 
 The two Library files decide when Library lists a book the plugin put on the card. The
-plugin marks Library's index stale by creating `/.crosspoint/library.dirty`
-(`LIBRARY_MARKER` in `test/harness/firmware.mjs`): the reader through `download.sidecar`
-in `device.json`, and the card after each send. In the diff, check that
-`LibraryBuilder.cpp` still uses that path and deletes the marker after a successful build,
-and that `LibraryListActivity.cpp` still rebuilds the index on entry while the marker
-exists. Also check whether the firmware now creates the marker itself after a plugin's
-download and after a transfer through `/api/fetch`: a `markLibraryIndexDirty()` call in
-`PluginCatalogActivity.cpp` and in `handleFetch` in `CrossPointWebServer.cpp`. Once it
-does both, the plugin no longer needs to.
+firmware marks Library's index stale by creating `/.crosspoint/library.dirty`
+(`LIBRARY_MARKER` in `test/harness/firmware.mjs`) once a book file is in place, and the
+plugin writes no marker of its own. In the diff, check that `LibraryBuilder.cpp` still
+uses that path, deletes the marker after a successful build, and tells book files apart as
+`isLibraryBookFile()` in `test/harness/firmware.mjs` does, and that
+`LibraryListActivity.cpp` still rebuilds the index on entry while the marker exists. Check,
+too, that the firmware still calls `markLibraryIndexDirty()` for a book file where the
+harness does: after a download in `PluginCatalogActivity.cpp`, and after a transfer in
+`handleFetch` and a write in `handlePluginFsUpload` in `CrossPointWebServer.cpp`.
 
 A change to `freeink-sdk` shows up as a new submodule commit. Diff these files between the
 old and the new submodule commits:
@@ -571,7 +571,7 @@ fetches the pinned sources and builds the simulator in `~/.cache/litres-sd-plugi
 or in `$LITRES_SIM_DIR` if you set it. The first run takes a few minutes. Later runs reuse
 what is already there, and only rebuild what changed. The setup uses:
 
-- the firmware at `26ccbe2816dd8a9b2b4f5c89ffaac6f1afbdaedd` (`FIRMWARE_COMMIT`), with its
+- the firmware at `83f9cc0583f9792817e6fb3f76277f8d12ac63e8` (`FIRMWARE_COMMIT`), with its
   `freeink-sdk` submodule;
 - the simulator at `1915ee0a15564c3f49d74fa2334f773f282c5364` (`SIMULATOR_COMMIT` in
   `dev/simulator/lib.mjs`);

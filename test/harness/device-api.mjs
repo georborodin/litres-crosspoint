@@ -8,7 +8,9 @@ import {
   MAX_REDIRECTS,
   REDIRECT_STATUSES,
   RELAY_BODY_LIMIT,
+  isLibraryBookFile,
   isPluginPath,
+  markLibraryIndexDirty,
 } from './firmware.mjs';
 import { checkHost, header, rawRequest } from './http.mjs';
 import { createSdCard } from './sdcard.mjs';
@@ -120,6 +122,8 @@ export function createDeviceApi({ name = 'litres', dir, sd = createSdCard(), all
       result.error = status < 0 ? 'transport failure' : 'http status';
     } else if (complete) {
       sd.rename(part, dest);
+      // A book file in place marks Library's index stale.
+      if (isLibraryBookFile(dest)) markLibraryIndexDirty(sd);
     }
     Object.assign(result, { status, bytes: written, complete });
     if (total > 0) result.total = total;
@@ -138,13 +142,15 @@ export function createDeviceApi({ name = 'litres', dir, sd = createSdCard(), all
     }
   }
 
-  // POST /api/plugin-fs: a small file, written whole or not at all.
+  // POST /api/plugin-fs: a small file, written whole or not at all. A book
+  // file marks Library's index stale, as with /api/fetch.
   async function writeFile(path, dataB64) {
     const bytes = Buffer.from(dataB64 || '', 'base64');
     if (!isPluginPath(path)) throw hostError('/api/plugin-fs', 400, 'bad path');
     if (bytes.length > MAX_PLUGIN_FILE) throw hostError('/api/plugin-fs', 413, 'too large');
     if (bytes.length === 0) throw hostError('/api/plugin-fs', 400, 'empty body');
     sd.write(path, bytes);
+    if (isLibraryBookFile(path)) markLibraryIndexDirty(sd);
     return { ok: true, bytes: bytes.length };
   }
 

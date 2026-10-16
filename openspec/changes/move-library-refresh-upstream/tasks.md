@@ -4,7 +4,7 @@ No task here talks to production. The change sends Litres nothing new, and the m
 
 ## 1. The firmware pin
 
-- [ ] 1.1 Move `FIRMWARE_COMMIT` in `test/harness/firmware.mjs` to `83f9cc0583f9792817e6fb3f76277f8d12ac63e8`, re-check it as "Re-checking against newer firmware" in `docs/development.md` describes, and record the outcome here. Carry the marker over to the harness (design §2): `isLibraryBookFile(path)` and `markLibraryIndexDirty(sd)` in `test/harness/firmware.mjs`, a mark after the reader's download in `test/harness/device-json.mjs`, before the sidecar, and after `fetchToSd` and `writeFile` in `test/harness/device-api.mjs`. Update the commits `docs/development.md` names, and its Library paragraph (design §8). Verify with tests in `test/harness.test.mjs` and `test/device-json.test.mjs`:
+- [x] 1.1 Move `FIRMWARE_COMMIT` in `test/harness/firmware.mjs` to `83f9cc0583f9792817e6fb3f76277f8d12ac63e8`, re-check it as "Re-checking against newer firmware" in `docs/development.md` describes, and record the outcome here. Carry the marker over to the harness (design §2): `isLibraryBookFile(path)` and `markLibraryIndexDirty(sd)` in `test/harness/firmware.mjs`, a mark after the reader's download in `test/harness/device-json.mjs`, before the sidecar, and after `fetchToSd` and `writeFile` in `test/harness/device-api.mjs`. Update the commits `docs/development.md` names, and its Library paragraph (design §8). Verify with tests in `test/harness.test.mjs` and `test/device-json.test.mjs`:
   - `isLibraryBookFile` accepts the four book extensions in any case, at any depth, and refuses other files, `.part` files, hidden files and files in hidden folders;
   - a `fetchToSd` of a book file creates the marker, empty, once the file is in place, and one of several segments only after the last;
   - a `fetchToSd` that fails, and one of a file that isn't a book or is in a hidden folder, create none;
@@ -12,6 +12,14 @@ No task here talks to production. The change sends Litres nothing new, and the m
   - a marker already there stays as it was;
   - the fixture catalog's download writes its file, then the marker, then its sidecar;
   - `npm test` passes, including the tests that the docs name the pinned commit.
+  - Outcome on 2026-10-16, from `26ccbe2` to `83f9cc0`: `PluginHttp.cpp`, `StringUtils.cpp`, `ProtectedPaths.h` and `PluginHost.js.inc` didn't change, nor did the three `freeink-sdk` files, from `32a265f` to `55032b4`. The other files changed this way:
+    - `PluginCatalogActivity.cpp`: a download marks the index for a book file once its cache is cleared, before the sidecar. The plugin picker fits its descriptions to the screen.
+    - `CrossPointWebServer.cpp`: `handleFetch` marks the index for a book file after a complete transfer's rename, and `handlePluginFsUpload` after a write. Uploads judge the whole path by the same rule. Besides: routes for the web UI's own stylesheet and icons, a `toggle` type for on/off settings in `/api/settings`, and custom headers for OPDS servers.
+    - `LibraryBuilder.cpp`: `isLibraryBookFile()` replaces `isBookName()`, and also refuses hidden names. The marker's path and its deletion after a build are unchanged.
+    - `LibraryListActivity.cpp`: swipe to delete on touch screens, and room for rounded corners. The rebuild on entry is unchanged.
+    - `HttpDownloader.cpp`: `fetchUrl()` passes OPDS headers on. `downloadToFile()`, which catalog downloads use, is unchanged.
+  - Carried over: the marker on the reader's download, `/api/fetch` and `/api/plugin-fs`. An event handler's download marks too, and the harness models no events. Plugin requests, downloads and the web server's fetch still call `setInsecure()`, so nothing verifies TLS certificates yet.
+  - All 410 tests passed.
 - [x] 1.2 Add `dev/simulator/newer-firmware.patch`, and have the setup apply its patches in turn (design §5). Describe the third fix in "Running in the simulator", and when the patch can go in "Re-checking against newer firmware". Verify:
   - without the patch, the build at the new pin fails on `cornerRadius`;
   - with it, `npm run simulator:setup` builds the simulator, and a second run finds both patches applied;
