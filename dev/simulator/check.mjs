@@ -646,7 +646,8 @@ const webSend = {
       const file = bookFile(book);
       check(existsSync(file), `no ${path.relative(sd, file)} on the simulated SD card`);
       check(readFileSync(file).equals(fake.files.epub(book)), `${path.relative(sd, file)} doesn't hold the bytes the fake served`);
-      // The card marks the row once it has written the marker or given up.
+      // The firmware creates the marker before it answers the transfer, and
+      // the card marks the row only after that answer.
       check(existsSync(libraryMarker), 'the send left no Library marker on the simulated SD card');
       check(!indexLists(book), `Library's index lists ${bookName(book)} before Library opened again`);
       // Send on the book "reader download" saved asks first, and Cancel sends
