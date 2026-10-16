@@ -17,7 +17,11 @@ export const PLATFORMIO_VERSION = '6.2.0';
 export const PYTHON_VERSION = '3.13';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const PATCH_FILE = path.join(REPO_ROOT, 'dev', 'simulator', 'software-renderer.patch');
+// The fixes the setup applies to the pinned simulator, in turn: a software
+// renderer for headless runs, and the stand-ins the pinned firmware needs
+// that no simulator commit has yet.
+export const PATCH_FILES = ['software-renderer.patch', 'newer-firmware.patch']
+  .map((name) => path.join(REPO_ROOT, 'dev', 'simulator', name));
 
 // $LITRES_SIM_DIR, or ~/.cache/litres-sd-plugin/simulator.
 export function cacheDir(env = process.env, home = os.homedir()) {
