@@ -20,8 +20,7 @@
     "headers": { "Session-Id": "{token}", "Client-Host": "{cfg.site}" },
     "url_path": "payload.data.link",
     "dest_dir": "/Litres",
-    "filename": "{author} - {title}.epub",
-    "sidecar": { "path": "/.crosspoint/library.dirty", "body": "litres" }
+    "filename": "{author} - {title}.epub"
   },
   "auth": {
     "type": "device_code",

@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { PLACEHOLDER_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
-import { createReader, parseManifest, placeholders } from './harness/device-json.mjs';
+import { createReader, parseManifest } from './harness/device-json.mjs';
 import { LIBRARY_MARKER, MAX_MANIFEST_SIZE, MAX_PAGE_SIZE, MAX_TOKEN_FILE_SIZE } from './harness/firmware.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
@@ -455,18 +455,10 @@ test('characters a file name can\'t hold become _, and a long name is cut to 100
 // --- Library ----------------------------------------------------------------------------
 
 // Library lists books from an index it rebuilds on entry while the marker
-// exists. The firmware doesn't create the marker after a plugin's download,
-// so the download's sidecar does.
+// exists. The firmware creates the marker once a downloaded book's file is in
+// place, so device.json writes none.
 
-test('device.json\'s sidecar is the Library marker, the same for every book', () => {
-  const { sidecar } = JSON.parse(MANIFEST).download;
-  assert.equal(sidecar.path, LIBRARY_MARKER);
-  assert.deepEqual(placeholders(sidecar.path), []);
-  // The firmware writes no sidecar without a body.
-  assert.ok(sidecar.body);
-});
-
-test('selecting a book marks Library\'s index stale once the book\'s file is in place', async () => {
+test('selecting a book writes its file and then the firmware\'s Library marker, and nothing else', async () => {
   await withReader(async ({ fake, sd, reader }) => {
     signedIn(sd, fake.seededSession);
     const [selected] = (await reader.browse({ list: 0 })).items;
@@ -479,11 +471,10 @@ test('selecting a book marks Library\'s index stale once the book\'s file is in 
     };
     const file = await reader.download(selected);
     assert.equal(file.status, 200);
-    assert.equal(file.sidecar.path, LIBRARY_MARKER);
-    // The firmware creates the marker once the file is in place, and the
-    // sidecar writes it again.
-    assert.deepEqual(writes, [file.dest + '.part', file.dest + '.part', file.dest, LIBRARY_MARKER, LIBRARY_MARKER]);
-    assert.ok(sd.exists(LIBRARY_MARKER));
+    assert.equal(file.sidecar, null);
+    assert.deepEqual(writes, [file.dest + '.part', file.dest + '.part', file.dest, LIBRARY_MARKER]);
+    // The firmware's marker holds nothing.
+    assert.equal(sd.readText(LIBRARY_MARKER), '');
     assert.deepEqual(reader.issues, []);
   });
 });
