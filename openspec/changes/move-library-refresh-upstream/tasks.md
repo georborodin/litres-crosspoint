@@ -12,10 +12,12 @@ No task here talks to production. The change sends Litres nothing new, and the m
   - a marker already there stays as it was;
   - the fixture catalog's download writes its file, then the marker, then its sidecar;
   - `npm test` passes, including the tests that the docs name the pinned commit.
-- [ ] 1.2 Add `dev/simulator/newer-firmware.patch`, and have the setup apply its patches in turn (design §5). Describe the third fix in "Running in the simulator", and when the patch can go in "Re-checking against newer firmware". Verify:
+- [x] 1.2 Add `dev/simulator/newer-firmware.patch`, and have the setup apply its patches in turn (design §5). Describe the third fix in "Running in the simulator", and when the patch can go in "Re-checking against newer firmware". Verify:
   - without the patch, the build at the new pin fails on `cornerRadius`;
   - with it, `npm run simulator:setup` builds the simulator, and a second run finds both patches applied;
   - `npm run simulator:check` passes with the plugin as it is before sections 2 and 3.
+  - Outcome on 2026-10-16, with simulator `1915ee0`: at the new pin, with `software-renderer.patch` alone, the build stopped in `LibraryListActivity.cpp`, at "no member named 'cornerRadius' in 'BoardConfig::BoardProfile'". The firmware also reads `headerOffsetY` and the tab bar's three fields, all from #3986, and `wifiMaxTxPower`, `esp_wifi_set_max_tx_power()` and `WiFi.onEvent()` from #3993, which the simulator lacks as well. With the stand-ins the patch adds, the build passed, and `npm run simulator:check` passed all thirteen steps with the plugin as it was.
+  - At the old pin, `npm run simulator:setup` applied `newer-firmware.patch` to the simulator in the cache and built the firmware, which reads none of the stand-ins. A second run found both patches applied and compiled nothing.
 
 ## 2. On the reader
 

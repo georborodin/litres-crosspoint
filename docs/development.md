@@ -535,10 +535,15 @@ Then rebuild the simulator for the new pin with `npm run simulator:setup`, and r
 provide yet, and then the build fails. If it does:
 
 1. Move `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs` to a simulator commit that builds
-   the new firmware.
+   the new firmware. If no simulator commit does yet, add what the build misses to the
+   simulator's stand-ins in `dev/simulator/newer-firmware.patch` instead.
 2. Update the simulator commit named in "Running in the simulator".
 
-The setup also stops, naming the cause, if `dev/simulator/software-renderer.patch` no
+Once a simulator commit has everything `dev/simulator/newer-firmware.patch` adds, move
+`SIMULATOR_COMMIT` to it and drop the patch, from `PATCH_FILES` in `dev/simulator/lib.mjs`
+too.
+
+The setup also stops, naming the cause, if one of its patches in `dev/simulator/` no
 longer applies, or if the simulator's sample build settings no longer have the lines that
 `simulatorEnvironment()` in `dev/simulator/lib.mjs` rewrites. Adjust whichever one the
 setup names.
@@ -572,7 +577,7 @@ what is already there, and only rebuild what changed. The setup uses:
   `dev/simulator/lib.mjs`);
 - PlatformIO 6.2.0 on Python 3.13, run through `uvx`, with its packages in the cache.
 
-It applies two fixes the pinned sources need, without changing the firmware's tracked
+It applies three fixes the pinned sources need, without changing the firmware's tracked
 files:
 
 - `platformio.local.ini` in the firmware checkout holds the simulator's sample build
@@ -581,6 +586,10 @@ files:
 - `dev/simulator/software-renderer.patch` lets the simulator fall back to SDL's software
   renderer, so it can run without a window (`SDL_VIDEODRIVER=dummy`) and still save
   screenshots.
+- `dev/simulator/newer-firmware.patch` adds what firmware from 2026-10-15 on calls and the
+  simulator's stand-ins lack: six board fields at their freeink-sdk defaults,
+  `esp_wifi_set_max_tx_power()` and `WiFi.onEvent()`. The simulated X4 keeps the defaults,
+  as a real one does, and the two calls do nothing.
 
 The setup owns its checkouts in the cache: moving a pin discards any edits made there.
 
