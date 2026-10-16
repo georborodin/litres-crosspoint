@@ -13,7 +13,7 @@ CrossPoint's Library lists the books on the SD card from an index it keeps on th
   - The Library's scan, web uploads and the plugin paths share one rule for what counts as a book file. The file must have a book extension (`.epub`, `.txt`, `.md` or `.xtc`), and no part of its path may be hidden. This plugin's books, `.epub` files in `/Litres`, pass the rule.
   - The PR leaves the book's cache alone. Whether a transfer should clear it is a question for `explain-download-again`.
 - Move the firmware pin to `develop` at `83f9cc0`, which has the fix, and re-check it as "Re-checking against newer firmware" in `docs/development.md` describes. The test harness then creates the marker where the firmware now does.
-- No simulator commit builds that firmware yet: its stand-ins lack board fields and a WiFi call that firmware changes from before the fix added. Until one does, the simulator setup patches them in, as it already patches the simulator's renderer.
+- No simulator commit builds that firmware yet: its stand-ins lack board fields and WiFi calls that firmware changes from before the fix added. Until one does, the simulator setup patches them in, as it already patches the simulator's renderer.
 - Then drop the workaround: the `download.sidecar` in `device.json`, the card's marker write after a send, and their tests. The README stays as it is, because the Library behaves the same. The simulator check's Library steps stay too, and from then on they check the firmware's own marker.
 - Raise the plugin's version to 0.8.0, since `device.json` and `plugin.js` change.
 - `download.sidecar` is free again for `add-book-sidecar`.
