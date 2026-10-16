@@ -42,7 +42,7 @@ No task here talks to production. The change sends Litres nothing new, and the m
   - Send again, once confirmed, leaves it again after Library's rebuild deleted it;
   - a send whose link Litres refuses, and one whose file fails on both tries, leave none;
   - loading the library, a book's details, signing out and signing in still write nothing but the session, and leave no marker.
-- [ ] 3.2 Bump `litres/manifest.json` to 0.8.0 (design §7). Verify that `npm test` passes, the manifest contract test included.
+- [x] 3.2 Bump `litres/manifest.json` to 0.9.0 (design §7). Verify that `npm test` passes, the manifest contract test included.
 
 ## 4. The simulator check and the docs
 
