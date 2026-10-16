@@ -690,13 +690,13 @@ Its SD card starts with no site kept, and its fake has 150 generated books, so t
 | reader sign-in | opening the plugin signed out requests a code with no key press for Sign in. Once the check approves it, the reader stores a session the fake issued and shows the lists without a request, and opening Recent requests it with the new session |
 | reader lists | opening Recent, its Next Page and then Previous Page requests Recent's pages 1, 2 and 1, and opening each other list in turn, with Back to the lists in between, requests its page 1. Each request asks by page number for 16 books a page and one more (`page_size=16&limit=17`), with the session and `Client-Host: www.litres.ru`, and no file link is requested |
 | Library before downloads | with another book at the SD card's root, outside `/Litres`: the most recently archived, which the check never downloads or sends. Opening Library from the home screen builds Library's index: `fs_/.crosspoint/library.idx` lists that book, and there is no Library marker, `fs_/.crosspoint/library.dirty` |
-| reader download | selecting the first book in Recent requests exactly one file link, with the session. The file request carries no `Session-Id`, and the book's file in `fs_/Litres` holds the bytes the fake served. The download leaves the Library marker, and Library's index doesn't list the book yet |
+| reader download | selecting the first book in Recent requests exactly one file link, with the session. The file request carries no `Session-Id`, and the book's file in `fs_/Litres` holds the bytes the fake served. The firmware has created the Library marker, and Library's index doesn't list the book yet |
 | Library after the download | opening Library again rebuilds its index, which lists the downloaded book and the other one, and the marker is gone |
 | web UI sign-out | the card shows the reader's sign-in, and Sign out ends the session on the fake and empties the session file |
 | reader after the web UI sign-out | opening the plugin requests a new code and no list. The check doesn't approve that code |
 | web UI sign-in | the card shows the code the fake issued, and once the check approves it, stores the new session. The check approves the card's code, the newest, not the one the reader left |
 | web UI library | Show my books requests "my books", the archive, Reading now and Finished at 100 per page with the session, and follows every next page. The card's count equals the fake's text books in "my books" and the archive, and a search for the last archived book finds it. The book from "reader download" is marked as on the reader, the four kinds the card can't send offer no Send, no file link is requested, and the SD card holds no page file afterwards. Each row shown has its cover from the fake, loaded, but for the book without one and the book whose cover the fake doesn't serve, which ends hidden. No cover request carries a `Session-Id` or a `Referer`. Each shelf shows the fake's count of its books, and sorting by Title puts the first title first. Details on a book the card can send requests the book and its files once each with the session and no file link, shows the size of the fake's EPUB, and leaves no details file |
-| web UI send | Send on a book that isn't on the reader requests one file link, with the session. The file request carries no `Session-Id`, the book's file in `fs_/Litres` holds the bytes the fake served, and its row is marked. There was no Library marker before the send and there is one after it, and Library's index doesn't list the book yet. Then Send on the book from "reader download" asks first, and Cancel requests no link |
+| web UI send | Send on a book that isn't on the reader requests one file link, with the session. The file request carries no `Session-Id`, the book's file in `fs_/Litres` holds the bytes the fake served, and its row is marked. There was no Library marker before the send, the firmware has created one after it, and Library's index doesn't list the book yet. Then Send on the book from "reader download" asks first, and Cancel requests no link |
 | Library after the send | opening Library rebuilds its index, which lists the sent book, and the marker is gone |
 | web UI site | choosing litres.pl on the card writes it into `config.json`, which keeps the fake's address, and into `/.crosspoint/litres-site.json`, keeps the session and sends nothing. Loading the library again then sends every request with `Client-Host: litres.pl`, and each row shown names its author as litres.pl does |
 | reader opens to the lists | opening the plugin requests no code, and opening Recent requests it with the card's session and `Client-Host: litres.pl` |
@@ -709,7 +709,8 @@ index lists a book when it holds the book's file name, which it stores as plain 
 Library also rebuilds its index when the index is missing or unreadable, or after a change of
 its metadata setting, which the check doesn't touch. So before each Library visit after the
 first, the index is in place without the new book, and the Library marker is what makes
-Library list it. A failed Library step quotes what its log says of the rebuild.
+Library list it. The plugin writes no marker of its own, so these steps fail when the
+firmware doesn't create it. A failed Library step quotes what its log says of the rebuild.
 
 Each run saves the simulator's screenshots (BMP) and logs, and the card's screenshots
 (PNG), in a new folder under `checks/` in the cache, and prints its path. The screenshots
@@ -745,11 +746,6 @@ each relay and each fetch. The device then answers as if the card had asked for 
 or for the root folder: the card can't check its session after signing in, a page of the
 library fails to load, or no book shows as on the reader. The simulator's log shows the
 request with nothing done for it. Running the check again usually passes.
-
-The card's write of the Library marker meets this on every send, since it follows right
-after the send's last fetch. A write that lost its path gets 400 and writes nothing. The
-card tries it again a second later, as it does its reads, so the lost request alone
-doesn't fail "web UI send".
 
 ### What the simulator doesn't show
 
