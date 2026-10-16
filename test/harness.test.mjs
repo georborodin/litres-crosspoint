@@ -5,7 +5,7 @@ import test from 'node:test';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { createDeviceApi } from './harness/device-api.mjs';
-import { LIBRARY_MARKER, isPluginPath } from './harness/firmware.mjs';
+import { LIBRARY_MARKER, isLibraryBookFile } from './harness/firmware.mjs';
 import { deviceFetch, fakeDocument, fireEvent, loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
@@ -300,13 +300,91 @@ test('writeFile writes decoded bytes and rejects unsafe or empty files', async (
   await assert.rejects(api.writeFile('/x.bin', Buffer.alloc(256 * 1024 + 1).toString('base64')), (err) => err.status === 413);
 });
 
-// The firmware checks a sidecar's path and a writeFile path with the same
-// isPluginPath, so both sides of the plugin may create the Library marker.
-test('the Library marker is a path a plugin may write', async () => {
-  assert.equal(isPluginPath(LIBRARY_MARKER), true);
+// --- Library's marker ----------------------------------------------------------
+// The firmware marks Library's index stale once a book file a plugin puts on
+// the card is in place, so Library lists it the next time it opens.
+
+const b64 = (text) => Buffer.from(text).toString('base64');
+
+test('isLibraryBookFile judges a path as Library\'s scan does', () => {
+  for (const path of ['/Litres/Лев Толстой - Война и мир.epub', '/book.EPUB', '/a/b/c/notes.txt', '/README.md',
+    '/comic.Xtc', '/./Litres/book.epub', 'book.epub']) {
+    assert.equal(isLibraryBookFile(path), true, path);
+  }
+  for (const path of ['/Litres/book.pdf', '/comic.xtch', '/Litres/book.epub.part', '/Litres/book.epub.meta.json',
+    '/Litres/.book.epub', '/.hidden/book.epub', '/.crosspoint/plugins/litres/book.epub', '/Litres/epub',
+    '/Litres/../book.epub', '/Litres/book.epub/']) {
+    assert.equal(isLibraryBookFile(path), false, path);
+  }
+});
+
+test('fetchToSd marks the index once a book file is in place, with an empty marker', async () => {
+  await withFakes(1, async (fake) => {
+    fake.router.add('GET', '/test/book', fileRoute(Buffer.from('epub bytes')));
+    const { api, sd } = createDeviceApi();
+    await api.fetchToSd(fake.baseUrl + '/test/book', '/Books/book.epub');
+    assert.equal(sd.readText(LIBRARY_MARKER), '');
+  });
+});
+
+test('fetchToSd marks the index for a file of several segments only after the last', async () => {
+  await withFakes(1, async (fake) => {
+    const bytes = Buffer.alloc(5 * 1024 * 1024 + 123, 7);
+    fake.router.add('GET', '/test/big', fileRoute(bytes));
+    const { api, sd } = createDeviceApi();
+    const steps = [];
+    const { write, append } = sd;
+    // rename() writes its target through write(), so this sees it too.
+    sd.write = (path, data) => {
+      steps.push('write ' + path);
+      return write(path, data);
+    };
+    sd.append = (path, data) => {
+      steps.push('append ' + path);
+      return append(path, data);
+    };
+    await api.fetchToSd(fake.baseUrl + '/test/big', '/Books/big.epub');
+    const part = '/Books/big.epub.part';
+    assert.deepEqual(steps, ['write ' + part, 'append ' + part, 'append ' + part, 'append ' + part,
+      'write /Books/big.epub', 'write ' + LIBRARY_MARKER]);
+  });
+});
+
+test('fetchToSd leaves no marker for a failed transfer, a file Library doesn\'t list, or a hidden one', async () => {
+  await withFakes(1, async (fake) => {
+    const bytes = Buffer.alloc(3 * 1024 * 1024, 7);
+    fake.router.add('GET', '/test/book', fileRoute(Buffer.from('epub bytes')));
+    fake.router.add('GET', '/test/broken', () => raw({ status: 500, body: 'broken' }));
+    // The first segment arrives, and the next request fails.
+    fake.router.add('GET', '/test/cut', (ctx) => (ctx.headers.range ? raw({ status: 500, body: 'broken' }) : fileRoute(bytes)(ctx)));
+    const { api, sd } = createDeviceApi();
+    await assert.rejects(api.fetchToSd(fake.baseUrl + '/test/broken', '/Books/book.epub'));
+    await assert.rejects(api.fetchToSd(fake.baseUrl + '/test/cut', '/Books/cut.epub'));
+    for (const dest of ['/Books/cover.jpg', '/Books/book.epub.json', '/.hidden/book.epub', '/Books/.book.epub']) {
+      await api.fetchToSd(fake.baseUrl + '/test/book', dest);
+      assert.equal(sd.readText(dest), 'epub bytes', dest);
+    }
+    assert.equal(sd.exists(LIBRARY_MARKER), false);
+  });
+});
+
+test('writeFile marks the index for a book file, and not for another file', async () => {
   const { api, sd } = createDeviceApi();
-  await api.writeFile(LIBRARY_MARKER, Buffer.from('litres').toString('base64'));
-  assert.equal(sd.readText(LIBRARY_MARKER), 'litres');
+  await api.writeFile('/.crosspoint/x.json', b64('{"a":1}'));
+  await api.writeFile('/Books/.hidden.txt', b64('a story'));
+  assert.equal(sd.exists(LIBRARY_MARKER), false);
+  await api.writeFile('/Books/story.txt', b64('a story'));
+  assert.equal(sd.readText(LIBRARY_MARKER), '');
+});
+
+test('a marker already there stays as it was', async () => {
+  await withFakes(1, async (fake) => {
+    fake.router.add('GET', '/test/book', fileRoute(Buffer.from('epub bytes')));
+    const { api, sd } = createDeviceApi({ sd: createSdCard({ [LIBRARY_MARKER]: 'from before' }) });
+    await api.fetchToSd(fake.baseUrl + '/test/book', '/Books/book.epub');
+    await api.writeFile('/Books/story.txt', b64('a story'));
+    assert.equal(sd.readText(LIBRARY_MARKER), 'from before');
+  });
 });
 
 test('name, dir and pluginFile behave as on the device', () => {

@@ -17,6 +17,7 @@ import {
   sanitizeFilename,
   variantToString,
 } from './harness/device-json.mjs';
+import { LIBRARY_MARKER } from './harness/firmware.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
 const CATALOG = readFileSync(new URL('fixtures/device-json/catalog.json', import.meta.url), 'utf8');
@@ -641,7 +642,7 @@ test('a failed or empty answer keeps the file already there and writes no sideca
   }, { signedIn: true });
 });
 
-test('the sidecar is written only after the file is in place', async () => {
+test('Library\'s marker and then the sidecar are written only after the file is in place', async () => {
   await withCatalog(async ({ sd }) => {
     const writes = [];
     const { write } = sd;
@@ -652,7 +653,9 @@ test('the sidecar is written only after the file is in place', async () => {
     };
     const file = await createReader({ manifest: CATALOG, sd }).download(ONEGIN);
     assert.ok(file.sidecar);
-    assert.deepEqual(writes, [ONEGIN_DEST + '.part', ONEGIN_DEST + '.part', ONEGIN_DEST, file.sidecar.path]);
+    assert.deepEqual(writes, [ONEGIN_DEST + '.part', ONEGIN_DEST + '.part', ONEGIN_DEST, LIBRARY_MARKER, file.sidecar.path]);
+    // The firmware's marker holds nothing.
+    assert.equal(sd.readText(LIBRARY_MARKER), '');
   }, { signedIn: true });
 });
 
