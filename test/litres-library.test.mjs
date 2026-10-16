@@ -1389,8 +1389,8 @@ test('a send marks Library\'s index stale once, after the book\'s file is saved'
     assert.equal(card.sd.exists(LIBRARY_MARKER), false);
     await press(card, 'send', book);
     assert.deepEqual(sendSteps(card), sentSteps(book));
-    // The same marker the reader's download leaves.
-    assert.equal(card.sd.readText(LIBRARY_MARKER), DEVICE.download.sidecar.body);
+    // The card's own, written over the firmware's.
+    assert.equal(card.sd.readText(LIBRARY_MARKER), 'litres');
     assert.ok(rowOf(card, book).onReader);
   });
 });

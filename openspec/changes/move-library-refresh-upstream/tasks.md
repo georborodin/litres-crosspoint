@@ -29,7 +29,7 @@ No task here talks to production. The change sends Litres nothing new, and the m
 
 ## 2. On the reader
 
-- [ ] 2.1 Remove `download.sidecar` from `litres/device.json` (design §3). Verify with tests in `test/litres-device-json.test.mjs`:
+- [x] 2.1 Remove `download.sidecar` from `litres/device.json` (design §3). Verify with tests in `test/litres-device-json.test.mjs`:
   - selecting a book writes the book's file and then the firmware's empty marker, and nothing else, with `reader.issues` empty;
   - selecting the book again, with the marker deleted in between, marks the index again;
   - a download whose link Litres refuses, and one whose file can't be fetched, leave no marker on a card that had none;
