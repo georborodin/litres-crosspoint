@@ -480,7 +480,9 @@ test('selecting a book marks Library\'s index stale once the book\'s file is in 
     const file = await reader.download(selected);
     assert.equal(file.status, 200);
     assert.equal(file.sidecar.path, LIBRARY_MARKER);
-    assert.deepEqual(writes, [file.dest + '.part', file.dest + '.part', file.dest, LIBRARY_MARKER]);
+    // The firmware creates the marker once the file is in place, and the
+    // sidecar writes it again.
+    assert.deepEqual(writes, [file.dest + '.part', file.dest + '.part', file.dest, LIBRARY_MARKER, LIBRARY_MARKER]);
     assert.ok(sd.exists(LIBRARY_MARKER));
     assert.deepEqual(reader.issues, []);
   });

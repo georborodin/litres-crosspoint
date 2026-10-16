@@ -2,7 +2,7 @@
 // they were checked against. Re-check these when moving the pin; see
 // docs/development.md, "Checking device.json".
 export const FIRMWARE_REPO = 'crosspoint-reader/crosspoint-reader';
-export const FIRMWARE_COMMIT = '26ccbe2816dd8a9b2b4f5c89ffaac6f1afbdaedd';
+export const FIRMWARE_COMMIT = '83f9cc0583f9792817e6fb3f76277f8d12ac63e8';
 
 // CrossPointWebServer.cpp
 export const RELAY_BODY_LIMIT = 32 * 1024;
@@ -25,6 +25,22 @@ export const MAX_PAGE_SIZE = 16;
 // successful build deletes. LibraryListActivity.cpp: Library rebuilds the
 // index on entry while the marker exists. Nothing reads what it holds.
 export const LIBRARY_MARKER = '/.crosspoint/library.dirty';
+
+// LibraryBuilder.cpp isLibraryBookFile: a file Library lists, judged by its
+// path alone. It ends in a book extension, in any case, and no name along it
+// is hidden: longer than one character and starting with a dot.
+export function isLibraryBookFile(path) {
+  if (path.split('/').some((name) => name.length > 1 && name[0] === '.')) return false;
+  return /\.(epub|txt|md|xtc)$/i.test(path);
+}
+
+// LibraryBuilder.cpp markLibraryIndexDirty: an empty marker, created only when
+// it is missing. The firmware calls it once a book file is in place on each
+// plugin path: a catalog download, /api/fetch, /api/plugin-fs, and an event
+// handler's download.
+export function markLibraryIndexDirty(sd) {
+  if (!sd.exists(LIBRARY_MARKER)) sd.write(LIBRARY_MARKER, Buffer.alloc(0));
+}
 
 // ProtectedPaths.h: credential stores no plugin may read or write.
 const SENSITIVE_FILES = ['/.crosspoint/wifi.json', '/.crosspoint/opds.json', '/.crosspoint/koreader.json'];
