@@ -3,7 +3,7 @@
 ## Context
 
 - The tooling runs on Node 22 or newer with no packages. `npm test` runs offline: the fake runs in-process, and the harness refuses hosts other than loopback. On the developer's machine its 405 tests take under five seconds.
-- Nothing has run on Linux or Node 22 yet. There are reasons to expect it to work:
+- The tests run on the developer's Mac with Node 26. Linux and Node 22 are untested, but there are reasons to expect them to work:
   - A scan for language and library features newer than Node 22 found none.
   - Tests that depend on the host OS pass it in explicitly (`sampleFor`, `findChrome`).
   - The contract check's tests give it an empty environment, and the one that starts its CLI removes `CI` first. So its refusal to run in CI doesn't trip them.
