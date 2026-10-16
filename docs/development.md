@@ -369,6 +369,8 @@ firmware at the commit pinned in `test/harness/firmware.mjs`:
     file already there stays as it was.
   - `writeFile` writes to the same SD card. `name`, `dir` and `pluginFile()` behave as
     on the device. `crypto` isn't emulated.
+  - Once `fetchToSd` has completed a book file, or `writeFile` has written one, the SD card
+    holds Library's marker, as "Checking device.json" describes.
   - Both network calls refuse hosts other than loopback, so tests stay offline. Pass
     `device: { allowHosts: ['example.org'] }` to allow one.
   - Requests go out the way the firmware writes them: `User-Agent: CrossPoint` first,
@@ -446,7 +448,12 @@ What it models:
   request follows at most 5 redirects, carries the manifest's headers only without
   `url_path` and only to the starting origin, and needs a 2xx answer with a body. The
   file lands at its sanitized name in the in-memory SD card, replacing a copy already
-  there only on success, and the sidecar is written after it.
+  there only on success. Library's marker, for a book file, and then the sidecar are
+  written after it.
+- Library's marker, which the firmware creates whenever a plugin has put a book file on the
+  card: `/.crosspoint/library.dirty` (`LIBRARY_MARKER` in `test/harness/firmware.mjs`),
+  empty, unless it is there already. A book file ends in `.epub`, `.txt`, `.md` or `.xtc`,
+  in any case, and no name along its path starts with `.` (`isLibraryBookFile`).
 
 It doesn't model XML browse, bundle downloads, the password grant or events, and refuses
 a manifest that uses the first three.
