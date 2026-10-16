@@ -37,7 +37,7 @@ No task here talks to production. The change sends Litres nothing new, and the m
 
 ## 3. On the card
 
-- [ ] 3.1 In `litres/plugin.js`, remove `LIBRARY_MARKER` and `markLibrary()`, and put the comment on `READ_TRIES` back to reads alone (design §4). Remove the tests of the card's tries and of a send during a sign-out, and the fixture's `refusals`. Verify with tests in `test/litres-library.test.mjs`:
+- [x] 3.1 In `litres/plugin.js`, remove `LIBRARY_MARKER` and `markLibrary()`, and put the comment on `READ_TRIES` back to reads alone (design §4). Remove the tests of the card's tries and of a send during a sign-out, and the fixture's `refusals`. Verify with tests in `test/litres-library.test.mjs`:
   - a send leaves the firmware's empty marker, and the card writes none;
   - Send again, once confirmed, leaves it again after Library's rebuild deleted it;
   - a send whose link Litres refuses, and one whose file fails on both tries, leave none;
