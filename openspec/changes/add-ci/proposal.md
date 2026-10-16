@@ -2,7 +2,7 @@
 
 ## Why
 
-Every check in this repository runs only on the developer's machine, and only when someone remembers to run it. `npm test` has only run on Node 26, while `package.json` accepts Node 22 and newer. OpenSpec validation is manual. Raising the plugin's version with every change that ships is a habit nobody checks, and a change merged without it reaches readers under a version number that already names other files.
+Every check in this repository runs only on the developer's machine, and only when someone remembers to run it. `npm test` runs on the developer's Node 26, while `package.json` accepts Node 22 and newer. OpenSpec validation is manual. Raising the plugin's version with every change that ships is a habit nobody checks, and a change merged without it reaches readers under a version number that already names other files.
 
 GitHub Actions is already enabled for this private repository, and the plan includes 2,000 Linux minutes a month. The checks need far less: the tests run offline in seconds, with no packages to install. The release workflow planned after this change needs the same checks as its gate.
 
