@@ -20,11 +20,12 @@ No task here talks to production. The change sends Litres nothing new, and the m
     - `HttpDownloader.cpp`: `fetchUrl()` passes OPDS headers on. `downloadToFile()`, which catalog downloads use, is unchanged.
   - Carried over: the marker on the reader's download, `/api/fetch` and `/api/plugin-fs`. An event handler's download marks too, and the harness models no events. Plugin requests, downloads and the web server's fetch still call `setInsecure()`, so nothing verifies TLS certificates yet.
   - All 410 tests passed.
-- [ ] 1.2 Move `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs` to `a4397d28fad79066d598c16f7ab9c13d341710cc`, and drop `dev/simulator/newer-firmware.patch`, `PATCH_FILES` back to `PATCH_FILE`, and the `-include sys/time.h` flag that `simulatorEnvironment()` adds (design §5). In "Running in the simulator", name the new pin and drop the flag from the setup's fixes, and in "Re-checking against newer firmware", drop the patch. Verify:
+- [x] 1.2 Move `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs` to `a4397d28fad79066d598c16f7ab9c13d341710cc`, and drop `dev/simulator/newer-firmware.patch`, `PATCH_FILES` back to `PATCH_FILE`, and the `-include sys/time.h` flag that `simulatorEnvironment()` adds (design §5). In "Running in the simulator", name the new pin and drop the flag from the setup's fixes, and in "Re-checking against newer firmware", drop the patch. Verify:
   - `npm run simulator:setup` builds the simulator at the new pins with `software-renderer.patch` alone, and a second run finds it applied and compiles nothing;
   - `npm test` passes, including the tests that the docs name the pinned simulator commit, and of `simulatorEnvironment()`;
   - `npm run simulator:check` passes.
   - Earlier, on 2026-10-16, no simulator commit built the new pin. With simulator `1915ee0` and `software-renderer.patch` alone, the build stopped in `LibraryListActivity.cpp`, at "no member named 'cornerRadius' in 'BoardConfig::BoardProfile'". `newer-firmware.patch` added the stand-ins then, until `82bf1d8` had them.
+  - Outcome on 2026-10-22: `npm run simulator:setup` fetched simulator `a4397d2`, applied `software-renderer.patch`, and built firmware `83f9cc0` in 66 seconds, with no build flag of its own. A second run found both checkouts at their pins and the patch applied, and compiled nothing. `npm test` passed, all 426 tests. The check's runs are in 5.2.
 
 ## 2. On the reader
 

@@ -8,7 +8,7 @@ import path from 'node:path';
 import {
   FIRMWARE_COMMIT,
   FIRMWARE_REPO,
-  PATCH_FILES,
+  PATCH_FILE,
   PLATFORMIO_VERSION,
   PYTHON_VERSION,
   SIMULATOR_COMMIT,
@@ -80,7 +80,7 @@ try {
   console.log(`Simulator cache: ${paths.root}`);
   checkout(paths.firmware, FIRMWARE_REPO, FIRMWARE_COMMIT, ['freeink-sdk']);
   checkout(paths.simulator, SIMULATOR_REPO, SIMULATOR_COMMIT);
-  for (const patch of PATCH_FILES) applyPatch(paths.simulator, patch);
+  applyPatch(paths.simulator, PATCH_FILE);
   const sample = readFileSync(path.join(paths.simulator, sampleFor()), 'utf8');
   writeFileSync(path.join(paths.firmware, 'platformio.local.ini'), simulatorEnvironment(sample, paths.simulator));
   build(paths);

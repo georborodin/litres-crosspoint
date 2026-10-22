@@ -12,16 +12,12 @@ import { FIRMWARE_COMMIT, FIRMWARE_REPO } from '../../test/harness/firmware.mjs'
 
 export { FIRMWARE_COMMIT, FIRMWARE_REPO };
 export const SIMULATOR_REPO = 'crosspoint-reader/crosspoint-simulator';
-export const SIMULATOR_COMMIT = '1915ee0a15564c3f49d74fa2334f773f282c5364';
+export const SIMULATOR_COMMIT = 'a4397d28fad79066d598c16f7ab9c13d341710cc';
 export const PLATFORMIO_VERSION = '6.2.0';
 export const PYTHON_VERSION = '3.13';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-// The fixes the setup applies to the pinned simulator, in turn: a software
-// renderer for headless runs, and the stand-ins the pinned firmware needs
-// that no simulator commit has yet.
-export const PATCH_FILES = ['software-renderer.patch', 'newer-firmware.patch']
-  .map((name) => path.join(REPO_ROOT, 'dev', 'simulator', name));
+export const PATCH_FILE = path.join(REPO_ROOT, 'dev', 'simulator', 'software-renderer.patch');
 
 // $LITRES_SIM_DIR, or ~/.cache/litres-sd-plugin/simulator.
 export function cacheDir(env = process.env, home = os.homedir()) {
@@ -88,12 +84,6 @@ export function simulatorEnvironment(sample, simulatorDir) {
   replace('simulator=https://github.com/crosspoint-reader/crosspoint-simulator', 'simulator=symlink://' + simulatorDir);
   replace('pre:.pio/libdeps/$PIOENV/simulator/skip_device_content_protection.py',
     'pre:' + path.join(simulatorDir, 'skip_device_content_protection.py'));
-  replace('  -DSIMULATOR\n', [
-    '  -DSIMULATOR',
-    '  ; The simulator\'s esp_sntp.h shim lacks the <sys/time.h> that lib/TrustedTime relies on.',
-    '  -include sys/time.h',
-    '',
-  ].join('\n'));
   return '; Written by npm run simulator:setup in litres-sd-plugin; rewritten on every setup.\n' + env;
 }
 
