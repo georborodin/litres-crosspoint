@@ -1,0 +1,142 @@
+# Tasks
+
+Group 1 swaps in the registered client and can ship on its own. Four tasks are the developer's: 5.3 and 5.4 talk to production with the developer's account, 5.4 on a real reader; 5.6 needs the repository public and the tag pushed. Only 5.4's download uses one of a book's downloads.
+
+## 1. The registered client
+
+- [x] 1.1 Set `"client_id": "1334724024"` in `litres/config.json` and `DEFAULTS` in `litres/plugin.js`. In `dev/fake-litres/routes/oauth.mjs`, replace `PLACEHOLDER_CLIENT_ID` with `PLUGIN_CLIENT_ID`, read from `litres/config.json`, and register it in `DEFAULT_CLIENTS`. Update the comment in `dev/fake-litres/server.mjs`. In `test/litres-device-json.test.mjs`, `test/litres-plugin.test.mjs`, `test/litres-library.test.mjs`, `test/fake-litres-sign-in.test.mjs` and `test/simulator.test.mjs`, use `PLUGIN_CLIENT_ID` wherever `'0'` meant the plugin's client, and keep `clients: {}` for a refused client (design §1). Verify with tests:
+  - `config.json` holds exactly `api`, `client_id` and `site`, with `client_id` `"1334724024"`, and the fake's `PLUGIN_CLIENT_ID` equals it;
+  - the reader's authorize body is exactly `client_id=1334724024`, and its poll body is exactly the device-code grant's three fields with that id, with no `client_secret`;
+  - the card's authorize and poll bodies are the same;
+  - with default settings pointed at the fake, sign-in succeeds on both sides;
+  - with `clients: {}`, both sides report that sign-in failed, as before;
+  - `rg "PLACEHOLDER_CLIENT_ID|client_id=0|client_id: '0'" dev test litres` finds nothing;
+  - `npm test` passes.
+- [x] 1.2 In `dev/simulator/run.mjs`, have `--production` use the id in the repository's `litres/config.json` when neither `--client-id` nor `LITRES_CLIENT_ID` is given, and fake runs use `PLUGIN_CLIENT_ID`. Do the same in `dev/simulator/check.mjs` (design §2). Update "Against production" in `docs/development.md`: the shipped client by default, `--client-id` for a test client, and no word of the placeholder. Verify with tests in `test/simulator.test.mjs`:
+  - installing for production with the shipped id gives a `config.json` equal to the shipped one with production's `api`;
+  - a supplied id goes only to the simulated card, and the repository's `config.json` is unchanged;
+  - `npm run simulator -- --production` with neither option no longer refuses. Check this by hand as far as the window opening, then quit.
+- [x] 1.3 Remove the "Sign-in doesn't work with Litres yet" notice from `litres/README.md`. In `docs/development.md`, replace every mention of the placeholder client: "In tests" (`clients`), the device-code example with `client_id: '0'`, and "Against production". Bump `litres/manifest.json` to the next minor version. Verify:
+  - a test in `test/manifest.test.mjs` fails if the README says "Sign-in doesn't work with Litres" or "placeholder";
+  - the device-code example in "In tests", which `test/fake-litres-sign-in.test.mjs` runs, passes;
+  - `npm test` passes.
+
+## 2. The contract check
+
+- [x] 2.1 Register `oauth.authorize-device` in `dev/contract-check/registry.mjs`: `POST /oauth/authorize-device`, form body `client_id=` plus `PLUGIN_CLIENT_ID`, no session, side-effect-free. Reword the comment on `oauth.authorize-device.unknown-client` (design §3). Add both to the table in "Running it" in `docs/development.md`. Verify with tests in `test/contract-check.test.mjs`:
+  - against the fake as target, `oauth.authorize-device` matches, and the output holds no device code, user code or link;
+  - the request's body is `client_id=` plus the `client_id` in `litres/config.json`;
+  - a default run selects it, and it isn't marked as having side effects.
+- [x] 2.2 Add `--sign-in` to `dev/contract-check/cli.mjs` and `run.mjs`, following design §3:
+  - print the approval line;
+  - poll production at its interval, honouring `Retry-After`;
+  - compare `oauth.token.pending` and `oauth.token` with the fake's, approving the fake's code after production's;
+  - send the run's requests that need a session with each server's new session, without reading the session file;
+  - in a `finally`, send `auth.logout` and `users.me.ended-session` to both servers.
+
+  Verify with tests in `test/contract-check.test.mjs`, using a fake as target whose code the test approves or denies through its controls:
+  - approved: `oauth.token.pending`, `oauth.token`, every default request, `auth.logout` and `users.me.ended-session` match, and the exit status is 0;
+  - approved before the first poll: `oauth.token.pending` is reported as not compared, and the run passes;
+  - a 429 from the target makes the check wait at least `Retry-After` before its next poll;
+  - denied, and expired with a short lifetime: `oauth.token` fails with the reason, no request with a session is sent, and the exit status is 1;
+  - with a session file that would be refused, such as one inside the repository, the run still signs in and passes, so the file isn't read;
+  - a request that fails mid-run still leads to `auth.logout` with the new session;
+  - the output holds the user code and the link, and none of the device code, access token, refresh token or either session id;
+  - `CI` set still refuses before any request.
+- [x] 2.3 Write "Signing in with the plugin's client" under "Contract check" in `docs/development.md`, covering:
+  - what `--sign-in` sends;
+  - the approval line;
+  - that it reads no session file and signs out at the end;
+  - that `refresh_token`'s type shows whether the client has refresh on;
+  - that it costs no download.
+
+  Amend the output paragraph for the approval line. Verify by running the documented command against `npm run fake` in LAN mode with `--target`, approving on the fake's `/connect` page.
+
+## 3. What the plugin says about ending the session
+
+- [x] 3.1 Set `MAY_STAY_ACTIVE` in `litres/plugin.js` to "The session may stay active on Litres for up to a year. Litres support can end it sooner." (design §4). Verify with tests in `test/litres-plugin.test.mjs`:
+  - when the fake refuses sign-out, the card shows "Signed out on this reader. The session may stay active on Litres for up to a year. Litres support can end it sooner." and the session file is cleared;
+  - `plugin.js` no longer holds "revoke".
+- [x] 3.2 Rewrite the second paragraph of "Signing out" in `litres/README.md`, and add "How long you stay signed in" after it, both as design §4 gives them. Replace "or revoke the device in your Litres account" under "Against production" in `docs/development.md` and in the exit message of `dev/simulator/run.mjs`. Verify with tests in `test/manifest.test.mjs` that the README:
+  - says to sign out on the card, and that removing the reader in the Litres account doesn't sign it out;
+  - says Litres support can end all of the account's sessions;
+  - names the 20 sessions, the year, and that opening the card renews the session and the reader's requests don't;
+  - no longer says to revoke the device in the account.
+
+## 4. Version, catalog and README
+
+- [x] 4.1 Set `litres/manifest.json` to version `1.0.0`, with the description "Unofficial: download your Litres books to the reader.". Add `catalog.json` at the repository root as design §5 gives it. Add `test/catalog.test.mjs`. Verify with tests:
+  - the entry's title, description, author and version equal the manifest's;
+  - `files` lists exactly the files in `litres/`;
+  - `base` is `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/refs/tags/v<version>/litres/` for the manifest's version;
+  - `name` is `litres`, and the catalog has a `name` and a `plugins` array of one entry;
+  - the manifest's and the entry's descriptions and the README's opening paragraph say "unofficial";
+  - adding a scratch file to a copy of `litres/` makes the files test fail.
+- [x] 4.2 Add "Installing" to `litres/README.md`, after the opening and before "What it does". It covers:
+  - getting the Plugin Store, per sd-plugins' install section;
+  - installing Litres from it;
+  - adding `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json` as a store until the store's own catalog lists Litres;
+  - where the plugin then shows on the reader and in the web UI;
+  - what an update does: it keeps the sign-in, and resets the site until the card is opened.
+
+  Verify with tests in `test/manifest.test.mjs` that the section names the Plugin Store, **Install**, the catalog URL, which equals `raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json`, and that an update keeps the sign-in.
+- [x] 4.3 Add "Releasing" to `docs/development.md`, covering:
+  - the release gate, with who runs each check and what it costs (design §7);
+  - the publishing steps, with step 5 held for 1.0.0 (design §6);
+  - what to bump for a later release.
+
+  Verify by reading it against design §6 and §7, and that every command in it runs as written, short of contacting production.
+
+## 5. Release gate
+
+- [x] 5.1 Run `npm test` offline, with `NODE_USE_ENV_PROXY=1` and every proxy at `127.0.0.1:9`. Record the outcome here.
+  - Outcome on 2026-10-22: all 421 tests passed in about 3.6 s, with the command in "Releasing": `NODE_USE_ENV_PROXY=1`, `HTTP_PROXY` and `HTTPS_PROXY` at `http://127.0.0.1:9`, and `NO_PROXY` covering `127.0.0.1` and `localhost` only.
+- [x] 5.2 Run `npm run simulator:check` until it passes, and record each run's outcome here.
+  - Outcome on 2026-10-22, with the cached simulator built on 2026-10-16 from firmware `83f9cc0`, `move-library-refresh-upstream`'s pin, not `main`'s `26ccbe2`: the fourth run passed all 13 steps.
+  - The first three runs each failed one step, and every failure was a request the simulator's web server mishandled:
+    - Run 1 failed "web UI library" ("not marked as on the reader"). The card's `GET /api/files?path=%2FLitres` was answered with a listing of `/`.
+    - Run 2 failed "web UI sign-out". The card's session write reached the firmware as `Rejected plugin file write: plugin='' path=''`.
+    - Run 3 failed "web UI library" again, the same way as run 1.
+  - For comparison, a clean `main` worktree (`d30d908`) on the same build passed two of three runs. Its failure, in "web UI send", was the same lost query: `/api/files?path=%2FLitres` listed `/`. No failure involved the client id or anything else this change touches.
+- [x] 5.3 The developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check -- --sign-in` against production and approves on their phone. Then they run it once with `--site` for each of the six sites, with the session file. Every request must match each time. Record the verdicts here without values, including `refresh_token`'s type in `oauth.token`. If it is `string`, ask Litres to turn refresh off for `1334724024` (design, Risks).
+  - First `--sign-in` run, 2026-10-22: the sign-in worked on production with `1334724024`. `oauth.token.pending`, `oauth.token`, `auth.logout` and `users.me.ended-session` matched, and production's ended session carried `error.code`, for information. 22 requests matched, 5 weren't compared, and 1 failed.
+    - Not compared: production's lists were all empty for the approving account, so nothing was compared below them, and there was no book to resolve.
+    - Failed: `users.me`, on `payload.data.following_content`, which only the fake had. Production dropped it from `GET /users/me` on 2026-10-16, and task 5.7 drops it from the fake.
+    - The run couldn't show `refresh_token`'s type: a `null` on one side matches without a line. The check now prints the type under `oauth.token`.
+  - Second `--sign-in` run, 2026-10-22, after 5.7: 23 requests matched, none failed, and 5 weren't compared, again because production's lists were empty for the approving account. `oauth.token` showed `refresh_token: production null, fake string`, so the client has refresh tokens off and no message to Litres is needed. The fake now sends `null` too (5.7).
+  - Third `--sign-in` run, 2026-10-22, after the fake sent `refresh_token: null`: 23 requests matched, none failed, and 5 weren't compared. `oauth.token` showed `refresh_token: production null, fake null`. The approving account has no books, which the developer confirmed, so the empty lists and the skipped book requests are expected, not a fault of the client.
+    - A device-code session is an ordinary Litres session, so a list's shape doesn't depend on how the session was made. The lists and the book requests get compared, with books, in the six `--site` runs with the session file. A device-code session's lists with books are seen in 5.4, on the reader.
+  - The six `--site` runs, 2026-10-22, with the session file: each site matched 19 requests, with none failing and 5 not compared, and `domains` listed 6 of 6 sites. So every site's API address answers, and the session works on each. The session file's account has no books either, so its lists were empty too.
+  - The six `--site` runs again, 2026-10-22, with a session file for an account with books: each site matched 24 of 24 requests, with none failing.
+    - Compared with books: Recent, Reading now, the card's library and its next page, a book's details, its files and its cover, and the file link without a session.
+    - Finished and the archive were empty in that account, so nothing below them was compared.
+    - Production's details carry `series[]` and `alternative_versions[]`, which the fake lacks, listed for information.
+    - This closes the gap the earlier runs left.
+- [x] 5.4 The developer copies the plugin's files to a real reader through the web UI's Files page. They then run the real-reader check of design §7:
+  - scan the QR code and note where `lit.to/connect` leads;
+  - approve;
+  - see the four lists;
+  - download one book;
+  - open the card;
+  - look at the Litres account's devices;
+  - sign out on the card;
+  - look at the devices again;
+  - reopen Litres on the reader.
+
+  Record what was seen here, without titles or ids: whether and how the reader showed in the devices, and whether the reader asked to sign in again.
+  - Outcome on 2026-10-22: the developer ran the check on a real reader and reported all good. What the account's devices showed wasn't recorded here: 5.5 is the developer's, before this branch merges.
+- [ ] 5.5 Replace the README's draft device-list clause with what 5.4 saw (design §4), and adjust its test. If 5.3 showed `refresh_token` as `string` and Litres hasn't turned refresh off, add the README line about refresh families. Run `npm test`.
+  - Left to the developer, before this branch merges. Refresh tokens are off (5.3), so no refresh-families line is needed, and the account's list of devices gets no entry for this client.
+- [ ] 5.6 After the repository is public and `v1.0.0` is pushed, the developer adds this repository's catalog URL as a store on a real reader and installs Litres. The installed files must equal the tag's, and one sign-in must succeed. Record the outcome here.
+
+- [x] 5.7 Drop `following_content` from the fake's `GET /users/me`, as production did on 2026-10-16. Have `--sign-in` print `refresh_token`'s type on each server under `oauth.token`, since a `null` on one side matches silently (design §3). Then, once production showed `null`, have the fake's token answer send `refresh_token: null` as well. Verify with `npm test`, where the sign-in test asserts the line.
+  - Done 2026-10-22: 421 tests pass.
+
+## Workflow follow-up
+
+- Open a PR for the implementation. Group 1 may go first as its own PR.
+- Publishing, in "Releasing": make the repository public, tag and push `v1.0.0`, then 5.6.
+- Held: the sd-plugins pull request adding the entry. The developer opens it when ready.
+- Ask Litres to rename client `1334724024` to "CrossPoint e-reader (unofficial plugin)" (design, Open Questions).
+- Archive `prepare-release` after 5.6.
+- On archiving, add the new `plugin-distribution` spec's Purpose: deltas can't write one.
