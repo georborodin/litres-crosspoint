@@ -20,16 +20,18 @@ By this point the plugin works against the fake API with a placeholder OAuth cli
 
 ### Modified Capabilities
 
-These paths will exist once the earlier roadmap changes are archived:
-
-- `sign-in`: uses the production OAuth client.
-- `contract-check`: becomes the release gate and includes a real sign-in.
+- `sign-in`: uses the production OAuth client, `1334724024`, and stops telling users to revoke the session from their Litres account.
+- `contract-check`: covers the plugin's client, and `--sign-in` adds a real sign-in to the release gate.
+- `plugin-settings`: the default `client_id` is the registered client.
+- `fake-litres-api`: registers the client the plugin ships instead of the placeholder.
+- `simulator-check`: `--production` defaults to the shipped client.
 
 ## Impact
 
-- Changes `litres/device.json`, `litres/plugin.js`, `litres/manifest.json` and `litres/README.md`.
-- Adds a catalog entry, either in the CrossPoint `sd-plugins` catalog or in a catalog hosted from this repository.
-- Blocked until Litres registers the OAuth client.
+- Changes `litres/config.json`, `litres/plugin.js`, `litres/manifest.json` and `litres/README.md`. `litres/device.json` reads the client from `config.json` and doesn't change.
+- Changes the fake, the contract check, the simulator, their tests and `docs/development.md`.
+- Adds `catalog.json`, a catalog hosted from this repository, whose entry also goes to the CrossPoint `sd-plugins` catalog. Opening that pull request is held for the developer.
+- Litres registered the OAuth client on 2026-10-22.
 
 ## Roadmap position
 
