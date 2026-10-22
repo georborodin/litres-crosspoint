@@ -67,7 +67,7 @@ With a client id the developer supplies, the command SHALL point the plugin at p
 - **THEN** the run against the fake starts from its own session, not from the production one
 
 ### Requirement: Scripted device check
-A check command SHALL run the simulator without a window against a fake API it starts, and drive the device scenarios of sign-in, of the reader's library and of the card's library: reader sign-in, opening each of the four lists, downloading a book, sign-out and sign-in on the web UI card in a headless browser, the reader after each, and loading the library on the card and sending a book from it. It SHALL save screenshots and exit non-zero, naming the step, if any step fails.
+A check command SHALL run the simulator without a window against a fake API it starts, and drive the device scenarios of sign-in, of the reader's library and of the card's library: reader sign-in, opening each of the four lists, paging Recent to its second page and back, downloading a book, sign-out and sign-in on the web UI card in a headless browser, the reader after each, and loading the library on the card and sending a book from it. It SHALL save screenshots and exit non-zero, naming the step, if any step fails.
 
 #### Scenario: Every step passes
 - **WHEN** the developer runs the check on a machine set up for the simulator
@@ -80,6 +80,10 @@ A check command SHALL run the simulator without a window against a fake API it s
 #### Scenario: No browser
 - **WHEN** no supported browser is found for the web UI steps
 - **THEN** the check says so before starting, unless the developer asked to run the reader steps only
+
+#### Scenario: Paging a list
+- **WHEN** the check opens Recent, chooses the next page, and then the previous page
+- **THEN** that step passes only when the reader requested Recent's pages 1, 2 and 1 by page number, each at 16 books with one more and with the session, and then each other list's page 1
 
 #### Scenario: Book downloaded
 - **WHEN** the check selects a book in the Recent list
