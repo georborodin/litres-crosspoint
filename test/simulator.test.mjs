@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 
+import { PLUGIN_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import {
   FIRMWARE_COMMIT,
   PREREQUISITES,
@@ -20,6 +21,7 @@ import {
   installPlugin,
   layout,
   missingPrerequisites,
+  productionClientId,
   runSteps,
   sampleFor,
   simulatorEnvironment,
@@ -135,7 +137,7 @@ const SHIPPED_CONFIG = JSON.parse(readFileSync(new URL('../litres/config.json', 
 
 test('installing the plugin copies the current files and writes the shipped settings with the target\'s address and client', () => {
   const sd = tempDir();
-  const dir = installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: '0' });
+  const dir = installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: PLUGIN_CLIENT_ID });
   assert.equal(dir, path.join(sd, PLUGIN_DIR));
   const shipped = readdirSync(new URL('../litres/', import.meta.url)).filter((name) => name !== 'config.json');
   for (const name of shipped) {
@@ -143,13 +145,13 @@ test('installing the plugin copies the current files and writes the shipped sett
   }
   assert.deepEqual(readdirSync(dir).sort(), [...shipped, 'config.json'].sort());
   const config = JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8'));
-  assert.deepEqual(config, { ...SHIPPED_CONFIG, api: 'http://127.0.0.1:8787/foundation/api', client_id: '0' });
+  assert.deepEqual(config, { ...SHIPPED_CONFIG, api: 'http://127.0.0.1:8787/foundation/api', client_id: PLUGIN_CLIENT_ID });
   assert.equal(config.site, 'www.litres.ru');
 });
 
 test('installing again keeps the session and the kept site, and switches the settings', () => {
   const sd = tempDir();
-  installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: '0' });
+  installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: PLUGIN_CLIENT_ID });
   writeFileSync(path.join(sd, SESSION_FILE), JSON.stringify({ sid: 'kept' }));
   writeFileSync(path.join(sd, SITE_FILE), JSON.stringify({ site: 'litres.pl' }));
   const dir = installPlugin(sd, { api: PRODUCTION_API, clientId: 12345 });
@@ -166,9 +168,26 @@ test('installing another copy of the plugin writes that copy\'s settings with th
     writeFileSync(path.join(copy, name), readFileSync(new URL('../litres/' + name, import.meta.url)));
   }
   writeFileSync(path.join(copy, 'config.json'), JSON.stringify({ api: 'https://example.invalid', client_id: '9', site: 'litres.com', extra: 1 }));
-  const dir = installPlugin(tempDir(), { api: 'http://127.0.0.1:8787/foundation/api', clientId: '0' }, copy);
+  const dir = installPlugin(tempDir(), { api: 'http://127.0.0.1:8787/foundation/api', clientId: PLUGIN_CLIENT_ID }, copy);
   assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')),
-    { api: 'http://127.0.0.1:8787/foundation/api', client_id: '0', site: 'litres.com', extra: 1 });
+    { api: 'http://127.0.0.1:8787/foundation/api', client_id: PLUGIN_CLIENT_ID, site: 'litres.com', extra: 1 });
+});
+
+test('a run against production signs in with the plugin\'s client unless the developer names another', () => {
+  assert.equal(productionClientId({ env: {} }), SHIPPED_CONFIG.client_id);
+  assert.equal(productionClientId({ env: { LITRES_CLIENT_ID: '12345' } }), '12345');
+  assert.equal(productionClientId({ option: '678', env: { LITRES_CLIENT_ID: '12345' } }), '678');
+
+  // With the plugin's client, the card holds the shipped settings.
+  const sd = tempDir();
+  const dir = installPlugin(sd, { api: PRODUCTION_API, clientId: productionClientId({ env: {} }) });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')), { ...SHIPPED_CONFIG, api: PRODUCTION_API });
+
+  // A test client goes only to the simulated card.
+  const repoConfig = readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8');
+  installPlugin(sd, { api: PRODUCTION_API, clientId: productionClientId({ option: '678' }) });
+  assert.equal(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')).client_id, '678');
+  assert.equal(readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8'), repoConfig);
 });
 
 test('steps run in order, and the first failure is named and stops the run', async () => {

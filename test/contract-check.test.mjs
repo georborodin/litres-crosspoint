@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs, { readFileSync } from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -237,6 +238,7 @@ test('the registry covers the requests the plugin relies on', () => {
     ['arts.files.link.signed-out', 'GET', 'from /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
     ['arts.files.link', 'GET', 'from /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, true],
     ['auth.logout.signed-out', 'POST', '/auth/logout', false, false],
+    ['oauth.authorize-device', 'POST', '/oauth/authorize-device', false, false],
     ['oauth.authorize-device.unknown-client', 'POST', '/oauth/authorize-device', false, false],
     ['oauth.token.unknown-client', 'POST', '/oauth/token', false, false],
     ['domains', 'GET', '/domains', false, false],
@@ -244,6 +246,12 @@ test('the registry covers the requests the plugin relies on', () => {
   const device = REQUESTS.find((r) => r.name === 'oauth.authorize-device.unknown-client');
   assert.equal(device.body, 'client_id=1');
   assert.deepEqual(device.headers, { 'Content-Type': 'application/x-www-form-urlencoded' });
+  // The reader's own request, with the client_id the plugin ships.
+  const config = JSON.parse(readFileSync(path.join(repoRoot, 'litres/config.json'), 'utf8'));
+  const plugin = REQUESTS.find((r) => r.name === 'oauth.authorize-device');
+  assert.equal(plugin.body, 'client_id=' + config.client_id);
+  assert.deepEqual(plugin.headers, { 'Content-Type': 'application/x-www-form-urlencoded' });
+  assert.ok(DEFAULT_RUN.includes(plugin));
   assert.match(selectRequests(REQUESTS, ['nope']).error, /Unknown request: nope/);
   // Neither the reader nor the card asks for the archive.
   assert.deepEqual(REQUESTS.filter((r) => (r.path || r.resolve.list).includes('/archive')).map((r) => r.name), []);
@@ -363,6 +371,27 @@ test('the output holds no response values and no session ids', async () => {
     const logouts = target.requests.filter((r) => r.path.endsWith('/auth/logout'));
     assert.deepEqual(logouts.map((r) => r.headers['session-id']), [undefined]);
     assert.equal(target.sessions.lookup(target.seededSession), target.state.user);
+  } finally {
+    await target.close();
+  }
+});
+
+test('the plugin\'s device-code request matches the fake, and the output holds no code or link', async () => {
+  const target = createFakeLitres({ seed: 'production-standin' });
+  await target.listen(0);
+  try {
+    const lines = [];
+    const status = await runContractCheck({
+      target: target.baseUrl, names: ['oauth.authorize-device'], env: {}, out: (l) => lines.push(l),
+    });
+    const output = lines.join('\n');
+    assert.equal(status, 0, output);
+    assert.match(output, /oauth\.authorize-device +production 200 +fake 200 +match/);
+    // The stand-in issued a code, which the output doesn't show.
+    const [{ userCode }] = target.oauth.pending();
+    assert.ok(!output.includes(userCode), output);
+    assert.ok(!output.includes('/connect'), output);
+    assert.doesNotMatch(output, /[0-9a-f]{8}-[0-9a-f]{4}-/);
   } finally {
     await target.close();
   }
@@ -1159,4 +1188,185 @@ test('a production list longer than the fake\'s counts its page 2 books as not c
   assert.equal(status, 0, output);
   assert.match(output, /^users\.me\.arts\.in-progress\.page-2 +production 200 +fake 200 +match \(\d+ key paths compared\)\n {4}not compared: \d+ key paths below lists the fake returned empty$/m);
   assert.doesNotMatch(output, /only in production/);
+});
+
+// --- Signing in with the plugin's client --------------------------------------------------
+
+// A session file inside the repository, which the check refuses to read: a
+// --sign-in run that passes with it read no session file.
+const REFUSED_SID_FILE = path.join(repoRoot, 'sid');
+// What a session id, an access or refresh token, and a device code look like.
+const SECRET = /[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+
+const tokenPolls = (requests) => requests.filter((r) => r.path.endsWith('/oauth/token'));
+
+// Runs the check with --sign-in against a stand-in for production. Once the
+// stand-in has had a poll for its code (or at once, with `early`), `decide`
+// approves, denies or leaves that code. `wrap` may put a server in front of
+// the stand-in, returning {baseUrl, close}; `edit` may add endpoints to both.
+async function signInAgainstStandin({
+  decide = (target, code) => target.oauth.approve(code),
+  early = false,
+  names = [],
+  registry = REQUESTS,
+  standin = {},
+  wrap,
+  edit = () => {},
+} = {}) {
+  const target = createFakeLitres({ seed: 'production-standin', deviceInterval: 0.05, ...standin });
+  const local = createFakeLitres({ deviceInterval: 0.05 });
+  edit(target, local);
+  await target.listen(0);
+  const front = wrap ? await wrap(target) : { baseUrl: target.baseUrl, close: async () => {} };
+  const lines = [];
+  let watcher;
+  try {
+    const out = (line) => {
+      lines.push(line);
+      const code = /\(code ([A-Z0-9]{6})\)/.exec(line);
+      if (!code) return;
+      if (early) {
+        decide(target, code[1]);
+        return;
+      }
+      watcher = setInterval(() => {
+        if (tokenPolls(target.requests).length === 0) return;
+        clearInterval(watcher);
+        decide(target, code[1]);
+      }, 5);
+    };
+    const status = await runContractCheck({
+      target: front.baseUrl, signIn: true, sidFile: REFUSED_SID_FILE, names, registry, env: {}, out, createFake: () => local,
+    });
+    return { status, output: lines.join('\n'), target, local };
+  } finally {
+    clearInterval(watcher);
+    await front.close();
+    await target.close();
+  }
+}
+
+// The session the stand-in issued to the check, from the requests it sent.
+const signedInSid = (target) =>
+  target.requests.map((r) => r.headers['session-id']).find((sid) => sid && sid !== target.seededSession);
+
+test('--sign-in signs in with the plugin\'s client, sends the run with that session, and signs it out', async () => {
+  const { status, output, target, local } = await signInAgainstStandin();
+  assert.equal(status, 0, output);
+  // The approval line, with the code and the link, and nothing else of the answer.
+  const userCode = /\(code ([A-Z0-9]{6})\)/.exec(output)[1];
+  assert.match(output, new RegExp(`^Approve the sign-in at http://127\\.0\\.0\\.1:${target.port}/connect\\?code=${userCode} \\(code ${userCode}\\) within 15 minutes\\.$`, 'm'));
+  for (const name of ['oauth.token.pending', 'oauth.token', 'auth.logout', 'users.me.ended-session']) {
+    assert.match(output, new RegExp(`^${name.replaceAll('.', '\\.')} +production \\d+ +fake \\d+ +match`, 'm'));
+  }
+  assert.match(output, /^oauth\.token +production 200 +fake 200 +match.*\n {4}refresh_token: production null, fake null$/m);
+  assert.match(output, /^auth\.logout +production 200 +fake 200 +match/m);
+  assert.match(output, /^users\.me\.ended-session +production 403 +fake 403 +match/m);
+  assert.match(output, new RegExp(`${DEFAULT_RUN.length + 4} requests: ${DEFAULT_RUN.length + 4} match, 0 fail`));
+
+  // Every request with a session carried the signed-in one, which ended.
+  const sid = signedInSid(target);
+  assert.ok(sid);
+  const withSession = target.requests.filter((r) => r.headers['session-id']);
+  assert.ok(withSession.length > 10);
+  assert.ok(withSession.every((r) => r.headers['session-id'] === sid));
+  assert.equal(target.sessions.lookup(sid), null);
+  assert.equal(target.sessions.lookup(target.seededSession), target.state.user);
+  assert.equal(target.requests.filter((r) => r.path.endsWith('/auth/logout') && r.headers['session-id'] === sid).length, 1);
+  // The fake signed in and out alongside.
+  const localSid = signedInSid(local);
+  assert.ok(localSid);
+  assert.equal(local.sessions.lookup(localSid), null);
+  // The reader's polls: the device-code grant with the plugin's client_id.
+  assert.ok(tokenPolls(target.requests).length >= 2);
+  // No session id, token or device code in the output.
+  assert.doesNotMatch(output, SECRET);
+  assert.ok(!output.includes(sid) && !output.includes(localSid));
+});
+
+test('--sign-in approved before the first poll leaves the pending answer not compared, and passes', async () => {
+  const { status, output, target } = await signInAgainstStandin({ early: true, names: ['users.me'] });
+  assert.equal(status, 0, output);
+  assert.match(output, /^oauth\.token\.pending +not compared: production gave the session at its first poll$/m);
+  assert.match(output, /^oauth\.token +production 200 +fake 200 +match/m);
+  assert.equal(tokenPolls(target.requests).length, 1);
+  assert.match(output, /5 requests: 4 match, 0 fail, 1 not compared/);
+});
+
+test('--sign-in waits out a 429 for as long as Retry-After says', async () => {
+  // In front of the stand-in, answer the first poll with 429 and Retry-After: 1.
+  const polls = [];
+  const wrap = async (target) => {
+    const server = http.createServer(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const isPoll = req.method === 'POST' && req.url.endsWith('/oauth/token');
+      if (isPoll) polls.push(Date.now());
+      if (isPoll && polls.length === 1) {
+        res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '1' });
+        res.end(JSON.stringify({ status: 429, error: { type: 'TooManyRequests', title: 'Too many requests', detail: '' } }));
+        return;
+      }
+      const answer = await fetch(target.baseUrl.replace(/\/foundation\/api$/, '') + req.url, {
+        method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined, redirect: 'manual',
+      });
+      res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') || 'application/json' });
+      res.end(Buffer.from(await answer.arrayBuffer()));
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return {
+      baseUrl: `http://127.0.0.1:${server.address().port}/foundation/api`,
+      close: () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }),
+    };
+  };
+  const { status, output } = await signInAgainstStandin({ wrap, names: ['users.me'] });
+  assert.equal(status, 0, output);
+  assert.ok(polls.length >= 3, output);
+  assert.ok(polls[1] - polls[0] >= 1000, `the next poll came ${polls[1] - polls[0]} ms after the 429`);
+});
+
+test('--sign-in denied or expired fails, sends nothing with a session, and exits non-zero', async () => {
+  for (const [what, options, reason] of [
+    ['denied', { decide: (target, code) => target.oauth.deny(code) }, /the code was denied on Litres/],
+    ['expired', { decide: () => {}, standin: { deviceLifetime: 0.2 } }, /the code expired before it was approved/],
+  ]) {
+    const { status, output, target, local } = await signInAgainstStandin(options);
+    assert.equal(status, 1, what + '\n' + output);
+    assert.match(output, new RegExp('^oauth\\.token +FAIL: ' + reason.source, 'm'), what);
+    assert.match(output, /^users\.me +not compared: no session, because the sign-in didn't complete$/m, what);
+    assert.doesNotMatch(output, /^(auth\.logout|users\.me\.ended-session) /m, what);
+    assert.deepEqual(target.requests.filter((r) => r.headers['session-id']), [], what);
+    assert.deepEqual(local.requests.filter((r) => r.headers['session-id']), [], what);
+  }
+});
+
+test('--sign-in still signs out when a request fails mid-run', async () => {
+  const registry = [{ name: 'test.differs', method: 'GET', path: '/test/differs', session: true, sideEffects: false }];
+  const edit = (target, local) => {
+    target.router.add('GET', '/test/differs', () => ({ count: 1 }), { session: true });
+    local.router.add('GET', '/test/differs', () => ({ count: 'one' }), { session: true });
+  };
+  const { status, output, target } = await signInAgainstStandin({ registry, edit });
+  assert.equal(status, 1, output);
+  assert.match(output, /^test\.differs +production 200 +fake 200 +FAIL/m);
+  assert.match(output, /^auth\.logout +production 200 +fake 200 +match/m);
+  const sid = signedInSid(target);
+  assert.ok(sid);
+  assert.equal(target.sessions.lookup(sid), null);
+});
+
+test('--sign-in with CI set still refuses before any request', async () => {
+  const target = createFakeLitres();
+  await target.listen(0);
+  try {
+    const lines = [];
+    const status = await runContractCheck({
+      target: target.baseUrl, signIn: true, env: { CI: 'true' }, out: (l) => lines.push(l),
+      createFake: () => assert.fail('no fake should start'),
+    });
+    assert.equal(status, 2);
+    assert.deepEqual(target.requests, []);
+  } finally {
+    await target.close();
+  }
 });

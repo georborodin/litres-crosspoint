@@ -9,7 +9,7 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { api: 'https://api.litres.ru/foundation/api', client_id: '0', site: 'www.litres.ru' };
+  const DEFAULTS = { api: 'https://api.litres.ru/foundation/api', client_id: '1334724024', site: 'www.litres.ru' };
   // The Litres sites the card offers, in its order, as [host, label, API
   // address]. The host is what Litres expects in Client-Host, as its /domains
   // gives it, and the label the site's name in a browser. The six addresses
@@ -36,7 +36,10 @@
   // keeps a copy (dev/contract-check/registry.mjs). Tests hold both to this one.
   const IDENTITY = { 'App-Id': '196', 'Device-Type': 'CROSSPOINT' };
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
-  const MAY_STAY_ACTIVE = 'The session may stay active on Litres until you revoke it from your Litres account.';
+  // Said when sign-out can't reach Litres. The Litres account can't end the
+  // session; Litres ends it a year after the card last renewed it, or support
+  // can end all of the account's sessions.
+  const MAY_STAY_ACTIVE = 'The session may stay active on Litres for up to a year. Litres support can end it sooner.';
 
   // The library: Litres' "my books", which leaves out the books the user
   // moved to the archive. 100 is the largest page Litres serves; a list stops

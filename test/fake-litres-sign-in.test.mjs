@@ -4,7 +4,7 @@ import http from 'node:http';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { DEVICE_CODE_GRANT } from '../dev/fake-litres/routes/oauth.mjs';
+import { DEVICE_CODE_GRANT, PLUGIN_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -42,9 +42,9 @@ async function postForm(fake, path, fields, headers = {}) {
   }));
 }
 
-const authorize = (fake, clientId = '0') => postForm(fake, '/oauth/authorize-device', { client_id: clientId });
+const authorize = (fake, clientId = PLUGIN_CLIENT_ID) => postForm(fake, '/oauth/authorize-device', { client_id: clientId });
 
-const poll = (fake, deviceCode, clientId = '0') =>
+const poll = (fake, deviceCode, clientId = PLUGIN_CLIENT_ID) =>
   postForm(fake, '/oauth/token', { grant_type: DEVICE_CODE_GRANT, device_code: deviceCode, client_id: clientId });
 
 // A device code that is ready to poll.
@@ -56,9 +56,11 @@ async function newCode(fake, clientId) {
 
 // --- Clients -----------------------------------------------------------------
 
-test('the placeholder client 0 may use the device-code grant by default', async () => {
+test('the client_id in litres/config.json may use the device-code grant by default', async () => {
   await withFake(async (fake) => {
-    assert.equal((await authorize(fake, '0')).status, 200);
+    const config = JSON.parse(readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8'));
+    assert.equal(PLUGIN_CLIENT_ID, config.client_id);
+    assert.equal((await authorize(fake, config.client_id)).status, 200);
   });
 });
 
@@ -72,8 +74,8 @@ test('an unknown client gets 401 InvalidClientIdError', async () => {
 
 test('a client without the device-code grant gets 400 UnauthorizedClientAPIError', async () => {
   await withFake(async (fake) => {
-    // `clients` replaces the default set, placeholder included.
-    assert.equal((await authorize(fake, '0')).status, 401);
+    // `clients` replaces the default set, the plugin's client included.
+    assert.equal((await authorize(fake, PLUGIN_CLIENT_ID)).status, 401);
     const res = await authorize(fake, '7');
     assert.equal(res.status, 400);
     assert.equal(res.body.error.type, 'UnauthorizedClientAPIError');
@@ -121,7 +123,7 @@ test('the links point at the address the request came in on', async () => {
         r.on('end', () => resolve(JSON.parse(body)));
       });
       req.on('error', reject);
-      req.end('client_id=0');
+      req.end('client_id=' + PLUGIN_CLIENT_ID);
     });
     const data = res.payload.data;
     assert.equal(data.verification_uri, 'http://192.168.1.20:8787/connect');
@@ -142,7 +144,7 @@ test('a body that is not form-encoded has no fields, as in production', async ()
     const res = await reply(await fetch(fake.baseUrl + '/oauth/authorize-device', {
       method: 'POST',
       headers: { 'content-type': 'text/plain' },
-      body: 'client_id=0',
+      body: 'client_id=' + PLUGIN_CLIENT_ID,
     }));
     assert.equal(res.status, 422);
     assert.equal(res.body.error.type, 'ParamValidationError');
@@ -172,7 +174,8 @@ test('an approved code returns a new session that the user endpoints accept', as
     assert.equal(typeof token.access_token, 'string');
     assert.equal(token.token_type, 'bearer');
     assert.equal(token.expires_in, 24 * 60 * 60);
-    assert.equal(typeof token.refresh_token, 'string');
+    // As production for the plugin's client, which has refresh tokens off.
+    assert.equal(token.refresh_token, null);
     assert.deepEqual(token.scope, []);
     assert.match(token.sid, /^[0-9a-f]{32}$/);
     assert.notEqual(token.sid, fake.seededSession);
@@ -219,12 +222,12 @@ test('an unknown device code, or one issued to another client, gets 400 InvalidA
     assert.equal(unknown.status, 400);
     assert.deepEqual(unknown.body, { status: 400, error: { type: 'InvalidAuthCodeError', detail: 'Invalid device code' } });
 
-    const data = await newCode(fake, '0');
+    const data = await newCode(fake);
     fake.oauth.approve(data.user_code);
     const foreign = await poll(fake, data.device_code, '42');
     assert.equal(foreign.status, 400);
     assert.equal(foreign.body.error.type, 'InvalidAuthCodeError');
-  }, { clients: { 0: [DEVICE_CODE_GRANT], 42: [DEVICE_CODE_GRANT] } });
+  }, { clients: { [PLUGIN_CLIENT_ID]: [DEVICE_CODE_GRANT], 42: [DEVICE_CODE_GRANT] } });
 });
 
 test('a poll from an unknown client gets 401 InvalidClientIdError', async () => {

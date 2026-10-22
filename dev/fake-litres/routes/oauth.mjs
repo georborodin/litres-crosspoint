@@ -2,6 +2,7 @@
 // authorization and token endpoints, the approval page standing in for
 // Litres' device-connect page, and test controls that approve or deny a code.
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 import {
   accessDenied,
@@ -17,11 +18,14 @@ import {
 import { raw } from '../router.mjs';
 
 export const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
-// The plugin's client_id until Litres registers one. Production refuses it;
-// the fake registers it with the device-code grant.
-export const PLACEHOLDER_CLIENT_ID = '0';
+// The client_id the plugin ships, the client Litres registered for it, read
+// from the plugin's config.json so the fake signs in with the plugin's
+// defaults. The fake registers it with the device-code grant.
+export const PLUGIN_CLIENT_ID = JSON.parse(
+  readFileSync(new URL('../../../litres/config.json', import.meta.url), 'utf8'),
+).client_id;
 // client_id -> the grant types that client may use.
-export const DEFAULT_CLIENTS = { [PLACEHOLDER_CLIENT_ID]: [DEVICE_CODE_GRANT] };
+export const DEFAULT_CLIENTS = { [PLUGIN_CLIENT_ID]: [DEVICE_CODE_GRANT] };
 // Production's poll interval and code lifetime, in seconds.
 export const DEVICE_INTERVAL = 5;
 export const DEVICE_LIFETIME = 15 * 60;
@@ -132,13 +136,14 @@ export function register(router, { state, sessions, pages, options }) {
     if (entry.status === 'pending') throw authorizationPending();
     if (entry.status === 'denied') throw accessDenied();
     // Each poll of an approved code issues a new session; the code stays
-    // usable until it expires, as in production.
+    // usable until it expires, as in production. The plugin's client has
+    // refresh tokens off, so production sends none.
     return {
       data: {
         access_token: randomBytes(32).toString('hex'),
         token_type: 'bearer',
         expires_in: ACCESS_TOKEN_LIFETIME,
-        refresh_token: randomBytes(32).toString('hex'),
+        refresh_token: null,
         scope: entry.scope,
         sid: sessions.issue(entry.user),
       },

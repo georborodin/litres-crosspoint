@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { sanitizeFilename } from '../../test/harness/device-json.mjs';
 import { LIBRARY_MARKER } from '../../test/harness/firmware.mjs';
 import { IDENTITY } from '../contract-check/registry.mjs';
-import { PLACEHOLDER_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
+import { PLUGIN_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
 import { personsOn } from '../fake-litres/sites.mjs';
 import { ARCHIVED, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../fake-litres/state.mjs';
@@ -793,7 +793,7 @@ const pluginIdentity = {
   },
 };
 
-installPlugin(sd, { api: fake.baseUrl, clientId: PLACEHOLDER_CLIENT_ID }, values.plugin && path.resolve(values.plugin));
+installPlugin(sd, { api: fake.baseUrl, clientId: PLUGIN_CLIENT_ID }, values.plugin && path.resolve(values.plugin));
 enablePlugins(sd);
 // No site kept from an earlier run: every run starts with litres.ru.
 rmSync(path.join(sd, SITE_FILE), { force: true });

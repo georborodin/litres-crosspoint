@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { PLACEHOLDER_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
+import { PLUGIN_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { ARCHIVED, AUDIOBOOK, EPUB_BOOK, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, readingState } from '../dev/fake-litres/state.mjs';
 import { createReader, parseManifest } from './harness/device-json.mjs';
@@ -59,13 +59,14 @@ const LISTS = [
 
 // --- Settings ----------------------------------------------------------------
 
-test('litres/config.json holds production\'s API, the placeholder client and litres.ru', () => {
+test('litres/config.json holds production\'s API, the client Litres registered for the plugin and litres.ru', () => {
   const config = JSON.parse(CONFIG);
   assert.deepEqual(Object.keys(config).sort(), ['api', 'client_id', 'site']);
   const api = new URL(config.api);
   assert.equal(api.protocol, 'https:');
   assert.equal(config.api, 'https://api.litres.ru/foundation/api');
-  assert.equal(config.client_id, PLACEHOLDER_CLIENT_ID);
+  assert.equal(config.client_id, '1334724024');
+  assert.equal(PLUGIN_CLIENT_ID, config.client_id);
   // litres.ru as Litres expects it in Client-Host.
   assert.equal(config.site, 'www.litres.ru');
   // The reader reads config files of at most 2 KB.
@@ -84,7 +85,7 @@ test('the reader signs in with a device code and stores only the session id', as
     // The link and QR code open the approval page with the code filled in.
     assert.equal(code.verifyUrl, `http://${new URL(fake.baseUrl).host}/connect?code=${code.userCode}`);
     assert.equal(code.request.url, 'https://api.litres.ru/foundation/api/oauth/authorize-device');
-    assert.equal(code.request.body, 'client_id=0');
+    assert.equal(code.request.body, 'client_id=' + PLUGIN_CLIENT_ID);
     assert.deepEqual(code.request.headers, [['Content-Type', 'application/x-www-form-urlencoded'], ['Client-Host', 'www.litres.ru'], ...IDENTITY]);
 
     const pending = await reader.poll();
@@ -92,7 +93,7 @@ test('the reader signs in with a device code and stores only the session id', as
     assert.equal(pending.pending, 'AuthorizationPendingError');
     assert.equal(pending.request.url, 'https://api.litres.ru/foundation/api/oauth/token');
     assert.equal(pending.request.body,
-      'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=' + code.deviceCode + '&client_id=0');
+      'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=' + code.deviceCode + '&client_id=' + PLUGIN_CLIENT_ID);
     assert.equal(sd.exists(SESSION_FILE), false);
 
     fake.oauth.approve(code.userCode);
@@ -136,7 +137,7 @@ test('a denied or expired code keeps the reader polling', async () => {
 });
 
 test('a server that refuses the client fails the sign-in', async () => {
-  // Production refuses the placeholder client_id; a fake without it does too.
+  // A server that doesn't register the plugin's client_id refuses it.
   await withReader(async ({ sd, reader }) => {
     const res = await reader.signIn();
     assert.equal(res.error, 'sign-in failed');
