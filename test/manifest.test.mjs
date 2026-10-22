@@ -39,6 +39,27 @@ test('litres/README.md names the reader\'s lists, the download folder and file n
   assert.match(readme, /DRM-protected books/);
 });
 
+// The README says how the reader's lists page: as many books a page as
+// device.json asks for, the rows the firmware adds before and after them,
+// and what a list changing between two pages does. No part of it says a
+// list shows only its first books.
+test('litres/README.md says the reader\'s lists page, and that a changing list can repeat or skip a book', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const device = JSON.parse(await readFile(new URL('litres/device.json', root), 'utf8'));
+  const section = (heading) => {
+    const start = readme.indexOf(heading);
+    assert.ok(start > 0, 'the README has ' + heading);
+    return readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
+  };
+  const books = section('## Your books');
+  assert.ok(books.includes(`Each list shows ${device.browse.page_size} books a page.`), books);
+  // The firmware's own labels for the two rows.
+  assert.ok(books.includes('**Next Page** comes after them') && books.includes('**Previous Page** comes before them'), books);
+  assert.ok(books.includes('a book can show up twice or be skipped where two pages meet'), books);
+  assert.match(section('## Known gaps'), /^## Known gaps - The reader has no search\./);
+  assert.doesNotMatch(readme.replace(/\s+/g, ' '), /first 16 books|16 books each|only its first/);
+});
+
 // The README says that the author's name in a downloaded book's file name
 // follows the chosen Litres site.
 test('litres/README.md says the author\'s name in a file name is the one the chosen Litres site gives', async () => {

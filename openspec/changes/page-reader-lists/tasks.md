@@ -24,15 +24,15 @@ Two tasks talk to production, both the developer's to run: 5.3 runs the contract
 
 ## 2. The reader pages its lists
 
-- [ ] 2.1 Change the four list URLs in `litres/device.json` to `?art_groups=1&page={page}&page_size=16&limit={limit}` (design §1). Verify with tests in `test/litres-device-json.test.mjs`:
+- [x] 2.1 Change the four list URLs in `litres/device.json` to `?art_groups=1&page={page}&page_size=16&limit={limit}` (design §1). Verify with tests in `test/litres-device-json.test.mjs`:
   - each list's page 1 requests `page=1&page_size=16&limit=17` with the session and `Client-Host`, and `reader.issues` is empty;
   - Recent's page 1 shows the first 16 text books with a next page, and page 2 shows the rest with none;
   - with generated books, and books moved into Reading now and Finished in the fake's state, each of the four lists' pages, concatenated, are its text books in order, each once, and only the last page has no next page;
   - a list of exactly 16 text books has no next page, and one of 17 has a page 2 of one book;
   - every browse URL's `page_size` equals `browse.page_size`, which is at most the firmware's 16;
   - `device.json` stays under the reader's 8 KB limit.
-- [ ] 2.2 Update `litres/README.md` (design §6) and bump `litres/manifest.json` to the next minor version. Verify with tests in `test/manifest.test.mjs`:
-  - the README says the lists show 16 books a page, names "Next page" and "Previous page", and says a book can repeat or be skipped at a page boundary when the list changes;
+- [x] 2.2 Update `litres/README.md` (design §6) and bump `litres/manifest.json` to the next minor version. Verify with tests in `test/manifest.test.mjs`:
+  - the README says the lists show 16 books a page, names "Next Page" and "Previous Page", and says a book can repeat or be skipped at a page boundary when the list changes;
   - the known gaps name the missing search, and no part of the README says a list shows only 16 books;
   - `npm test` passes, the manifest contract test included.
 
@@ -58,7 +58,7 @@ Two tasks talk to production, both the developer's to run: 5.3 runs the contract
 ## 5. Integration
 
 - [ ] 5.1 Run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1` and every proxy set to `127.0.0.1:9`. Record the outcome here.
-- [ ] 5.2 Run `npm run simulator:check` five times. Record how many runs pass, and for each failure its step and whether it was a lost request. In a passing run's page-2 screenshot, confirm that the reader shows "Previous page" first, Recent's 17th to 32nd books, and "Next page". Record the outcome here.
+- [ ] 5.2 Run `npm run simulator:check` five times. Record how many runs pass, and for each failure its step and whether it was a lost request. In a passing run's page-2 screenshot, confirm that the reader shows "Previous Page" first, Recent's 17th to 32nd books, and "Next Page". Record the outcome here.
 - [ ] 5.3 The developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check` against production with their session, for the default site and with `--site litres.com`. Every request must match, `users.me.arts.page-zero` included. Record the verdicts here, without values, and whether each list's page 2 was compared or empty.
 - [ ] 5.4 The developer runs `LITRES_CLIENT_ID=<test client id> npm run simulator -- --production`, signs in on the reader, and pages a list that holds more than 16 books to its second page and back, and to its last page if it is near. The second page must start right after the first page's last book, and the last page must offer no next page. A list of 16 books or fewer must offer no next page. Sign out at the end. Record what was seen here, without book titles or counts.
 
