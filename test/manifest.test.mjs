@@ -60,6 +60,29 @@ test('docs/development.md explains the plugin\'s versions: each part, 1.0.0, dig
     ['1.0.0 as the first public release']);
 });
 
+// The plugin ships the client Litres registered for it, so the README no
+// longer warns that sign-in doesn't work with Litres.
+test('litres/README.md no longer says sign-in doesn\'t work with Litres', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  assert.doesNotMatch(readme, /Sign-in doesn't work with Litres/i);
+  assert.doesNotMatch(readme, /placeholder/i);
+});
+
+// The README says how to install Litres from the Plugin Store, through this
+// repository's catalog until the store's own lists it, and what an update
+// keeps and resets.
+test('litres/README.md explains installing and updating from the Plugin Store', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const start = readme.indexOf('## Installing\n');
+  assert.ok(start > 0 && start < readme.indexOf('## What it does'), 'the README opens with "Installing"');
+  const section = readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
+  assert.ok(section.includes('**Plugin Store**'));
+  assert.ok(section.includes('Press **Install** next to **Litres**'));
+  assert.ok(section.includes('`https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json`'));
+  assert.ok(section.includes('An update keeps you signed in'));
+  assert.ok(section.includes('set the Litres site back to litres.ru until you next open the card'));
+});
+
 // Every file the user-facing README names ships in litres/.
 test('litres/README.md names only files that exist in litres/', async () => {
   const readme = await readFile(new URL('litres/README.md', root), 'utf8');
@@ -239,6 +262,29 @@ test('litres/README.md explains the Litres site setting', async () => {
   assert.ok(section.includes('Updating the plugin sets the site back to litres.ru'));
   assert.ok(section.includes('puts it back the next time you open it'));
   assert.ok(section.includes('Until then the reader uses litres.ru'));
+});
+
+// The README says how to end the reader's session and how it otherwise ends:
+// the Litres account can't end it, support can end all of the account's
+// sessions, and Litres ends it by eviction or a year without the card.
+test('litres/README.md explains signing out and how long the reader stays signed in', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const section = (heading) => {
+    const start = readme.indexOf(heading + '\n');
+    assert.ok(start >= 0, 'the README has the section ' + heading);
+    return readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
+  };
+  const signingOut = section('## Signing out');
+  assert.ok(signingOut.includes('Press **Sign out** on the Litres card'));
+  assert.ok(signingOut.includes('You can\'t end it from your Litres account'));
+  assert.ok(signingOut.includes('removing it there doesn\'t sign the reader out'));
+  assert.ok(signingOut.includes('Litres support can end it sooner by ending all of your account\'s sessions'));
+  const lasting = section('## How long you stay signed in');
+  assert.ok(lasting.includes('Litres keeps up to 20 sessions per account'));
+  assert.ok(lasting.includes('Litres ends a session that hasn\'t been renewed for a year'));
+  assert.ok(lasting.includes('Opening the Litres card in the web UI renews the reader\'s session; the reader\'s own requests don\'t'));
+  assert.ok(lasting.includes('the reader shows the sign-in screen'));
+  assert.doesNotMatch(readme, /revoke/i);
 });
 
 // Changing the API address is left to docs/development.md.

@@ -8,9 +8,24 @@ you select as an EPUB file. In the CrossPoint web UI, it shows your whole librar
 covers and how far you've read, sorts it onto shelves, lets you search it and see a book's
 details, and sends any book you choose to the reader.
 
-> **Sign-in doesn't work with Litres yet.** Litres has to register the plugin as an app
-> before it can sign anyone in. Until then the plugin uses a placeholder that Litres
-> refuses, so sign-in only works against a test server (see [API address](#api-address)).
+## Installing
+
+Litres installs from the CrossPoint **Plugin Store**, a plugin that installs other plugins.
+
+1. If your SD card doesn't have the Plugin Store yet, install it as the
+   [sd-plugins README](https://github.com/itsthisjustin/sd-plugins#install) explains.
+2. In the CrossPoint web UI, open **Settings** and find the Plugin Store card. Until the
+   store's own catalog lists Litres, add this plugin's catalog as a store: enter
+   `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json`
+   under **Stores**, press **Add store**, then **Save & refresh**.
+3. Press **Install** next to **Litres**.
+4. Open Settings again: the Litres card is on the page. On the reader, Litres is under
+   **Plugins** on the home screen.
+
+When a newer version is out, the Plugin Store says "Update available" next to Litres, and
+**Update** installs it. An update keeps you signed in, because the session is kept outside
+the plugin's folder. It does set the Litres site back to litres.ru until you next open the
+card (see [Your Litres site](#your-litres-site)).
 
 ## What it does
 
@@ -269,10 +284,26 @@ Press **Sign out** on the Litres card in the web UI. This ends the session on Li
 signs out the reader as well. The reader itself has no sign-out.
 
 If Litres can't be reached at that moment, the plugin still forgets the session, and the
-card warns you that the session may stay active on Litres. To end it there, revoke the
-device in your Litres account, in the list of devices signed in to it. Revoking it there
-is also how you sign the reader out when the web UI isn't at hand: the reader then asks
-you to sign in again.
+card warns you that the session may stay active on Litres. You can't end it from your
+Litres account: its list of devices may show the reader as an unknown device, but removing
+it there doesn't sign the reader out. The session ends by itself, as the next section
+says, and Litres support can end it sooner by ending all of your account's sessions, which
+signs you out everywhere.
+
+## How long you stay signed in
+
+The reader stays signed in until you sign out on the card, or until Litres ends its
+session:
+
+- Litres keeps up to 20 sessions per account. Each new sign-in, on any device or browser,
+  ends the least recently used ones beyond that, so signing in elsewhere many times can
+  end the reader's.
+- Litres ends a session that hasn't been renewed for a year. Opening the Litres card in
+  the web UI renews the reader's session; the reader's own requests don't. So open the card
+  now and then.
+
+When its session has ended, the reader shows the sign-in screen the next time you open a
+list, and the card offers **Sign in**.
 
 ## API address
 

@@ -6,6 +6,7 @@ import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { raw } from '../dev/fake-litres/router.mjs';
+import { PLUGIN_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { createReader } from './harness/device-json.mjs';
 import { loadPlugin } from './harness/sandbox.mjs';
@@ -51,7 +52,7 @@ async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = 
   const sd = createSdCard();
   if (config !== null) {
     sd.write(CONFIG_FILE, typeof config === 'string' ? config
-      : JSON.stringify(config || { api: fake.baseUrl, client_id: '0', site: 'www.litres.ru' }));
+      : JSON.stringify(config || { api: fake.baseUrl, client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' }));
   }
   if (sid) sd.write(SESSION_FILE, JSON.stringify({ sid: sid(fake) }));
   if (prepare) await prepare(fake, sd);
@@ -190,7 +191,7 @@ test('the card sends the site config.json holds in Client-Host, and litres.ru fo
         String(site));
     }, {
       sid: (fake) => fake.seededSession,
-      prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl, client_id: '0', site })),
+      prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl, client_id: PLUGIN_CLIENT_ID, site })),
     });
   }
 });
@@ -203,7 +204,7 @@ test('the plugin\'s identity isn\'t a setting: config.json can\'t change what th
   }, {
     sid: (fake) => fake.seededSession,
     prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({
-      api: fake.baseUrl, client_id: '0', site: 'www.litres.ru',
+      api: fake.baseUrl, client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru',
       app_id: '115', device_type: 'OTHER', 'App-Id': '115', 'Device-Type': 'OTHER',
     })),
   });
@@ -231,7 +232,7 @@ test('a settings file that is missing or holds no valid address sends nothing, u
         assert.deepEqual(card.fake.requests, [], what);
         // Restore default writes production's address, keeping the file's client id.
         await card.el('litres-restore').onclick();
-        const clientId = config && config.includes('"7"') ? '7' : '0';
+        const clientId = config && config.includes('"7"') ? '7' : PLUGIN_CLIENT_ID;
         assert.deepEqual(card.config(), { api: PRODUCTION, client_id: clientId, site: 'www.litres.ru' }, what);
         assert.match(card.account(), /Not signed in to Litres\./, what);
         assert.equal(card.session(), '{}', what);
@@ -302,7 +303,9 @@ test('a session file that is not JSON shows as signed out', async () => {
 
 // --- Sign-in -------------------------------------------------------------------
 
-const TOKEN_BODY = /^grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=[0-9a-f-]{36}&client_id=0$/;
+// The device-code grant's three fields and nothing else: no client secret.
+const TOKEN_BODY = new RegExp('^grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=[0-9a-f-]{36}&client_id=' +
+  PLUGIN_CLIENT_ID + '$');
 
 test('approving the code signs the card in, stores only the session id and shows the name', async () => {
   await withCard(async (card) => {
@@ -323,7 +326,7 @@ test('approving the code signs the card in, stores only the session id and shows
 
     const [authorize, ...rest] = card.relayed();
     assert.equal(authorize.relay, fake.baseUrl + '/oauth/authorize-device');
-    assert.equal(authorize.body, 'client_id=0');
+    assert.equal(authorize.body, 'client_id=' + PLUGIN_CLIENT_ID);
     assert.equal(fake.requests[0].headers['content-type'], 'application/x-www-form-urlencoded');
     const polls = rest.filter((e) => e.relay.endsWith('/oauth/token'));
     assert.ok(polls.length >= 3);
@@ -416,7 +419,7 @@ test('after a 429 the card waits at least Retry-After, then keeps polling', asyn
       };
       for (const path of ['/oauth/authorize-device', '/oauth/token']) fake.router.add('POST', '/proxy' + path, proxy(path));
       fake.router.add('GET', '/proxy/users/me', proxy('/users/me'));
-      sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/proxy', client_id: '0', site: 'www.litres.ru' }));
+      sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/proxy', client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' }));
     },
   });
 });
@@ -449,7 +452,7 @@ test('Cancel stops the sign-in', async () => {
 });
 
 test('when Litres refuses the client, the card says sign-in failed', async () => {
-  // Production refuses the placeholder client_id; a fake without it does too.
+  // A server that doesn't register the plugin's client_id refuses it.
   await withCard(async (card) => {
     await card.el('litres-signin').onclick();
     assert.match(card.account(), /Sign-in failed: Litres refused the request \(HTTP 401\)\./);
@@ -497,9 +500,11 @@ test('when Litres cannot be reached, sign-out still empties the file and says th
     await card.el('litres-signout').onclick();
     assert.equal(card.session(), '{}');
     assert.match(card.account(),
-      /Signed out on this reader\. The session may stay active on Litres until you revoke it from your Litres account\./);
+      /Signed out on this reader\. The session may stay active on Litres for up to a year\. Litres support can end it sooner\./);
     assert.deepEqual(await reader(card.sd).browse(), { state: 'signing-in' });
   }, { sid: (fake) => fake.seededSession });
+  // The Litres account can't end the reader's session, so the card never says to.
+  assert.doesNotMatch(readFileSync(PLUGIN, 'utf8'), /revoke/i);
 });
 
 test('a session Litres already ended signs out without the note', async () => {
@@ -541,7 +546,7 @@ test('saving an address writes config.json, signs out, and later sign-ins go the
       assert.match(card.account(), /Signed in as/);
       card.el('litres-api').value = ' ' + other.baseUrl + '/ ';
       await card.el('litres-save').onclick();
-      assert.deepEqual(card.config(), { api: other.baseUrl, client_id: '0', site: 'www.litres.ru' });
+      assert.deepEqual(card.config(), { api: other.baseUrl, client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' });
       assert.equal(card.session(), '{}');
       assert.equal(card.el('litres-api').value, other.baseUrl);
       assert.match(card.el('litres-settings-msg').textContent, /^Saved\./);
@@ -641,7 +646,7 @@ test('signed out on production, choosing litres.com saves it with its own API ad
     await chooseSite(card, 'litres.com');
     assert.deepEqual(card.writes, [SITE_FILE, CONFIG_FILE]);
     assert.equal(card.sd.readText(SITE_FILE), JSON.stringify({ site: 'litres.com' }));
-    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '0', site: 'litres.com' });
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: PLUGIN_CLIENT_ID, site: 'litres.com' });
     assert.equal(card.session(), '{}');
     assert.equal(card.el('litres-site').value, 'litres.com');
     assert.equal(card.el('litres-api').value, 'https://api.litres.com/foundation/api');
@@ -650,7 +655,7 @@ test('signed out on production, choosing litres.com saves it with its own API ad
     // Nothing went to Litres, which the device can't reach here anyway.
     assert.deepEqual(card.relayed(), []);
   }, {
-    config: { api: PRODUCTION, client_id: '0', site: 'www.litres.ru' },
+    config: { api: PRODUCTION, client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' },
     prepare: (fake, sd) => sd.write(SESSION_FILE, '{}'),
     hash: '#litres-dev',
   });
@@ -728,7 +733,7 @@ const RESTORED = 'Restored your Litres site, litres.com, after a plugin update s
 test('after a plugin update reset config.json, the card restores the kept site with its API address, and says so', async () => {
   await withCard(async (card) => {
     assert.deepEqual(card.writes, [CONFIG_FILE]);
-    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '0', site: 'litres.com' });
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: PLUGIN_CLIENT_ID, site: 'litres.com' });
     assert.equal(card.sd.readText(SITE_FILE), keep('litres.com'));
     assert.equal(card.el('litres-site').value, 'litres.com');
     assert.equal(card.el('litres-api').value, 'https://api.litres.com/foundation/api');
@@ -843,7 +848,7 @@ test('without config.json, the card uses the kept site, and Restore default writ
     assert.equal(card.el('litres-site').value, 'litres.com');
     assert.equal(card.el('litres-site-msg').textContent, '');
     await card.el('litres-restore').onclick();
-    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '0', site: 'litres.com' });
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: PLUGIN_CLIENT_ID, site: 'litres.com' });
     assert.match(card.account(), /Not signed in to Litres\./);
     assert.deepEqual(card.fake.requests, []);
   }, { config: null, prepare: (fake, sd) => sd.write(SITE_FILE, keep('litres.com')) });
@@ -857,7 +862,7 @@ const notice = (api) => `<p>This plugin is using a test server at ${api}, not Li
   '<p><button id="litres-restore">Restore default</button></p>';
 
 test('without #litres-dev, the card has no field for the API address', async () => {
-  for (const config of [undefined, { api: PRODUCTION, client_id: '0', site: 'www.litres.ru' }, null]) {
+  for (const config of [undefined, { api: PRODUCTION, client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' }, null]) {
     await withCard(async (card) => {
       const html = card.container.innerHTML + card.address();
       assert.doesNotMatch(html, /id="litres-api"|id="litres-save"|<h3>API address<\/h3>/, JSON.stringify(config));
@@ -871,7 +876,7 @@ test('on any of production\'s six addresses, the card shows nothing about the AP
     await withCard(async (card) => {
       assert.equal(card.address(), '', api);
       assert.match(card.account(), /Not signed in to Litres\./, api);
-    }, { config: { api, client_id: '0', site: 'www.litres.ru' } });
+    }, { config: { api, client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' } });
   }
 });
 
@@ -881,7 +886,7 @@ test('any other address shows as a test server, with Restore default and no fiel
   for (const api of addresses) {
     await withCard(async (card) => {
       assert.equal(card.address(), notice(api(card.fake)));
-    }, { prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: api(fake), client_id: '0', site: 'www.litres.ru' })) });
+    }, { prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({ api: api(fake), client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' })) });
   }
 });
 
@@ -905,7 +910,7 @@ test('with #litres-dev, moving between production\'s addresses keeps the session
     assert.equal(card.el('litres-api').value, PRODUCTION);
     card.el('litres-api').value = 'https://api.litres.com/foundation/api';
     await card.el('litres-save').onclick();
-    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: '0', site: 'www.litres.ru' });
+    assert.deepEqual(card.config(), { api: 'https://api.litres.com/foundation/api', client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' });
     assert.equal(card.session(), session);
     assert.equal(card.el('litres-settings-msg').textContent, 'Saved.');
     assert.deepEqual(card.writes, [CONFIG_FILE]);
@@ -915,7 +920,7 @@ test('with #litres-dev, moving between production\'s addresses keeps the session
     assert.equal(card.config().api, card.fake.baseUrl);
     assert.equal(card.session(), '{}');
     assert.match(card.account(), /Not signed in to Litres\./);
-  }, { config: { api: PRODUCTION, client_id: '0', site: 'www.litres.ru' }, sid: () => 'a-production-session', hash: '#litres-dev' });
+  }, { config: { api: PRODUCTION, client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' }, sid: () => 'a-production-session', hash: '#litres-dev' });
 });
 
 test('adding or removing #litres-dev shows or hides the editor, with no request to the fake or the SD card', async () => {
@@ -987,14 +992,14 @@ function hostileDeviceCode(fake, sd, data) {
   fake.router.add('POST', '/hostile/oauth/authorize-device', () => ({
     data: { device_code: 'd', interval: 5, expires_in: 900, ...data },
   }));
-  sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/hostile', client_id: '0', site: 'www.litres.ru' }));
+  sd.write(CONFIG_FILE, JSON.stringify({ api: fake.baseUrl + '/hostile', client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' }));
 }
 
 test('a test address is escaped in its notice', async () => {
   await withCard(async (card) => {
     assert.equal(card.address(), notice('http://127.0.0.1:9/&#60;b&#62;&#39;x&#60;/b&#62;'));
     assert.doesNotMatch(card.address(), /<b>/);
-  }, { config: { api: "http://127.0.0.1:9/<b>'x</b>", client_id: '0', site: 'www.litres.ru' } });
+  }, { config: { api: "http://127.0.0.1:9/<b>'x</b>", client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' } });
 });
 
 test('the user code and the link are escaped', async () => {
