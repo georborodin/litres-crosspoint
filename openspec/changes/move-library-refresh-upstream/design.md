@@ -13,7 +13,7 @@ What the firmware does at the new pin, `develop` at `83f9cc0` (2026-10-16): the 
 - **When Library rebuilds.** As before (`LibraryListActivity.cpp`): on entry, while the marker exists, when the index can't be opened, or after a change of the metadata setting. A successful build deletes the marker.
 - **The workaround** (`refresh-library-after-download`). `device.json`'s `download.sidecar` writes the marker, with the body `litres`, after each download. The card's `sendBook` writes it with `api.writeFile` after each saved file, up to `READ_TRIES` times. Tests in `test/litres-device-json.test.mjs` and `test/litres-library.test.mjs` cover both. The card fixture's `refusals` serves only the tests of those tries.
 - **The harness** models the reader's download (`test/harness/device-json.mjs`), and `/api/fetch` and `/api/plugin-fs` (`test/harness/device-api.mjs`), as at the old pin, `26ccbe2`, where none of them marks. It doesn't model events.
-- **The simulator.** No crosspoint-simulator commit builds firmware from #3986 (2026-10-15) on, and every `develop` commit with the fix comes after #3986. The simulator's own `BoardConfig.h` lacks the board fields that #3986 and #3993 read, and its `WiFi.h` and `esp_wifi.h` lack the event callback and `esp_wifi_set_max_tx_power()` that #3993 calls. #3997 was checked on simulator `98cb0da` from a branch older than #3986. That simulator commit, its newest, only adds `<sys/time.h>` to its `esp_sntp.h`, and the simulator has no open pull requests.
+- **The simulator.** The old pin, `1915ee0`, doesn't build firmware from #3986 (2026-10-15) on, and every `develop` commit with the fix comes after #3986. Its `BoardConfig.h` lacks the board fields that #3986 and #3993 read, and its `WiFi.h` and `esp_wifi.h` lack the event callback and `esp_wifi_set_max_tx_power()` that #3993 calls. `82bf1d8` (2026-10-18) adds all of them: six `BoardProfile` fields at the freeink-sdk defaults (`headerOffsetY`, `cornerRadius`, the tab bar's offset, height and width, and `wifiMaxTxPower`), `WiFi.onEvent()` with the two events the firmware registers for, and `esp_wifi_set_max_tx_power()`. Only the EEGO A4's profile sets those fields, so the X4 profile that the setup builds keeps the defaults it has on a device. No event fires in the simulator, and the TX power call does nothing. `98cb0da` (2026-10-15) adds `<sys/time.h>` to its `esp_sntp.h`, which the setup includes by a build flag. `a4397d2`, `main`'s head on 2026-10-20, adds a BOOX Picco profile after them. `software-renderer.patch` applies to it unchanged, and its sample build settings still have the lines `simulatorEnvironment()` rewrites.
 
 ## Goals / Non-Goals
 
@@ -27,7 +27,6 @@ What the firmware does at the new pin, `develop` at `83f9cc0` (2026-10-16): the 
 
 - Firmware builds from before the fix. They lose the automatic refresh (Risks).
 - An event handler's `download`. `device.json` has no events, and the harness doesn't model them.
-- Sending the simulator's stand-ins upstream. That is a follow-up, outside this repository.
 - Using the free sidecar slot. That is `add-book-sidecar`.
 - Clearing a book's cache after a transfer. That is `explain-download-again`.
 
@@ -59,19 +58,19 @@ The reader's tests hold that a download writes the book's file and then the firm
 - The card's tests hold that a send leaves the firmware's marker and writes none itself, and that Send again does the same, once confirmed. A send whose file wasn't saved leaves no marker. Loading the library, the details, signing in and signing out still leave the index alone.
 - The tests of the card's own tries go, and so does the test of a send during a sign-out, which held the order of the card's code. The fixture's `refusals`, which nothing else uses, goes too. The fixture still records each `writeFile`, which the tests use to hold that the card writes no marker.
 
-### 5. The simulator: a second patch
+### 5. The simulator: a newer pin
 
 | | Builds the new pin | Cost |
 |---|---|---|
-| A. Patch the pinned simulator in the setup | yes, today | a patch to keep until the simulator has the same |
-| B. Wait for a simulator commit that builds it | once one exists | blocks this change on another project |
-| C. Pin firmware the simulator builds | — | no such commit has the fix |
+| A. Move the pin to a simulator commit that builds it | yes, from `82bf1d8` on | none |
+| B. Patch the old pin's stand-ins in the setup | yes | a patch to keep until the simulator has the same |
+| C. Pin firmware the old simulator builds | — | no such commit has the fix |
 
-**The setup uses A**, as it already does for the software renderer:
+**The setup uses A:**
 
-- `dev/simulator/newer-firmware.patch` adds what the firmware needs and the simulator's stand-ins lack. That is six `BoardProfile` fields at the freeink-sdk defaults (`headerOffsetY`, `cornerRadius`, the tab bar's offset, height and width, and `wifiMaxTxPower`), `esp_wifi_set_max_tx_power()`, and `WiFi.onEvent()` with the two events the firmware registers for. In the SDK, only the EEGO A4's profile sets those fields, so the X4 profile that the setup builds keeps the defaults it has on a device. No event fires in the simulator, and the TX power call does nothing.
-- The setup applies its patches in turn, each unless it is already applied, and stops, naming it, when one no longer applies.
-- `SIMULATOR_COMMIT` stays at `1915ee0`. `98cb0da` adds nothing the new firmware needs: the setup already includes `<sys/time.h>` by a build flag. Once a simulator commit has these stand-ins, the pin moves there and the patch goes. "Re-checking against newer firmware" says so.
+- `SIMULATOR_COMMIT` moves to `a4397d2`, `main`'s head, rather than `82bf1d8`, as the firmware pin goes to `develop`'s head (§1). What `main` adds past `82bf1d8` is the Picco profile, a board the setup doesn't build.
+- The setup drops its `-include sys/time.h` build flag, since the simulator's `esp_sntp.h` now includes it. `software-renderer.patch` stays its only patch.
+- B was the plan on 2026-10-16, as `newer-firmware.patch`, when no simulator commit had the stand-ins yet. It went once `82bf1d8` had them.
 
 ### 6. The simulator check
 
@@ -81,19 +80,19 @@ The runs that show this, on the old firmware, `26ccbe2`: the check of the plugin
 
 ### 7. The version
 
-The plugin goes to 0.8.0. `device.json` and `plugin.js` change, and the firmware offers an update only for a higher version. The minor version moves, as it has for each change so far.
+The plugin goes to 0.9.0. `device.json` and `plugin.js` change, and the firmware offers an update only for a higher version. The minor version moves, as it has for each change so far. `page-reader-lists` took 0.8.0.
 
 ### 8. The developer docs
 
 - "Testing plugin.js" and "Checking device.json" say where the harness creates the marker, and by what rule.
-- "Re-checking against newer firmware" names the new pin. Its Library paragraph says that the firmware creates the marker, and what a diff must keep: the marker's path and the book-file rule in `LibraryBuilder.cpp`, the calls in `PluginCatalogActivity.cpp` and in `handleFetch` and `handlePluginFsUpload` in `CrossPointWebServer.cpp`, and Library's rebuild on entry while the marker exists. It also says when `newer-firmware.patch` can go.
-- "Running in the simulator" names the new pin and the setup's third fix, and says that the marker the check looks for is the firmware's.
+- "Re-checking against newer firmware" names the new pin. Its Library paragraph says that the firmware creates the marker, and what a diff must keep: the marker's path and the book-file rule in `LibraryBuilder.cpp`, the calls in `PluginCatalogActivity.cpp` and in `handleFetch` and `handlePluginFsUpload` in `CrossPointWebServer.cpp`, and Library's rebuild on entry while the marker exists. When newer firmware doesn't build, it says again only to move `SIMULATOR_COMMIT` to a simulator commit that builds it.
+- "Running in the simulator" names the new pins, no longer lists the build flag among the setup's fixes, and says that the marker the check looks for is the firmware's.
 
 ## Risks / Trade-offs
 
 - [Firmware built from `develop` between 2026-09-30, when the plugin system was merged, and the fix] → Library lists a new book only after **Refresh library**, as the README says to do when Library leaves a book out. No release has the plugin system without the fix.
 - [The marker's path and the book-file rule are internal to the firmware, and the harness copies them] → The re-check names the files to compare. The simulator check fails when the pin moves to a firmware that stops marking.
-- [The patch drifts from the simulator] → The setup stops, naming the patch, when it no longer applies. A simulator commit with the same stand-ins ends the patch.
+- [`82bf1d8` also rewrites the simulator's HTTP stand-ins, `HTTPClient.h`, `SimHttpFetch.h`, `ResumableFetch.h` and `SecureHttpClient.h`, which plugin requests and transfers go through] → The simulator check runs five times at the new pins (task 5.2).
 - [The rule judges paths only] → The plugin's folder, `/Litres`, isn't hidden, and its files end in `.epub`, so every book it saves marks the index.
 
 ## Migration Plan
