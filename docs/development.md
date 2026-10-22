@@ -662,16 +662,17 @@ npm run simulator:check
 runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it
 starts. It presses the keys itself and drives the plugin's card in headless Chrome, which
 it opens at `/settings#litres-dev`, so the card shows its API address. It takes about two
-minutes, and goes through sign-in on both sides, the four lists, a download, the library on
-the card, with its covers, shelves and details, a send from it, and choosing a Litres site.
-It also opens CrossPoint's Library before the download, after it and after the send, to see
-that Library lists the books the plugin puts on the card. Its SD card starts with no site
-kept, and its fake has 150 generated books, so the card's "my books" spans two pages:
+minutes, and goes through sign-in on both sides, the four lists and Recent's second page,
+a download, the library on the card, with its covers, shelves and details, a send from it,
+and choosing a Litres site. It also opens CrossPoint's Library before the download, after
+it and after the send, to see that Library lists the books the plugin puts on the card.
+Its SD card starts with no site kept, and its fake has 150 generated books, so the card's
+"my books" spans two pages, and Recent on the reader nine:
 
 | Step | Passes when |
 |---|---|
 | reader sign-in | opening the plugin signed out requests a code with no key press for Sign in. Once the check approves it, the reader stores a session the fake issued and shows the lists without a request, and opening Recent requests it with the new session |
-| reader lists | opening each list in turn, with Back to the lists in between, requests all four with the session and `Client-Host: www.litres.ru`, and no file link |
+| reader lists | opening Recent, its Next Page and then Previous Page requests Recent's pages 1, 2 and 1, and opening each other list in turn, with Back to the lists in between, requests its page 1. Each request asks by page number for 16 books a page and one more (`page_size=16&limit=17`), with the session and `Client-Host: www.litres.ru`, and no file link is requested |
 | Library before downloads | with another book at the SD card's root, outside `/Litres`: the most recently archived, which the check never downloads or sends. Opening Library from the home screen builds Library's index: `fs_/.crosspoint/library.idx` lists that book, and there is no Library marker, `fs_/.crosspoint/library.dirty` |
 | reader download | selecting the first book in Recent requests exactly one file link, with the session. The file request carries no `Session-Id`, and the book's file in `fs_/Litres` holds the bytes the fake served. The download leaves the Library marker, and Library's index doesn't list the book yet |
 | Library after the download | opening Library again rebuilds its index, which lists the downloaded book and the other one, and the marker is gone |
@@ -696,13 +697,13 @@ Library list it. A failed Library step quotes what its log says of the rebuild.
 
 Each run saves the simulator's screenshots (BMP) and logs, and the card's screenshots
 (PNG), in a new folder under `checks/` in the cache, and prints its path. The screenshots
-include the lists, a list, the finished download, Library before the download, after it and
-after the send, and on the card the library, a search, the covers, the Reading now shelf, a
-book's details, a sent book, the question before sending a book again, litres.pl chosen, and
-the library for litres.pl. The run's SD card is the `sd` folder next to them, with the
-downloaded and the sent book in `sd/fs_/Litres`, the other book at its root, and Library's
-index in `sd/fs_/.crosspoint`. The check exits with status 0 only when every step passes.
-Otherwise it names the first step that failed.
+include the lists, a list, its second page, the finished download, Library before the
+download, after it and after the send, and on the card the library, a search, the covers,
+the Reading now shelf, a book's details, a sent book, the question before sending a book
+again, litres.pl chosen, and the library for litres.pl. The run's SD card is the `sd`
+folder next to them, with the downloaded and the sent book in `sd/fs_/Litres`, the other
+book at its root, and Library's index in `sd/fs_/.crosspoint`. The check exits with status
+0 only when every step passes. Otherwise it names the first step that failed.
 
 - `--reader-only` runs the reader steps alone, without a browser: reader sign-in, reader
   lists, Library before downloads, reader download, Library after the download, and the
