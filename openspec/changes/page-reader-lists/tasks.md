@@ -38,14 +38,15 @@ Two tasks talk to production, both the developer's to run: 5.3 runs the contract
 
 ## 3. The contract check
 
-- [ ] 3.1 In `dev/contract-check/registry.mjs`, send each reader list's page 1 with and without a session under the existing names, add each list's `.page-2` with a session and `users.me.arts.page-zero`, and take the first Recent book from the reader's page 1 (design §4). Verify with tests in `test/contract-check.test.mjs`:
+- [x] 3.1 In `dev/contract-check/registry.mjs`, send each reader list's page 1 with and without a session under the existing names, add each list's `.page-2` with a session and `users.me.arts.page-zero`, and take the first Recent book from the reader's page 1 (design §4). Verify with tests in `test/contract-check.test.mjs`:
   - the registry table lists the new paths and names;
   - a test renders `device.json`'s four URLs for pages 1 and 2 and finds them in the registry, and fails naming the list when one differs;
   - against the fake, every new request matches, and `users.me.arts.page-zero` gets 422 on both;
   - against a fake that ignores `page`, standing in for production without page numbers, `users.me.arts.page-zero` fails naming 200 and 422;
   - against a fake whose lists hold 16 books or fewer, standing in for production, the page-2 requests match and list the item paths as not compared;
+  - in `dev/contract-check/shape.mjs`, production's key paths below a list the fake returned empty are counted as not compared, on one line, instead of listed one by one (design §4), and against a stand-in whose Reading now is longer than the fake's, its page 2 matches with that line and no "only in production" line;
   - `docs/development.md` lists exactly the registered requests.
-- [ ] 3.2 Document the new requests in "Contract check" in `docs/development.md`, and what a failing `users.me.arts.page-zero` means. Verify that the documented commands run as written against the fake.
+- [x] 3.2 Document the new requests in "Contract check" in `docs/development.md`, and what a failing `users.me.arts.page-zero` means. Verify that the documented commands run as written against the fake.
 
 ## 4. The simulator
 

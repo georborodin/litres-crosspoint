@@ -78,9 +78,12 @@ function emptyListAbove(shape, path) {
 //     production returned empty: those aren't compared;
 //   - a path whose non-null types in the fake aren't all among production's fails;
 //   - null on either side is compatible, including everything below it;
-//   - key paths only production has are listed for information.
+//   - key paths only production has are listed for information, except those
+//     below a list that the fake returned empty, which are only counted.
 export function compareShapes(production, fake) {
-  const result = { match: true, status: null, fakeOnly: [], conflicts: [], productionOnly: [], notCompared: [], compared: 0 };
+  const result = {
+    match: true, status: null, fakeOnly: [], conflicts: [], productionOnly: [], notCompared: [], notComparedFake: [], compared: 0,
+  };
   if (production.status !== fake.status) {
     result.match = false;
     result.status = { production: production.status, fake: fake.status };
@@ -99,7 +102,8 @@ export function compareShapes(production, fake) {
     if (p.length && f.length && f.some((t) => !p.includes(t))) result.conflicts.push({ path, production: p, fake: f });
   }
   for (const [path, types] of production.paths) {
-    if (!fake.paths.has(path) && nullAt(fake, path) === undefined) result.productionOnly.push({ path, types: nonNullOrNull(types) });
+    if (fake.paths.has(path) || nullAt(fake, path) !== undefined) continue;
+    (emptyListAbove(fake, path) ? result.notComparedFake : result.productionOnly).push({ path, types: nonNullOrNull(types) });
   }
   result.match = result.fakeOnly.length === 0 && result.conflicts.length === 0;
   return result;

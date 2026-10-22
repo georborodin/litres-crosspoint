@@ -7,11 +7,12 @@ import test, { after } from 'node:test';
 
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
-import { AUDIOBOOK, TEXT_BOOK } from '../dev/fake-litres/state.mjs';
+import { ARCHIVED, AUDIOBOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
 import { COVER_HOSTS, REQUESTS, SITES, coverAddress, selectRequests } from '../dev/contract-check/registry.mjs';
 import { PRODUCTION, isImage, resolveRun, runContractCheck } from '../dev/contract-check/run.mjs';
 import { compareShapes, extractShape } from '../dev/contract-check/shape.mjs';
 import { readSid, sidFilePath } from '../dev/contract-check/sid-file.mjs';
+import { parseManifest, render } from './harness/device-json.mjs';
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
@@ -130,6 +131,18 @@ test('a fake-only path outside an empty production list still fails', () => {
   assert.deepEqual(filled.notCompared, []);
 });
 
+test('production-only key paths below a list the fake returned empty are counted, not listed, and pass', () => {
+  const diff = compareShapes(
+    shape(200, { items: [{ id: 1, tags: [] }], meta: { total: 1, extra: true } }),
+    shape(200, { items: [], meta: { total: 0 } }),
+  );
+  assert.equal(diff.match, true);
+  assert.deepEqual(diff.notComparedFake.map((n) => n.path), ['items[]', 'items[].id', 'items[].tags']);
+  // Outside the empty list, production's extra key is still listed.
+  assert.deepEqual(diff.productionOnly, [{ path: 'meta.extra', types: ['boolean'] }]);
+  assert.deepEqual(diff.notCompared, []);
+});
+
 // --- Session file --------------------------------------------------------------
 
 test('the session file defaults to ~/.config/litres-sd-plugins/sid', () => {
@@ -201,25 +214,30 @@ test('the registry covers the requests the plugin relies on', () => {
   assert.deepEqual(REQUESTS.map((r) => [r.name, r.method, r.path || 'from ' + r.resolve.list, r.session, r.sideEffects]), [
     ['users.me.signed-out', 'GET', '/users/me', false, false],
     ['users.me', 'GET', '/users/me', true, false],
-    ['users.me.arts', 'GET', '/users/me/arts?art_groups=1&limit=16', true, false],
-    ['users.me.arts.signed-out', 'GET', '/users/me/arts?art_groups=1&limit=16', false, false],
-    ['users.me.arts.in-progress', 'GET', '/users/me/arts/in-progress?art_groups=1&limit=16', true, false],
-    ['users.me.arts.in-progress.signed-out', 'GET', '/users/me/arts/in-progress?art_groups=1&limit=16', false, false],
-    ['users.me.arts.finished', 'GET', '/users/me/arts/finished?art_groups=1&limit=16', true, false],
-    ['users.me.arts.finished.signed-out', 'GET', '/users/me/arts/finished?art_groups=1&limit=16', false, false],
-    ['users.me.arts.archive', 'GET', '/users/me/arts/archive?art_groups=1&limit=16', true, false],
-    ['users.me.arts.archive.signed-out', 'GET', '/users/me/arts/archive?art_groups=1&limit=16', false, false],
+    ['users.me.arts', 'GET', '/users/me/arts?art_groups=1&page=1&page_size=16&limit=17', true, false],
+    ['users.me.arts.signed-out', 'GET', '/users/me/arts?art_groups=1&page=1&page_size=16&limit=17', false, false],
+    ['users.me.arts.page-2', 'GET', '/users/me/arts?art_groups=1&page=2&page_size=16&limit=17', true, false],
+    ['users.me.arts.in-progress', 'GET', '/users/me/arts/in-progress?art_groups=1&page=1&page_size=16&limit=17', true, false],
+    ['users.me.arts.in-progress.signed-out', 'GET', '/users/me/arts/in-progress?art_groups=1&page=1&page_size=16&limit=17', false, false],
+    ['users.me.arts.in-progress.page-2', 'GET', '/users/me/arts/in-progress?art_groups=1&page=2&page_size=16&limit=17', true, false],
+    ['users.me.arts.finished', 'GET', '/users/me/arts/finished?art_groups=1&page=1&page_size=16&limit=17', true, false],
+    ['users.me.arts.finished.signed-out', 'GET', '/users/me/arts/finished?art_groups=1&page=1&page_size=16&limit=17', false, false],
+    ['users.me.arts.finished.page-2', 'GET', '/users/me/arts/finished?art_groups=1&page=2&page_size=16&limit=17', true, false],
+    ['users.me.arts.archive', 'GET', '/users/me/arts/archive?art_groups=1&page=1&page_size=16&limit=17', true, false],
+    ['users.me.arts.archive.signed-out', 'GET', '/users/me/arts/archive?art_groups=1&page=1&page_size=16&limit=17', false, false],
+    ['users.me.arts.archive.page-2', 'GET', '/users/me/arts/archive?art_groups=1&page=2&page_size=16&limit=17', true, false],
+    ['users.me.arts.page-zero', 'GET', '/users/me/arts?art_groups=1&limit=1&page=0&page_size=16', true, false],
     ['users.me.arts.library', 'GET', '/users/me/arts?art_groups=1&limit=100', true, false],
     ['users.me.arts.archive.library', 'GET', '/users/me/arts/archive?art_groups=1&limit=100', true, false],
     ['users.me.arts.library.next-page', 'GET', 'from /users/me/arts?art_groups=1&limit=1', true, false],
     ['users.me.arts.in-progress.library', 'GET', '/users/me/arts/in-progress?art_groups=1&limit=100', true, false],
     ['users.me.arts.finished.library', 'GET', '/users/me/arts/finished?art_groups=1&limit=100', true, false],
-    ['arts.details', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, false],
-    ['arts.files.grouped', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, false],
-    ['arts.cover', 'GET', 'from /users/me/arts?art_groups=1&limit=16', false, false],
+    ['arts.details', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', true, false],
+    ['arts.files.grouped', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', true, false],
+    ['arts.cover', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', false, false],
     ['arts.files.link.unknown-file', 'GET', '/arts/files/2147483647/link?extension=epub', false, false],
-    ['arts.files.link.signed-out', 'GET', 'from /users/me/arts?art_groups=1&limit=16', false, false],
-    ['arts.files.link', 'GET', 'from /users/me/arts?art_groups=1&limit=16', true, true],
+    ['arts.files.link.signed-out', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', false, false],
+    ['arts.files.link', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', true, true],
     ['auth.logout.signed-out', 'POST', '/auth/logout', false, false],
     ['oauth.authorize-device.unknown-client', 'POST', '/oauth/authorize-device', false, false],
     ['domains', 'GET', '/domains', false, false],
@@ -379,9 +397,9 @@ test('a list production returned empty matches, and the output counts what was n
     assert.equal(status, 0, output);
     const counted = /^users\.me\.arts +production 200 +fake 200 +match \(\d+ key paths compared\)\n {4}not compared: (\d+) key paths below lists production returned empty$/m.exec(output);
     assert.ok(counted, output);
-    // Every key path of the 16 books the fake returned, in one line.
+    // Every key path of the 17 books the fake returned, in one line.
     const { library } = createFakeLitres().state;
-    const sent = library.filter((b) => b.art_type === TEXT_BOOK && !b.is_archived).slice(0, 16);
+    const sent = library.filter((b) => b.art_type === TEXT_BOOK && !b.is_archived).slice(0, 17);
     const books = extractShape(200, JSON.stringify({ data: sent }));
     assert.equal(Number(counted[1]), [...books.paths.keys()].filter((p) => p.startsWith('data[]')).length);
     assert.doesNotMatch(output, /only in the fake/);
@@ -438,7 +456,7 @@ test('docs/development.md lists exactly the registered requests', () => {
 // --- Real books: resolved paths and followed links ----------------------------------------
 
 // The books in a fake's Recent list, as the reader requests it.
-const recentBooks = (fake) => fake.state.library.filter((b) => b.art_type === TEXT_BOOK && !b.is_archived).slice(0, 16);
+const recentBooks = (fake) => fake.state.library.filter((b) => b.art_type === TEXT_BOOK && !b.is_archived).slice(0, 17);
 const linkRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/foundation/api/arts/files/'));
 const fileRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/files/'));
 const totalDownloads = (fake) => fake.state.library.reduce((sum, b) => sum + fake.files.downloads(b.id), 0);
@@ -519,7 +537,7 @@ test('without a suitable book in production, arts.files.link fails before any li
     edit: (standin) => { for (const book of standin.state.library) book.is_drm = true; },
   });
   assert.equal(status, 1);
-  assert.match(output, /^arts\.files\.link +FAIL: no suitable book in production's \/users\/me\/arts\?art_groups=1&limit=16, so nothing else was sent/m);
+  assert.match(output, /^arts\.files\.link +FAIL: no suitable book in production's \/users\/me\/arts\?art_groups=1&page=1&page_size=16&limit=17, so nothing else was sent/m);
   for (const fake of [target, local]) {
     assert.deepEqual(linkRequests(fake), []);
     assert.equal(totalDownloads(fake), 0);
@@ -533,7 +551,7 @@ test('an empty Recent list in production leaves arts.files.link.signed-out not c
     sid: (standin) => standin.sessions.issue({ ...standin.state.user, id: 1 }),
   });
   assert.equal(status, 0, output);
-  assert.match(output, /^arts\.files\.link\.signed-out +not compared: no book in production's \/users\/me\/arts\?art_groups=1&limit=16$/m);
+  assert.match(output, /^arts\.files\.link\.signed-out +not compared: no book in production's \/users\/me\/arts\?art_groups=1&page=1&page_size=16&limit=17$/m);
   assert.match(output, /^1 requests: 0 match, 0 fail, 1 not compared$/m);
   assert.deepEqual([...linkRequests(target), ...linkRequests(local)], []);
 });
@@ -723,7 +741,7 @@ test('an empty Recent list in production leaves the details requests not compare
   });
   assert.equal(status, 0, output);
   for (const name of ['arts.details', 'arts.files.grouped']) {
-    assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +not compared: no book in production's /users/me/arts\\?art_groups=1&limit=16$`, 'm'));
+    assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +not compared: no book in production's /users/me/arts\\?art_groups=1&page=1&page_size=16&limit=17$`, 'm'));
   }
   assert.match(output, /^2 requests: 0 match, 0 fail, 2 not compared$/m);
   assert.deepEqual([...detailRequests(target), ...detailRequests(local)], []);
@@ -806,7 +824,7 @@ test('a production Recent list without covers leaves arts.cover not compared, an
     edit: (standin) => { for (const book of standin.state.library) book.cover_url = null; },
   });
   assert.equal(status, 0, output);
-  assert.match(output, /^arts\.cover +not compared: no book with a cover in production's \/users\/me\/arts\?art_groups=1&limit=16$/m);
+  assert.match(output, /^arts\.cover +not compared: no book with a cover in production's \/users\/me\/arts\?art_groups=1&page=1&page_size=16&limit=17$/m);
   assert.deepEqual(coverRequests(local), []);
 });
 
@@ -916,4 +934,86 @@ test('a site the plugin doesn\'t offer ends the run before the session file is r
   } finally {
     await target.close();
   }
+});
+
+// --- The reader's pages ---------------------------------------------------------
+
+// The check's name for each of the reader's lists, in device.json's order.
+const READER_LISTS = {
+  Recent: 'users.me.arts',
+  'Reading now': 'users.me.arts.in-progress',
+  Finished: 'users.me.arts.finished',
+  Archive: 'users.me.arts.archive',
+};
+const registered = (name) => REQUESTS.find((r) => r.name === name).path;
+
+test('the reader\'s list requests are the ones device.json sends for pages 1 and 2', () => {
+  const { manifest } = parseManifest(readFileSync(path.join(repoRoot, 'litres/device.json'), 'utf8'));
+  assert.deepEqual(manifest.browse.lists.map((list) => list.title), Object.keys(READER_LISTS));
+  for (const list of manifest.browse.lists) {
+    // The firmware's request for a page of the list, without the API address.
+    const sent = (page) => render(list.url || manifest.browse.request.url,
+      { config: [['api', '']], page, pageSize: manifest.browse.pageSize });
+    const name = READER_LISTS[list.title];
+    assert.equal(registered(name), sent(1), list.title);
+    assert.equal(registered(name + '.signed-out'), sent(1), list.title);
+    assert.equal(registered(name + '.page-2'), sent(2), list.title);
+  }
+});
+
+test('the reader\'s pages match the fake, and both servers refuse page zero', async () => {
+  const names = [...Object.values(READER_LISTS).flatMap((n) => [n, n + '.signed-out', n + '.page-2']), 'users.me.arts.page-zero'];
+  const { status, output } = await checkAgainstStandin({ names });
+  assert.equal(status, 0, output);
+  assert.match(output, /^users\.me\.arts\.page-2 +production 200 +fake 200 +match/m);
+  assert.match(output, /^users\.me\.arts\.page-zero +production 422 +fake 422 +match/m);
+  assert.match(output, new RegExp(`^${names.length} requests: ${names.length} match, 0 fail`, 'm'));
+});
+
+test('production that ignores page numbers fails page zero, naming both statuses', async () => {
+  const { status, output } = await checkAgainstStandin({
+    names: ['users.me.arts.page-2', 'users.me.arts.page-zero'],
+    // Production before it paged by page number ignored page and page_size.
+    edit: (standin) => {
+      const { handle } = standin.router;
+      standin.router.handle = (ctx, sessions) => {
+        for (const key of ['page', 'page_size']) ctx.query.delete(key);
+        return handle(ctx, sessions);
+      };
+    },
+  });
+  assert.equal(status, 1);
+  // Page 2 then has the shape of the first page, so only page zero tells.
+  assert.match(output, /^users\.me\.arts\.page-2 +production 200 +fake 200 +match/m);
+  assert.match(output, /^users\.me\.arts\.page-zero +production 200 +fake 422 +FAIL: different statuses/m);
+});
+
+test('a production list of 16 text books leaves its page 2 not compared, and passes', async () => {
+  const { status, output } = await checkAgainstStandin({
+    names: ['users.me.arts.page-2'],
+    edit: ({ state }) => {
+      const recent = state.library.filter((b) => TEXT_BOOK_TYPES.includes(b.art_type) && readingState(state, b).state !== ARCHIVED);
+      const extra = new Set(recent.slice(16).map((b) => b.id));
+      state.library = state.library.filter((b) => !extra.has(b.id));
+    },
+  });
+  assert.equal(status, 0, output);
+  assert.match(output, /^users\.me\.arts\.page-2 +production 200 +fake 200 +match \(\d+ key paths compared\)\n {4}not compared: \d+ key paths below lists production returned empty$/m);
+});
+
+test('a production list longer than the fake\'s counts its page 2 books as not compared, and passes', async () => {
+  const { status, output } = await checkAgainstStandin({
+    names: ['users.me.arts.in-progress.page-2'],
+    // The developer reads more than 16 text books; the fake's Reading now
+    // holds 6, so its page 2 is empty.
+    standin: { generatedBooks: 20 },
+    edit: ({ state }) => {
+      state.library.filter((b) => b.art_type === TEXT_BOOK && readingState(state, b).state !== ARCHIVED).forEach((b, n) => {
+        state.readingStates.set(b.id, { state: READING, at: new Date(Date.UTC(2020, 0, 1) - n * 60_000).toISOString().slice(0, 19) });
+      });
+    },
+  });
+  assert.equal(status, 0, output);
+  assert.match(output, /^users\.me\.arts\.in-progress\.page-2 +production 200 +fake 200 +match \(\d+ key paths compared\)\n {4}not compared: \d+ key paths below lists the fake returned empty$/m);
+  assert.doesNotMatch(output, /only in production/);
 });

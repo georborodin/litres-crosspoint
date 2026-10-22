@@ -259,6 +259,9 @@ function report(out, request, result, width) {
   if (diff.notCompared.length) {
     out(`    not compared: ${diff.notCompared.length} key paths below lists production returned empty`);
   }
+  if (diff.notComparedFake.length) {
+    out(`    not compared: ${diff.notComparedFake.length} key paths below lists the fake returned empty`);
+  }
   for (const { path, types: t } of diff.fakeOnly) out(`    only in the fake: ${label(path)} (${types(t)})`);
   for (const c of diff.conflicts) {
     out(`    types differ: ${label(c.path)} (production ${types(c.production)}, fake ${types(c.fake)})`);
