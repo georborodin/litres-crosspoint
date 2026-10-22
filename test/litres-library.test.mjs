@@ -7,6 +7,7 @@ import test from 'node:test';
 
 import { COVER_HOSTS, coverAddress } from '../dev/contract-check/registry.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
+import { PLUGIN_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import {
   ARCHIVED, AUDIOBOOK, EPUB_BOOK, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState,
@@ -57,7 +58,7 @@ async function withLibrary(fn, {
   const container = { innerHTML: '', isConnected: true };
   try {
     const sd = createSdCard();
-    sd.write(CONFIG_FILE, JSON.stringify({ api: api ? api(fake) : fake.baseUrl, client_id: '0', site }));
+    sd.write(CONFIG_FILE, JSON.stringify({ api: api ? api(fake) : fake.baseUrl, client_id: PLUGIN_CLIENT_ID, site }));
     if (sid) sd.write(SESSION_FILE, JSON.stringify({ sid: sid(fake) }));
     if (prepare) await prepare(fake, sd);
     // The card's timers run 100 times faster, so a sign-in polls every 10 ms.
@@ -1134,7 +1135,7 @@ test('Send requests one link with the session, then the file without it, into th
     // The reader's own download of the same book from the same fake goes to the
     // same file.
     const readerSd = createSdCard({
-      [CONFIG_FILE]: JSON.stringify({ api: fake.baseUrl, client_id: '0', site: 'www.litres.ru' }),
+      [CONFIG_FILE]: JSON.stringify({ api: fake.baseUrl, client_id: PLUGIN_CLIENT_ID, site: 'www.litres.ru' }),
       [SESSION_FILE]: JSON.stringify({ sid: fake.seededSession }),
     });
     const download = await createReader({ manifest: MANIFEST, sd: readerSd, pluginDir: PLUGIN_DIR })

@@ -32,6 +32,8 @@
 // own Litres session.
 import { randomUUID } from 'node:crypto';
 
+import { PLUGIN_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
+
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
 // A copy of what the plugin tells Litres it is, on every API request
@@ -237,8 +239,20 @@ export const REQUESTS = [
     sideEffects: true,
   },
   { name: 'auth.logout.signed-out', method: 'POST', path: '/auth/logout', session: false, sideEffects: false },
+  // The reader's device-code request (litres/device.json, auth.request) with
+  // the plugin's client_id. The code it gets is tied to no account until
+  // someone approves it, and expires unused, as when a reader opens signed out.
+  {
+    name: 'oauth.authorize-device',
+    method: 'POST',
+    path: '/oauth/authorize-device',
+    body: 'client_id=' + PLUGIN_CLIENT_ID,
+    headers: FORM,
+    session: false,
+    sideEffects: false,
+  },
   // A client_id neither server registers, so the device-code error shape is
-  // checked before the plugin has a real client.
+  // checked alongside its answer for the plugin's client.
   {
     name: 'oauth.authorize-device.unknown-client',
     method: 'POST',

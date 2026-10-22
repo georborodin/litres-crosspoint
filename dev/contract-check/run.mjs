@@ -1,6 +1,8 @@
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { DEVICE_CODE_GRANT, PLUGIN_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
 import { DEFAULT_SITE, IDENTITY, REQUESTS, SITES, selectRequests } from './registry.mjs';
 import { compareShapes, extractShape } from './shape.mjs';
@@ -19,6 +21,23 @@ const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const FILE_START = 1024;
 const EPUB_TYPE = 'application/epub+zip';
 
+// The reader's sign-in (litres/device.json, auth), which --sign-in sends with
+// the plugin's client_id, and the firmware's defaults for an answer without
+// an interval or a lifetime, in seconds.
+const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
+const AUTHORIZE = { method: 'POST', path: '/oauth/authorize-device', headers: FORM, body: 'client_id=' + PLUGIN_CLIENT_ID };
+const tokenPoll = (deviceCode) => ({
+  method: 'POST',
+  path: '/oauth/token',
+  headers: FORM,
+  body: `grant_type=${encodeURIComponent(DEVICE_CODE_GRANT)}&device_code=${encodeURIComponent(deviceCode)}` +
+    `&client_id=${encodeURIComponent(PLUGIN_CLIENT_ID)}`,
+});
+const DEFAULT_INTERVAL = 5;
+const DEFAULT_LIFETIME = 900;
+// What --sign-in reports besides the registered requests, in order.
+const SIGN_IN_STEPS = ['oauth.token.pending', 'oauth.token', 'auth.logout', 'users.me.ended-session'];
+
 const errorCode = (err) => (err.cause && err.cause.code) || err.name;
 const ok = (status) => status >= 200 && status < 300;
 
@@ -33,20 +52,25 @@ export function resolveRun({ site = DEFAULT_SITE, target } = {}) {
 }
 
 // One API request to a server, for its site and with the plugin's identity:
-// {status, text}, or the transport error's code. Headers and bodies stay
-// inside this module; what leaves it is reduced to shapes, statuses, counts
-// and verdicts first.
+// {status, text, retryAfter}, or the transport error's code. Headers and
+// bodies stay inside this module; what leaves it is reduced to shapes,
+// statuses, counts and verdicts first.
 async function call(server, { method, path, headers, body }, sid) {
   const sent = { 'User-Agent': USER_AGENT, ...headers, 'Client-Host': server.site, ...IDENTITY };
   if (sid) sent['Session-Id'] = sid;
   const content = typeof body === 'function' ? body() : body;
   try {
     const res = await fetch(server.baseUrl + path, { method, headers: sent, body: content, redirect: 'manual', signal: AbortSignal.timeout(20000) });
-    return { status: res.status, text: await res.text() };
+    return { status: res.status, text: await res.text(), retryAfter: Number(res.headers.get('retry-after')) || 0 };
   } catch (err) {
     return { error: errorCode(err) };
   }
 }
+
+const shapeOf = (res) => (res.error ? { error: res.error } : extractShape(res.status, res.text));
+// The type a shape holds at a key path, such as 'string' or 'null', or
+// 'absent'.
+const typeAt = (shape, key) => (shape.paths && shape.paths.has(key) ? [...shape.paths.get(key)].sort().join('|') : 'absent');
 
 // The value at a dotted path in a JSON text, or undefined.
 function valueAt(text, dotted) {
@@ -205,6 +229,104 @@ async function check(request, production, fake) {
   return { production: await exchange(production, request, productionPath.path), fake: await exchange(fake, request, fakePath.path) };
 }
 
+// Polls a server for a device code's session once, waiting out each 429 for
+// as long as its Retry-After says, as the card does.
+async function pollOnce(server, deviceCode) {
+  for (;;) {
+    const res = await call(server, tokenPoll(deviceCode));
+    if (res.status !== 429) return res;
+    await sleep(Math.max(res.retryAfter, 1) * 1000);
+  }
+}
+
+// Signs in to production with the plugin's client_id the way the reader does,
+// and to the fake alongside, for --sign-in. The developer approves
+// production's code, and the check approves the fake's once production has
+// given its session. Returns the steps to report, as [name, result], and each
+// server's session, or '' when it gave none.
+async function signIn(production, local, fake, out) {
+  const none = { production: '', fake: '' };
+  const fail = (failure) => ({ ...none, steps: [['oauth.token', { failure }]] });
+  const [prodCode, fakeCode] = [await call(production, AUTHORIZE), await call(local, AUTHORIZE)];
+  const code = (res) => (res.error || !ok(res.status) ? null : valueAt(res.text, 'payload.data'));
+  const [prod, own] = [code(prodCode), code(fakeCode)];
+  if (!prod || !own) {
+    const why = (res) => (res.error ? `error (${res.error})` : String(res.status));
+    return fail(`could not get a device code: production ${why(prodCode)}, fake ${why(fakeCode)}`);
+  }
+  const positive = (value, fallback) => (Number.isFinite(value) && value > 0 ? value : fallback);
+  const interval = positive(prod.interval, DEFAULT_INTERVAL);
+  const lifetime = positive(prod.expires_in, DEFAULT_LIFETIME);
+  const minutes = Math.ceil(lifetime / 60);
+  out(`Approve the sign-in at ${prod.verification_uri_complete} (code ${prod.user_code}) within ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+
+  // Every `interval` seconds, or longer when a 429 says so, until production
+  // gives the session, refuses the code, or its lifetime has passed.
+  const deadline = Date.now() + lifetime * 1000;
+  let pending = null;
+  let wait = interval;
+  for (;;) {
+    await sleep(wait * 1000);
+    wait = interval;
+    const res = await call(production, tokenPoll(prod.device_code));
+    if (res.error) return fail(`could not poll production: error (${res.error})`);
+    if (res.status === 429) {
+      wait = Math.max(interval, res.retryAfter);
+      continue;
+    }
+    const sid = ok(res.status) ? valueAt(res.text, 'payload.data.sid') : undefined;
+    if (typeof sid === 'string' && sid) {
+      // A fake code that can no longer be approved gives no session, and
+      // production's is still signed out at the end.
+      try {
+        fake.oauth.approve(own.user_code);
+      } catch {}
+      const mine = await pollOnce(local, own.device_code);
+      const fakeSid = mine.error || !ok(mine.status) ? '' : valueAt(mine.text, 'payload.data.sid');
+      const pendingResult = pending || { notCompared: 'production gave the session at its first poll' };
+      const [prodToken, fakeToken] = [shapeOf(res), shapeOf(mine)];
+      // Null on one side matches, so the shapes alone hide whether the
+      // client has refresh tokens on: say which type each server sent.
+      const refresh = `refresh_token: production ${typeAt(prodToken, 'payload.data.refresh_token')}, ` +
+        `fake ${typeAt(fakeToken, 'payload.data.refresh_token')}`;
+      return {
+        steps: [['oauth.token.pending', pendingResult], ['oauth.token', { production: prodToken, fake: fakeToken, notes: [refresh] }]],
+        production: sid,
+        fake: typeof fakeSid === 'string' ? fakeSid : '',
+      };
+    }
+    const type = valueAt(res.text, 'error.type');
+    if (type === 'AuthorizationPendingError') {
+      // The fake's code has never been polled, so its answer is pending too.
+      if (!pending) pending = { production: shapeOf(res), fake: shapeOf(await pollOnce(local, own.device_code)) };
+    } else if (type === 'AccessDeniedError') {
+      return fail('the code was denied on Litres, so no request with a session was sent');
+    } else if (type === 'ExpiredTokenError') {
+      return fail('the code expired before it was approved, so no request with a session was sent');
+    } else {
+      return fail(`production answered a poll with ${res.status}, so no request with a session was sent`);
+    }
+    if (Date.now() + wait * 1000 > deadline) {
+      return fail('the code expired before it was approved, so no request with a session was sent');
+    }
+  }
+}
+
+// Ends the sessions --sign-in got, on each server that gave one, and then asks
+// each for the current user with it, which it must refuse. Returns the steps
+// to report, as [name, result].
+async function signOut(production, local) {
+  if (!production.sid && !local.sid) return [];
+  const step = async (request) => {
+    const prod = production.sid ? shapeOf(await call(production, request, production.sid)) : null;
+    const fake = local.sid ? shapeOf(await call(local, request, local.sid)) : null;
+    if (prod && fake) return { production: prod, fake };
+    return { notCompared: `${prod ? 'the fake' : 'production'} gave no session` };
+  };
+  const logout = await step({ method: 'POST', path: '/auth/logout' });
+  return [['auth.logout', logout], ['users.me.ended-session', await step({ method: 'GET', path: '/users/me' })]];
+}
+
 const label = (path) => path || '(body)';
 const types = (list) => list.join('|');
 
@@ -258,6 +380,7 @@ function report(out, request, result, width) {
     out(`    file at ${request.follow}: production ${describeFile(production.file)}; fake ${describeFile(fake.file)}`);
   }
   if (request.lists) out(`    ${production.listed} of ${request.lists.length} of the plugin's sites listed`);
+  for (const note of result.notes || []) out('    ' + note);
   if (diff.notCompared.length) {
     out(`    not compared: ${diff.notCompared.length} key paths below lists production returned empty`);
   }
@@ -275,11 +398,15 @@ function report(out, request, result, width) {
 // Runs the check for `site`, the plugin's default unless named, and returns
 // the exit status: 0 when no request fails, 1 when one does, 2 when the check
 // refuses to run. Its output holds only request names and paths, statuses,
-// key paths, types, counts and verdicts, and no host production lists.
+// key paths, types, counts and verdicts, and no host production lists. With
+// `signIn`, it first signs in with the plugin's client, sends the requests
+// that need a session with that session instead of the session file's, and
+// signs it out at the end; the output then also holds the code to approve.
 export async function runContractCheck({
   target,
   site,
   sidFile,
+  signIn: signingIn = false,
   names = [],
   env = process.env,
   home,
@@ -303,8 +430,9 @@ export async function runContractCheck({
     return 2;
   }
   let sid = '';
-  // A resolved path comes from a list sent with the session.
-  if (selected.some((r) => r.session || r.resolve)) {
+  // A resolved path comes from a list sent with the session. With --sign-in
+  // the session comes from the sign-in.
+  if (!signingIn && selected.some((r) => r.session || r.resolve)) {
     try {
       sid = readSid(sidFilePath({ option: sidFile, env, home }), { repoRoot });
     } catch (err) {
@@ -318,16 +446,36 @@ export async function runContractCheck({
   await fake.listen(0);
   try {
     out(`Contract check: ${run.target} against the fake API (key paths and types only; no values)`);
-    const width = Math.max(...selected.map((r) => r.name.length));
+    const width = Math.max(...[...(signingIn ? SIGN_IN_STEPS : []), ...selected.map((r) => r.name)].map((n) => n.length));
     const verdicts = { match: 0, fail: 0, 'not compared': 0 };
+    let total = 0;
+    const tally = (request, result) => {
+      verdicts[report(out, request, result, width)]++;
+      total++;
+    };
     const production = { baseUrl: run.target, sid, site: run.site };
     const local = { baseUrl: fake.baseUrl, sid: fake.seededSession, site: run.site };
-    for (const request of selected) {
-      const result = await check(request, production, local);
-      verdicts[report(out, request, result, width)]++;
+    let signedIn = true;
+    if (signingIn) {
+      const signed = await signIn(production, local, fake, out);
+      for (const [name, result] of signed.steps) tally({ name }, result);
+      production.sid = signed.production;
+      local.sid = signed.fake;
+      signedIn = !!(signed.production && signed.fake);
+    }
+    try {
+      for (const request of selected) {
+        if (!signedIn && (request.session || request.resolve)) {
+          tally(request, { notCompared: 'no session, because the sign-in didn\'t complete' });
+        } else {
+          tally(request, await check(request, production, local));
+        }
+      }
+    } finally {
+      if (signingIn) for (const [name, result] of await signOut(production, local)) tally({ name }, result);
     }
     const skipped = verdicts['not compared'] ? `, ${verdicts['not compared']} not compared` : '';
-    out(`${selected.length} requests: ${verdicts.match} match, ${verdicts.fail} fail${skipped}`);
+    out(`${total} requests: ${verdicts.match} match, ${verdicts.fail} fail${skipped}`);
     return verdicts.fail ? 1 : 0;
   } finally {
     await fake.close();

@@ -1,7 +1,7 @@
 {
   "title": "Litres",
   "mount": "settings",
-  "description": "Download your Litres books to the reader.",
+  "description": "Unofficial: download your Litres books to the reader.",
   "author": "georborodin",
-  "version": "0.13.0"
+  "version": "1.0.0"
 }

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { FIRMWARE_COMMIT, FIRMWARE_REPO } from '../../test/harness/firmware.mjs';
+import { PLUGIN_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 
 export { FIRMWARE_COMMIT, FIRMWARE_REPO };
 export const SIMULATOR_REPO = 'crosspoint-reader/crosspoint-simulator';
@@ -88,6 +89,13 @@ export function simulatorEnvironment(sample, simulatorDir) {
 }
 
 export const PRODUCTION_API = 'https://api.litres.ru/foundation/api';
+
+// The OAuth client a run against production signs in with: a test client the
+// developer names, as --client-id or in LITRES_CLIENT_ID, or else the one the
+// plugin ships in litres/config.json.
+export function productionClientId({ option, env = process.env } = {}) {
+  return option || env.LITRES_CLIENT_ID || PLUGIN_CLIENT_ID;
+}
 // Where the firmware looks for plugins and keeps the session, and where the
 // card keeps the chosen Litres site, inside the simulated SD card's `fs_`
 // folder.

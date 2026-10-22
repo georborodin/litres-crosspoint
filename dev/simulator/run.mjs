@@ -2,18 +2,18 @@
 // npm run simulator -- --production [--client-id <id>]
 // Opens the simulator in a window with the plugin's current files on its SD
 // card: against a fake API it starts (the default), optionally with n
-// generated books in its library, or against production with a client id you
-// supply (--client-id or LITRES_CLIENT_ID). See docs/development.md, "Running
-// in the simulator".
+// generated books in its library, or against production with the plugin's
+// client, or a test client you name (--client-id or LITRES_CLIENT_ID). See
+// docs/development.md, "Running in the simulator".
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { parseArgs } from 'node:util';
 
-import { CONNECT_PATH, PLACEHOLDER_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
+import { CONNECT_PATH, PLUGIN_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
-import { PRODUCTION_API, SESSION_FILE, cacheDir, enablePlugins, installPlugin, layout } from './lib.mjs';
+import { PRODUCTION_API, SESSION_FILE, cacheDir, enablePlugins, installPlugin, layout, productionClientId } from './lib.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -44,18 +44,12 @@ if (values.production && values['generated-books'] !== undefined) {
 let target;
 let fake = null;
 if (values.production) {
-  const clientId = values['client-id'] || process.env.LITRES_CLIENT_ID;
-  if (!clientId) {
-    console.error('Production needs an OAuth client id that Litres accepts for the device-code grant.');
-    console.error('Pass it as --client-id <id> or in LITRES_CLIENT_ID. It is written only to the simulated SD card.');
-    process.exit(2);
-  }
-  target = { name: 'production', api: PRODUCTION_API, clientId };
+  target = { name: 'production', api: PRODUCTION_API, clientId: productionClientId({ option: values['client-id'] }) };
 } else {
   fake = createFakeLitres({ generatedBooks });
   const port = Number(values.port);
   await fake.listen(port, '127.0.0.1');
-  target = { name: 'fake', api: fake.baseUrl, clientId: PLACEHOLDER_CLIENT_ID };
+  target = { name: 'fake', api: fake.baseUrl, clientId: PLUGIN_CLIENT_ID };
 }
 
 const sd = paths.sd(target.name);
@@ -130,7 +124,7 @@ simulator.on('exit', async (code) => {
   if (fake) await fake.close();
   if (target.name === 'production' && existsSync(path.join(sd, SESSION_FILE))) {
     console.log('A Litres session may still be stored on the simulated SD card. To end it, sign out on the');
-    console.log('plugin\'s card in the simulator\'s web UI, or revoke the device in your Litres account.');
+    console.log('plugin\'s card in the simulator\'s web UI: your Litres account can\'t end it.');
   }
   process.exit(code ?? 0);
 });

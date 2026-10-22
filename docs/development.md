@@ -176,7 +176,8 @@ await fake.close();
 
 - `seed`: the seeded data and session id.
 - `clients`: the OAuth clients, as `{client_id: [grant types]}`. It replaces the default,
-  which registers the plugin's placeholder client `0` with the device-code grant.
+  which registers the plugin's client, the `client_id` in `litres/config.json`, with the
+  device-code grant. `PLUGIN_CLIENT_ID` from `dev/fake-litres/routes/oauth.mjs` holds it.
 - `deviceInterval` and `deviceLifetime`: the device-code poll interval and code lifetime
   in seconds, 5 and 900 as in production. A second poll of a code within the interval
   gets 429, so a test that polls in a loop passes a small interval.
@@ -218,6 +219,7 @@ A test that signs in with a device code, approving it the way a user would on Li
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { PLUGIN_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 
 test('an approved device code signs in as the seeded user', async () => {
@@ -226,12 +228,12 @@ test('an approved device code signs in as the seeded user', async () => {
   try {
     // Both endpoints take form-encoded bodies, as in production.
     const post = (path, fields) => fetch(baseUrl + path, { method: 'POST', body: new URLSearchParams(fields) });
-    const code = (await (await post('/oauth/authorize-device', { client_id: '0' })).json()).payload.data;
+    const code = (await (await post('/oauth/authorize-device', { client_id: PLUGIN_CLIENT_ID })).json()).payload.data;
     fake.oauth.approve(code.user_code);
     const token = await post('/oauth/token', {
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
       device_code: code.device_code,
-      client_id: '0',
+      client_id: PLUGIN_CLIENT_ID,
     });
     const { sid } = (await token.json()).payload.data;
     assert.equal(fake.sessions.lookup(sid), fake.state.user);
@@ -754,23 +756,21 @@ opened again, and the card then puts the chosen site back and says so.
 
 ### Against production
 
-With an OAuth client id that Litres accepts for the device-code grant:
-
 ```bash
-LITRES_CLIENT_ID=<test client id> npm run simulator -- --production
+npm run simulator -- --production
 ```
 
-`--client-id <id>` works too. The id goes only into the production SD card's
-`config.json` in the cache, never into the repository. The plugin's own `config.json`
-keeps the placeholder `0`. Sign in as above, approving the code on Litres from your
-phone. Opening the lists and loading the library on the card cost nothing, but each book
+signs in with the plugin's own OAuth client, the one in `litres/config.json`. To try a
+test client Litres gave you instead, pass `--client-id <id>` or set `LITRES_CLIENT_ID`.
+That id goes only into the production SD card's `config.json` in the cache, never into
+the repository. Sign in as above, approving the code on Litres from your phone. Opening the lists and loading the library on the card cost nothing, but each book
 you select on the reader or send from the card uses one of its downloads on Litres. Books
 land in `sd/production/fs_/Litres`. Choosing a site on the card moves the address to that
 site's API address, as on a real reader, which `/plugins#litres-dev` shows.
 
 The production card keeps its own session, apart from the fake's. It is a live session
 for your Litres account. When you're done, sign out on the plugin's card in the
-simulator's web UI, or revoke the device in your Litres account.
+simulator's web UI: your Litres account can't end the session.
 
 The simulator sends its HTTP requests through your computer's `curl`, so they use your
 proxy settings like any other `curl` call.
@@ -933,6 +933,7 @@ to the fake:
 | `arts.files.link.signed-out` | the reader's file-link request for the first book in each server's Recent list, without `Session-Id` |
 | `arts.files.link` | the reader's file-link request for one of your books, with your session, then the file; only when you name it (see below) |
 | `auth.logout.signed-out` | `POST /auth/logout` without `Session-Id` |
+| `oauth.authorize-device` | `POST /oauth/authorize-device` with the plugin's `client_id` from `litres/config.json`, the reader's device-code request; the code it gets expires unused |
 | `oauth.authorize-device.unknown-client` | `POST /oauth/authorize-device` with `client_id=1`, a client neither server registers |
 | `oauth.token.unknown-client` | `POST /oauth/token`, a poll with the same `client_id=1` and a new made-up device code, which fails on a site that doesn't know the plugin's app id (see below) |
 | `domains` | `GET /domains` without `Session-Id`, the list of Litres' sites, which must hold each site the plugin offers |
@@ -1083,7 +1084,9 @@ empty in your account is covered by the others.
 The check exits with status 0 only when no request fails. The output contains only
 request names, statuses, key paths, types and counts, and whether a cover was an image. It
 never shows response values, response headers, your session id, book or file ids, cursors,
-cover addresses, signed URLs or the hosts production lists.
+cover addresses, signed URLs or the hosts production lists. The one exception is the line
+with the code to approve in a run with `--sign-in` (see "Signing in with the plugin's
+client").
 
 ### Checking a download
 
@@ -1110,6 +1113,48 @@ arts.files.link  production 200  fake 200  match (6 key paths compared)  (has si
 ```
 
 The request passes only when the link responses match and both files are EPUBs.
+
+### Signing in with the plugin's client
+
+`--sign-in` checks the sign-in itself. Before the other requests, the check signs in to
+production with the plugin's `client_id`, as the reader does, and to the fake alongside:
+
+```bash
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --sign-in
+```
+
+It asks production for a device code and prints one line for you:
+
+```
+Approve the sign-in at https://lit.to/connect?code=K7PRZ2 (code K7PRZ2) within 15 minutes.
+```
+
+Open the link on your phone, or open `https://lit.to/connect` and type the code, and
+approve it on Litres. The check polls production at the interval it gives, waiting
+longer whenever a 429 says so, as the reader does. Then:
+
+| Step | Compares |
+|---|---|
+| `oauth.token.pending` | production's first "authorization pending" answer with the fake's; not compared when you approved before the first poll |
+| `oauth.token` | production's answer with the session with the fake's. A line under it, such as `refresh_token: production null, fake null`, gives the type each server sent, which tells whether the plugin's client has refresh tokens on without showing one |
+| the registered requests | as in a run without `--sign-in`, with the session the sign-in got instead of your session file's |
+| `auth.logout` | sign-out with that session, on both servers |
+| `users.me.ended-session` | `GET /users/me` with the ended session, which both servers must refuse |
+
+The run reads no session file, and it always ends by signing its session out, even when a
+request fails, so it leaves no session behind on your account. If you deny the code, or it
+expires, `oauth.token` fails with that reason, the check sends no request that needs a
+session, and it exits with status 1. Signing in costs no download. The code and the link
+are the only values the check prints; it never prints the device code, a token or a
+session id.
+
+`--sign-in` works with `--site` and `--target` like any run. Against the fake in LAN mode,
+approve the code on the fake's own page, the link the check prints:
+
+```bash
+npm run fake -- --port 8787          # in another terminal
+npm run contract-check -- --sign-in --target http://127.0.0.1:8787/foundation/api
+```
 
 ### A Litres site
 
@@ -1254,3 +1299,80 @@ A second workflow, `.github/workflows/firmware-watch.yml`, opens an issue for ea
 CrossPoint release past the pinned firmware. It runs daily and by hand, never for a pull
 request, and its token can only read the repository and write issues. See "Re-checking
 against newer firmware".
+
+## Releasing
+
+A release is a version of `litres/` that users install from the Plugin Store. The store
+reads `catalog.json` at the repository root: a catalog in the format of sd-plugins'
+[`CATALOG.md`](https://github.com/itsthisjustin/sd-plugins/blob/main/CATALOG.md), with one
+entry, whose `base` is `litres/` at the release's tag, `v<version>`. So users get the
+tag's files, never work in progress on `main`. `test/catalog.test.mjs` holds the entry's
+title, description, author and version equal to `litres/manifest.json`'s, its `files` to
+the files in `litres/`, and its `base` to the tag of the manifest's version.
+
+### The release gate
+
+Tag a version only once each of these has passed at the commit that sets it, and record
+each outcome in the change that releases it:
+
+| Check | Who runs it | What it costs |
+|---|---|---|
+| `npm test`, offline (below) | anyone | nothing |
+| `npm run simulator:check` | anyone with the simulator set up | nothing: it talks only to a fake |
+| `NODE_USE_ENV_PROXY=1 npm run contract-check -- --sign-in`, approved on your phone, with every request matching | the developer | no download; it signs its session out at the end |
+| `NODE_USE_ENV_PROXY=1 npm run contract-check -- --site <host>` for each of the six sites, with your session file, every request matching | the developer | nothing |
+| a sign-in on a real reader (below) | the developer | one download of one book |
+
+To run the tests offline, point every proxy at a closed port, so any request that leaves
+the machine fails:
+
+```bash
+NODE_USE_ENV_PROXY=1 HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
+  NO_PROXY=127.0.0.1,localhost npm test
+```
+
+**On a real reader.** The store can't install a version before its tag exists, so copy the
+files of `litres/` into `/.crosspoint/plugins/litres/` on the reader's SD card yourself,
+with a card reader or through the web UI's Files page, replacing any older copies. Then,
+with the shipped `config.json`:
+
+1. Open Litres on the reader. Scan the QR code with your phone, note where `lit.to/connect`
+   leads, and approve the code on Litres.
+2. The reader shows the four lists. Download one book from Recent.
+3. Open the Litres card in the web UI: it says who is signed in.
+4. Look at your Litres account's list of devices: is the reader there, and under what name?
+5. Press **Sign out** on the card, and look at the devices again.
+6. Open Litres on the reader: it must ask you to sign in again.
+
+If the devices list shows something other than what the README's "Signing out" says, fix
+the README before tagging.
+
+### Publishing
+
+Once the gate has passed:
+
+1. Once only: make `georborodin/litres-sd-plugin` public. Until then its raw addresses
+   answer 404, and the store can install nothing from it.
+2. Tag the release commit with the version in `litres/manifest.json`, and push the tag, as
+   soon as the commit is on `main`: until then, `main`'s catalog points at a tag that
+   doesn't exist.
+
+   ```bash
+   git tag v1.0.0 && git push origin v1.0.0
+   ```
+3. On a real reader, add
+   `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json` as a
+   store in the Plugin Store and install Litres. Check that the installed files equal the
+   tag's, and sign in once.
+4. Copy the entry into the `plugins` of `catalog.json` in
+   [itsthisjustin/sd-plugins](https://github.com/itsthisjustin/sd-plugins), keeping the
+   array in alphabetical order by `name`, run that repository's `npm test`, and open a pull
+   request. For 1.0.0 this waits until the developer decides to.
+
+### A later release
+
+Bump the version in `litres/manifest.json`, and in `catalog.json` the entry's `version` and
+the tag in its `base`; `npm test` fails until the three agree. Run the release gate, then
+steps 2 to 4 of publishing. The pull request to sd-plugins then changes the entry's
+`version` and `base`. The store offers the update to everyone who installed Litres, since
+the catalog's version is newer than their manifest's.
