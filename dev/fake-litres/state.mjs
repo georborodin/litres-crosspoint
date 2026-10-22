@@ -99,7 +99,6 @@ function createUser(prng) {
     },
     is_wink_subscriber: false,
     country_code: 'XX',
-    following_content: { unwatched_content_count: 0 },
   };
 }
 
