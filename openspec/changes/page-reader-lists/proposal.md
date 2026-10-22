@@ -25,7 +25,7 @@ None.
 - `reader-catalog`: lists page past their first 16 books.
 - `reader-downloads`: the README's known gaps drop the 16-book limit.
 - `fake-litres-api`: pages the four lists by page number as production does.
-- `contract-check`: covers the reader's page-number requests, a second page of each list, and a refused page number.
+- `contract-check`: covers the reader's page-number requests, a second page of each list, and a refused page number, and counts production's key paths below a list the fake returned empty instead of listing them.
 - `simulator-check`: the scripted check goes to a second page of Recent and back.
 
 ## Impact

@@ -31,15 +31,22 @@
 // own Litres session.
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
-// One of the reader's book lists (litres/device.json, browse.url and
-// browse.lists), with a session and without one.
+// A page of one of the reader's book lists (litres/device.json, browse.url
+// and browse.lists), as the reader asks for it: 16 books a page, and one
+// more, which tells whether the next page exists.
+const readerPage = (path, page) => `${path}?art_groups=1&page=${page}&page_size=16&limit=17`;
+
+// One of the reader's book lists: its first page with a session and without
+// one, and its second page with a session.
 const list = (name, path) => [
-  { name, method: 'GET', path, session: true, sideEffects: false },
-  { name: name + '.signed-out', method: 'GET', path, session: false, sideEffects: false },
+  { name, method: 'GET', path: readerPage(path, 1), session: true, sideEffects: false },
+  { name: name + '.signed-out', method: 'GET', path: readerPage(path, 1), session: false, sideEffects: false },
+  { name: name + '.page-2', method: 'GET', path: readerPage(path, 2), session: true, sideEffects: false },
 ];
 
-// The reader's Recent list, and its file-link request for a book in it.
-const RECENT = '/users/me/arts?art_groups=1&limit=16';
+// The first page of the reader's Recent list, and its file-link request for
+// a book in it.
+const RECENT = readerPage('/users/me/arts', 1);
 const fileLink = (book) => `/arts/files/${book.release_file_id}/link?extension=epub`;
 
 // The web UI card's library pages (litres/plugin.js): "my books" at the card's
@@ -101,10 +108,21 @@ export const DEFAULT_SITE = 'www.litres.ru';
 export const REQUESTS = [
   { name: 'users.me.signed-out', method: 'GET', path: '/users/me', session: false, sideEffects: false },
   { name: 'users.me', method: 'GET', path: '/users/me', session: true, sideEffects: false },
-  ...list('users.me.arts', '/users/me/arts?art_groups=1&limit=16'),
-  ...list('users.me.arts.in-progress', '/users/me/arts/in-progress?art_groups=1&limit=16'),
-  ...list('users.me.arts.finished', '/users/me/arts/finished?art_groups=1&limit=16'),
-  ...list('users.me.arts.archive', '/users/me/arts/archive?art_groups=1&limit=16'),
+  ...list('users.me.arts', '/users/me/arts'),
+  ...list('users.me.arts.in-progress', '/users/me/arts/in-progress'),
+  ...list('users.me.arts.finished', '/users/me/arts/finished'),
+  ...list('users.me.arts.archive', '/users/me/arts/archive'),
+  // A page number production refuses since it pages the lists by page
+  // number. Before, it ignored page and page_size and answered 200, so a
+  // different status here means it stopped, and each page on the reader
+  // would show the first again.
+  {
+    name: 'users.me.arts.page-zero',
+    method: 'GET',
+    path: '/users/me/arts?art_groups=1&limit=1&page=0&page_size=16',
+    session: true,
+    sideEffects: false,
+  },
   // The card's library: both lists at 100 per page, and a next page, which
   // takes its cursor from each server's own first page of one book.
   { name: 'users.me.arts.library', method: 'GET', path: LIBRARY, session: true, sideEffects: false },
