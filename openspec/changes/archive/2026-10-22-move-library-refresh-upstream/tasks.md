@@ -71,5 +71,5 @@ No task here talks to production. The change sends Litres nothing new, and the m
 
 ## Workflow follow-up
 
-- Open a PR for this change that references issue #19.
-- Archive `move-library-refresh-upstream` after review, and close its issue.
+- Open a PR for this change that references issue #19: #28. #18, which planned the change, closed in its favour, since #28 carries its three commits.
+- Archive `move-library-refresh-upstream` in #28, after the sync of the main specs. Merging #28 closes #19.
