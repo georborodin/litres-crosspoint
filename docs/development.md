@@ -542,15 +542,10 @@ Then rebuild the simulator for the new pin with `npm run simulator:setup`, and r
 provide yet, and then the build fails. If it does:
 
 1. Move `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs` to a simulator commit that builds
-   the new firmware. If no simulator commit does yet, add what the build misses to the
-   simulator's stand-ins in `dev/simulator/newer-firmware.patch` instead.
+   the new firmware.
 2. Update the simulator commit named in "Running in the simulator".
 
-Once a simulator commit has everything `dev/simulator/newer-firmware.patch` adds, move
-`SIMULATOR_COMMIT` to it and drop the patch, from `PATCH_FILES` in `dev/simulator/lib.mjs`
-too.
-
-The setup also stops, naming the cause, if one of its patches in `dev/simulator/` no
+The setup also stops, naming the cause, if `dev/simulator/software-renderer.patch` no
 longer applies, or if the simulator's sample build settings no longer have the lines that
 `simulatorEnvironment()` in `dev/simulator/lib.mjs` rewrites. Adjust whichever one the
 setup names.
@@ -580,23 +575,17 @@ what is already there, and only rebuild what changed. The setup uses:
 
 - the firmware at `83f9cc0583f9792817e6fb3f76277f8d12ac63e8` (`FIRMWARE_COMMIT`), with its
   `freeink-sdk` submodule;
-- the simulator at `1915ee0a15564c3f49d74fa2334f773f282c5364` (`SIMULATOR_COMMIT` in
+- the simulator at `a4397d28fad79066d598c16f7ab9c13d341710cc` (`SIMULATOR_COMMIT` in
   `dev/simulator/lib.mjs`);
 - PlatformIO 6.2.0 on Python 3.13, run through `uvx`, with its packages in the cache.
 
-It applies three fixes the pinned sources need, without changing the firmware's tracked
-files:
+It leaves the firmware's tracked files as they are:
 
 - `platformio.local.ini` in the firmware checkout holds the simulator's sample build
-  settings for your OS, plus `-include sys/time.h`. The simulator's `esp_sntp.h` stand-in
-  lacks that include, and the firmware's `lib/TrustedTime` needs it.
-- `dev/simulator/software-renderer.patch` lets the simulator fall back to SDL's software
-  renderer, so it can run without a window (`SDL_VIDEODRIVER=dummy`) and still save
-  screenshots.
-- `dev/simulator/newer-firmware.patch` adds what firmware from 2026-10-15 on calls and the
-  simulator's stand-ins lack: six board fields at their freeink-sdk defaults,
-  `esp_wifi_set_max_tx_power()` and `WiFi.onEvent()`. The simulated X4 keeps the defaults,
-  as a real one does, and the two calls do nothing.
+  settings for your OS, pointed at the simulator in the cache.
+- `dev/simulator/software-renderer.patch`, the one fix the pinned simulator needs, lets it
+  fall back to SDL's software renderer, so it can run without a window
+  (`SDL_VIDEODRIVER=dummy`) and still save screenshots.
 
 The setup owns its checkouts in the cache: moving a pin discards any edits made there.
 
