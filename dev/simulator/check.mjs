@@ -336,21 +336,29 @@ const readerLists = {
     const sid = storedSession();
     check(sid, 'no session is stored');
     fake.clearRequests();
-    // Each list in turn, with Back to the picker in between. The picker
-    // returns to its first row.
-    const keys = [];
-    let at = 7000;
-    for (const i of LISTS.keys()) {
+    // Recent, then its next page: from the first book, Up wraps around to
+    // Next Page, the last row. Page 2 opens on its first row, Previous Page,
+    // which goes back to page 1. Then each other list in turn, with Back to
+    // the picker in between. The picker returns to its first row.
+    const keys = ['7000:ENTER', '9000:UP', '9500:ENTER', '11500:ENTER', '13500:BACK'];
+    let at = 14500;
+    for (let i = 1; i < LISTS.length; i++) {
       for (let down = 0; down < i; down++, at += 500) keys.push(`${at}:DOWN`);
       keys.push(`${at}:ENTER`, `${at + 2000}:BACK`);
       at += 3000;
     }
     const sim = simulator('2-reader-lists', [...TO_PLUGIN, ...keys, `${at}:QUIT`],
-      [[6500, '2-reader-picker.bmp'], [12000, '2-reader-list.bmp']]);
+      [[6500, '2-reader-picker.bmp'], [8800, '2-reader-list.bmp'], [11300, '2-reader-page-2.bmp']]);
     await sim.exited;
-    const opened = listsSent().map((r) => [r.path, r.query.art_groups, r.query.limit, r.headers['session-id']]);
-    check(JSON.stringify(opened) === JSON.stringify(LISTS.map(([, endpoint]) => [api(endpoint), '1', '16', sid])),
-      `the reader requested ${opened.length ? opened.map(([p]) => p).join(', ') : 'no list'}, not each list once with its session`);
+    // Each page by its number, 16 books a page and one more, with the session.
+    const asked = (endpoint, page) => [api(endpoint), '1', page, '16', '17', sid];
+    const opened = listsSent()
+      .map((r) => [r.path, r.query.art_groups, r.query.page, r.query.page_size, r.query.limit, r.headers['session-id']]);
+    const expected = [asked(LISTS[0][1], '1'), asked(LISTS[0][1], '2'), asked(LISTS[0][1], '1'),
+      ...LISTS.slice(1).map(([, endpoint]) => asked(endpoint, '1'))];
+    check(JSON.stringify(opened) === JSON.stringify(expected),
+      `the reader requested ${opened.length ? opened.map(([p, , page]) => `${p} ${page ? 'page ' + page : 'without a page number'}`).join(', ') : 'no list'}, ` +
+      'not Recent\'s pages 1, 2 and 1, then each other list\'s page 1, by page number with its session');
     // Before any site is chosen, the reader sends litres.ru's.
     check(listsSent().every((r) => r.headers['client-host'] === 'www.litres.ru'),
       `the reader's lists carried Client-Host ${sitesOf(listsSent())}, not www.litres.ru`);
@@ -383,7 +391,7 @@ const readerDownload = {
     check(sid, 'no session is stored');
     // The first book in Recent, as the fake serves it, and the name the reader
     // gives its file.
-    const recent = await (await fetch(fake.baseUrl + '/users/me/arts?art_groups=1&limit=16', {
+    const recent = await (await fetch(fake.baseUrl + '/users/me/arts?art_groups=1&page=1&page_size=16&limit=17', {
       headers: { 'Session-Id': sid },
     })).json();
     const book = fake.state.library.find((b) => b.id === recent.payload.data[0].id);

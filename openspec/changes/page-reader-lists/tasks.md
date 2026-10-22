@@ -50,16 +50,17 @@ Two tasks talk to production, both the developer's to run: 5.3 runs the contract
 
 ## 4. The simulator
 
-- [ ] 4.1 In `dev/simulator/check.mjs`, page Recent in "reader lists" to page 2 with Up and Enter, back to page 1 with Enter, then open the other lists as before, and check the requests (design §5). Save a screenshot of page 2. Verify:
+- [x] 4.1 In `dev/simulator/check.mjs`, page Recent in "reader lists" to page 2 with Up and Enter, back to page 1 with Enter, then open the other lists as before, and check the requests (design §5). Save a screenshot of page 2. Verify:
   - `npm run simulator:check` passes;
   - it fails naming "reader lists" for a plugin copy (`--plugin`) whose `device.json` has the old `?art_groups=1&limit=16` URLs;
   - `--reader-only` passes with `$CHROME` pointing at nothing.
-- [ ] 4.2 Update "Running in the simulator" in `docs/development.md`: the "reader lists" row of the step table, and the page-2 screenshot. Verify the documented commands as written.
+  - Outcome on 2026-10-22, firmware `26ccbe2` and simulator `1915ee0`: the check passed, "reader lists" in about 27 s. A plugin copy with the old URLs failed naming "reader lists", for the four lists requested without a page number, and `--reader-only` passed with `$CHROME` pointing at nothing.
+- [x] 4.2 Update "Running in the simulator" in `docs/development.md`: the "reader lists" row of the step table, and the page-2 screenshot. Verify the documented commands as written.
 
 ## 5. Integration
 
 - [ ] 5.1 Run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1` and every proxy set to `127.0.0.1:9`. Record the outcome here.
-- [ ] 5.2 Run `npm run simulator:check` five times. Record how many runs pass, and for each failure its step and whether it was a lost request. In a passing run's page-2 screenshot, confirm that the reader shows "Previous Page" first, Recent's 17th to 32nd books, and "Next Page". Record the outcome here.
+- [ ] 5.2 Run `npm run simulator:check` five times. Record how many runs pass, and for each failure its step and whether it was a lost request. In a passing run's page-2 screenshot, confirm that the reader shows "Previous Page" first, selected, and then Recent's 17th book. Record the outcome here.
 - [ ] 5.3 The developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check` against production with their session, for the default site and with `--site litres.com`. Every request must match, `users.me.arts.page-zero` included. Record the verdicts here, without values, and whether each list's page 2 was compared or empty.
 - [ ] 5.4 The developer runs `LITRES_CLIENT_ID=<test client id> npm run simulator -- --production`, signs in on the reader, and pages a list that holds more than 16 books to its second page and back, and to its last page if it is near. The second page must start right after the first page's last book, and the last page must offer no next page. A list of 16 books or fewer must offer no next page. Sign out at the end. Record what was seen here, without book titles or counts.
 
