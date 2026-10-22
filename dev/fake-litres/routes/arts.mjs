@@ -1,4 +1,4 @@
-import { malformedCursor } from '../errors.mjs';
+import { limitBelowPageSize, malformedCursor, pageWithCursor, pageWithoutPageSize, paramsInvalid } from '../errors.mjs';
 import { onSite } from '../sites.mjs';
 import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK_TYPES, readingState } from '../state.mjs';
 
@@ -13,6 +13,7 @@ const ART_GROUPS = {
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
+const MAX_PAGE = 10000;
 
 // The books in one reading state, the most recently read or archived first.
 function inState(state, wanted) {
@@ -50,19 +51,14 @@ function pageLink(ctx, key, index) {
   return '/api' + ctx.path + '?' + query;
 }
 
-// One page of a list of the signed-in user's books, as the request's site
-// names their persons.
-function page(ctx, books) {
-  const groups = ctx.query.getAll('art_groups');
-  const filters = (groups.length ? groups : ['0']).map((g) => ART_GROUPS[g] || (() => false));
+// One page by cursor of the [position, book] pairs the filter keeps.
+function byCursor(ctx, matching) {
   const asked = Number.parseInt(ctx.query.get('limit'), 10);
   const limit = Number.isNaN(asked) ? DEFAULT_LIMIT : Math.min(Math.max(asked, 1), MAX_LIMIT);
   const after = ctx.query.get('after');
   const before = ctx.query.get('before');
   if (after !== null && before !== null) throw malformedCursor();
 
-  // [position in the list, book] for every book the filter keeps.
-  const matching = books.map((book, i) => [i, book]).filter(([, book]) => filters.some((f) => f(book)));
   let slice;
   if (before !== null) {
     const end = decodeCursor(before);
@@ -74,11 +70,91 @@ function page(ctx, books) {
   const first = slice.length ? slice[0][0] : null;
   const last = slice.length ? slice[slice.length - 1][0] : null;
   return {
+    slice,
+    next: last !== null && matching.some(([i]) => i > last) ? pageLink(ctx, 'after', last) : null,
+    previous: first !== null && matching.some(([i]) => i < first) ? pageLink(ctx, 'before', first) : null,
+  };
+}
+
+// Production's page-number parameters, in the order it declares them, with
+// their bounds. It reads them before the endpoint runs and refuses every bad
+// one at once.
+const PAGE_NUMBER_PARAMS = [
+  ['limit', { gt: 0, le: MAX_LIMIT }],
+  ['page', { ge: 1, le: MAX_PAGE }],
+  ['page_size', { ge: 1, le: MAX_LIMIT }],
+];
+
+// A query value as pydantic reads an integer within `bounds`: the number, or
+// the error_descriptions entry production gives for it.
+function readInteger(name, text, { gt, ge, le }) {
+  const refuse = (msg, type) => ({ error: { loc: ['query', name], msg, type } });
+  if (!/^[+-]?\d+$/.test(text)) return refuse('Input should be a valid integer, unable to parse string as an integer', 'int_parsing');
+  const value = Number(text);
+  if (gt !== undefined && !(value > gt)) return refuse(`Input should be greater than ${gt}`, 'greater_than');
+  if (ge !== undefined && value < ge) return refuse(`Input should be greater than or equal to ${ge}`, 'greater_than_equal');
+  if (value > le) return refuse(`Input should be less than or equal to ${le}`, 'less_than_equal');
+  return { value };
+}
+
+// Production's page-number mode, for clients that can't follow next_page
+// links, such as CrossPoint's firmware: `page` or `page_size` selects it.
+// Returns {page, pageSize, limit}, or null for a cursor request. The rules
+// come in production's order: each parameter's own bounds, then a cursor
+// sent with them, then the two not sent together, then a limit below the
+// page size. `limit` defaults to the page size.
+function pageNumberRequest(query) {
+  if (!query.has('page') && !query.has('page_size')) return null;
+  const values = {};
+  const errors = [];
+  for (const [name, bounds] of PAGE_NUMBER_PARAMS) {
+    if (!query.has(name)) continue;
+    const { value, error } = readInteger(name, query.get(name), bounds);
+    if (error) errors.push(error);
+    else values[name] = value;
+  }
+  if (errors.length) throw paramsInvalid(errors);
+  if (query.get('after') || query.get('before')) throw pageWithCursor();
+  if (values.page === undefined || values.page_size === undefined) throw pageWithoutPageSize();
+  const limit = values.limit ?? values.page_size;
+  if (limit < values.page_size) throw limitBelowPageSize();
+  return { page: values.page, pageSize: values.page_size, limit };
+}
+
+// Production's page-number links: the request's query with `page` set and
+// moved to the end, every other parameter kept in order, repeats included.
+function pageNumberLink(ctx, page) {
+  const query = new URLSearchParams(ctx.query);
+  query.delete('page');
+  query.append('page', String(page));
+  return '/api' + ctx.path + '?' + query;
+}
+
+// Page `page` of `pageSize` books: `limit` of them from the page's first, so
+// a limit past the page size shows whether the next page exists without
+// moving where it starts.
+function byPageNumber(ctx, matching, { page, pageSize, limit }) {
+  const start = (page - 1) * pageSize;
+  return {
+    slice: matching.slice(start, start + limit),
+    next: matching.length > page * pageSize ? pageNumberLink(ctx, page + 1) : null,
+    previous: page > 1 ? pageNumberLink(ctx, page - 1) : null,
+  };
+}
+
+// One page of a list of the signed-in user's books, as the request's site
+// names their persons.
+function page(ctx, books) {
+  const groups = ctx.query.getAll('art_groups');
+  const filters = (groups.length ? groups : ['0']).map((g) => ART_GROUPS[g] || (() => false));
+  const numbered = pageNumberRequest(ctx.query);
+
+  // [position in the list, book] for every book the filter keeps.
+  const matching = books.map((book, i) => [i, book]).filter(([, book]) => filters.some((f) => f(book)));
+  const { slice, next, previous } = numbered ? byPageNumber(ctx, matching, numbered) : byCursor(ctx, matching);
+  return {
     data: slice.map(([, book]) => onSite(ctx.site, book)),
-    pagination: {
-      next_page: last !== null && matching.some(([i]) => i > last) ? pageLink(ctx, 'after', last) : null,
-      previous_page: first !== null && matching.some(([i]) => i < first) ? pageLink(ctx, 'before', first) : null,
-    },
+    pagination: { next_page: next, previous_page: previous },
   };
 }
 
