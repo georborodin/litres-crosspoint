@@ -24,7 +24,7 @@ invented details. Each book has a reading state drawn from the seed: not started
 read, finished, or archived. A book being read or finished has a last-read time, and an
 archived one the time it was archived. Six text books are being read, six are finished
 and five are archived, and each state also holds an audiobook. That leaves 19 text books
-out of the archive, more than the reader's 16 per list.
+out of the archive, more than the reader's 16 a page, so Recent has a second page.
 
 Each book's record shows its reading state in the fields production uses: `read_percent`
 is how far the user has read, 1–99 while they read it, 100 once they finished it, and 0
@@ -47,6 +47,19 @@ default, at most 100), and the `after` or `before` cursor from its paging links,
 relative to `/foundation` as in production's. As in production, text books include PDF
 books (`art_type` 4) and EPUB books (`art_type` 24) besides Litres' own format (0).
 Without a valid session it answers 403 `PermissionMissing`. Any other user owns no books.
+
+Each list also pages by page number, as production does for clients that can't follow
+paging links, such as the reader. `page` (from 1, at most 10 000) and `page_size` (1–100)
+go together, and select this mode. Page N holds the list's books from position
+(N−1)·`page_size`, `limit` of them, where `limit` defaults to `page_size` and can't be less.
+So the reader's `page=N&page_size=16&limit=17` gets 17 books whenever the list goes on past
+page N, and page N+1 starts at the 17th. `next_page` and `previous_page` are the request
+with `page` set to N+1 and N−1 and moved to the end; `next_page` is null on the last page,
+and `previous_page` on the first. A page past the end has no books. As in production, a
+bad `page`, `page_size` or `limit` gets 422 `ParamValidationError` with an
+`error_descriptions` entry for each, and then, with only a `detail`: page parameters with
+a cursor, one of `page` and `page_size` without the other, and `limit` below `page_size`.
+Unlike production, a cursor request clamps `limit` to 1–100 instead of refusing it.
 
 Tests and LAN mode can add generated books to the seeded library: `generatedBooks` in
 tests, `--generated-books <n>` in LAN mode. They are invented volumes by the seeded
@@ -246,21 +259,24 @@ picks the transport from the URL scheme.
 `--seed <text>` changes the seeded data and session id. `--generated-books <n>` adds n
 generated books to the seeded library (see "The seeded library"), for a library larger
 than one page. The seeded session id is for `curl` and the contract check. To check the
-fake from another machine, ask for the user or for one of the lists:
+fake from another machine, ask for the user or for one of the lists, as the reader asks
+for its first page:
 
 ```bash
 curl -H 'Session-Id: <seeded session id>' http://<address>:8787/foundation/api/users/me
-curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts/in-progress?art_groups=1&limit=16'
+curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts/in-progress?art_groups=1&page=1&page_size=16&limit=17'
 ```
 
 To page through a larger library, start the fake with generated books, ask for "my books"
-at 100 per page, and append the path under `payload.pagination.next_page`, which is
-relative to `/foundation`, for the next page:
+at 100 per page, as the web UI card does, and append the path under
+`payload.pagination.next_page`, which is relative to `/foundation`, for the next page. The
+reader instead asks for the next page by its number:
 
 ```bash
 npm run fake -- --port 8787 --generated-books 250
 curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&limit=100'
 curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation<the path under payload.pagination.next_page>'
+curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&page=2&page_size=16&limit=17'
 ```
 
 To download a book, take a `release_file_id` from a list, ask for its link, and fetch the
@@ -285,7 +301,7 @@ authors' Polish names:
 
 ```bash
 curl 'http://<address>:8787/foundation/api/domains'
-curl -H 'Session-Id: <seeded session id>' -H 'Client-Host: litres.pl' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&limit=16'
+curl -H 'Session-Id: <seeded session id>' -H 'Client-Host: litres.pl' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&page=1&page_size=16&limit=17'
 ```
 
 ## API address

@@ -4,7 +4,7 @@ Two tasks talk to production, both the developer's to run: 5.3 runs the contract
 
 ## 1. The fake pages by page number
 
-- [ ] 1.1 In `dev/fake-litres/routes/arts.mjs`, add production's page-number mode to the four lists (design §3): a request with `page` or `page_size` gets page `page` of `page_size` books from the filtered list, `limit` of them, `limit` defaulting to `page_size`, with `next_page` and `previous_page` built from the request's query with `page` moved to the end. Requests without either parameter page by cursor as before. Verify with tests in `test/fake-litres-books.test.mjs`:
+- [x] 1.1 In `dev/fake-litres/routes/arts.mjs`, add production's page-number mode to the four lists (design §3): a request with `page` or `page_size` gets page `page` of `page_size` books from the filtered list, `limit` of them, `limit` defaulting to `page_size`, with `next_page` and `previous_page` built from the request's query with `page` moved to the end. Requests without either parameter page by cursor as before. Verify with tests in `test/fake-litres-page-numbers.test.mjs`:
   - on each of the four lists, page 1 at `page_size=2&limit=3` holds the first three books, page 2 starts at the third, and the pages' first two books, concatenated, are the cursor walk at `limit=2`;
   - Recent at `page=1&page_size=16&limit=17` holds 17 books, its `next_page` is `/api/users/me/arts?art_groups=1&page_size=16&limit=17&page=2`, and page 2 holds the rest with no `next_page` and a `previous_page` with `page=1`;
   - exactly `page_size` books: page 1 holds them all with no `next_page`;
@@ -13,14 +13,14 @@ Two tasks talk to production, both the developer's to run: 5.3 runs the contract
   - with `art_groups` repeated, the links keep both, in order, with `page` last;
   - another user gets an empty page 1;
   - every existing fake test still passes unchanged.
-- [ ] 1.2 Add production's page-number errors (design Context and §3) to `dev/fake-litres/errors.mjs` and the routes, checked after the session. Verify with tests:
+- [x] 1.2 Add production's page-number errors (design Context and §3) to `dev/fake-litres/errors.mjs` and the routes, checked after the session. Verify with tests:
   - `page=0`, `page=abc`, `page=10001`, `page_size=0`, `page_size=101`, `limit=0` and `limit=101`, each with the other page parameter valid, get 422 `ParamValidationError` with the generic detail and one `error_descriptions` entry whose `loc` names the parameter;
   - `page=0&page_size=0` gets one entry for each, `page` first;
   - `page=1&page_size=16` with an `after` cursor, and with a `before` one, gets the mixed-modes detail, and with `after=` empty gets 200;
   - `page=1` alone and `page_size=16` alone get the pairing detail;
   - `page=1&page_size=16&limit=15` gets the limit detail;
   - without a session, `page=0&page_size=16` gets 403 `PermissionMissing`.
-- [ ] 1.3 Describe page-number paging in "Fake Litres API" in `docs/development.md`, and move its reader `curl` lines to the reader's page-number requests. Verify that the documented `curl` lines run as written against `npm run fake`.
+- [x] 1.3 Describe page-number paging in "Fake Litres API" in `docs/development.md`, and move its reader `curl` lines to the reader's page-number requests. Verify that the documented `curl` lines run as written against `npm run fake`.
 
 ## 2. The reader pages its lists
 
