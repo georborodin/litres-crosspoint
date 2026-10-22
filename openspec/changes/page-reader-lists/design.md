@@ -18,9 +18,9 @@ What production does since 2026-10-22, on `GET /users/me/arts`, `/users/me/arts/
 What the firmware does, the same at the pin (`26ccbe28`) and on CrossPoint's `develop` of 2026-10-22:
 
 - It fills `{page}` (from 1) and `{limit}` (`page_size` + 1) into the browse URL. It clamps `browse.page_size` to 1–16, and has no `{page_size}` placeholder: an unknown placeholder goes out as literal text.
-- It shows `page_size` books, drops items without a title, and offers a "Next page" row when more than `page_size` titled items came back. Past page 1 a "Previous page" row comes first. Either row fetches page N±1. It never reads the response's `pagination`.
+- It shows `page_size` books, drops items without a title, and offers a "Next Page" row when more than `page_size` titled items came back. Past page 1 a "Previous Page" row comes first. Either row fetches page N±1. It never reads the response's `pagination`.
 - 2xx is success, 401 and 403 show the sign-in screen, and anything else says the fetch failed.
-- Moving through the rows wraps around: from the first row, Up reaches the last, which is "Next page" when there is one. After a page loads, the first row is selected, which is "Previous page" past page 1.
+- Moving through the rows wraps around: from the first row, Up reaches the last, which is "Next Page" when there is one. After a page loads, the first row is selected, which is "Previous Page" past page 1.
 
 What the plugin does now:
 
@@ -53,15 +53,15 @@ All four lists in `device.json` get the same query:
 
 `page_size=16` is literal text, since the firmware has no placeholder for it, and matches `browse.page_size` 16. The two must stay equal: a larger number in the URL than the firmware uses gets 422 for `limit` below `page_size`, so every list fails, and a smaller one makes pages overlap. A test holds every browse URL's `page_size` equal to `browse.page_size`, and `browse.page_size` at most the firmware's 16.
 
-`{limit}` asks for one book more than the page shows. Litres sends it only when the next page exists, and the next page starts at it, so "Next page" shows exactly when there is one.
+`{limit}` asks for one book more than the page shows. Litres sends it only when the next page exists, and the next page starts at it, so "Next Page" shows exactly when there is one.
 
 Alternatives considered:
-- A. Without `limit`: it defaults to `page_size`, so no page ever holds the extra book and no list shows "Next page".
+- A. Without `limit`: it defaults to `page_size`, so no page ever holds the extra book and no list shows "Next Page".
 - B. A smaller page, such as 8: more pages to step through. 16 keeps the lists' first screens as they are, and is the most the firmware shows.
 
 ### 2. All four lists move at once, with no fallback
 
-Production pages every list by page number, so all four switch together. `device.json` can't fall back: it has no logic. If production stopped paging by page number, it would ignore `page` and `page_size`, answer every page with the list's first 17 books, and the reader would offer "Next page" onto the same books again. The contract check's refused page number (§4) catches that, and the fix would be to restore the old URLs.
+Production pages every list by page number, so all four switch together. `device.json` can't fall back: it has no logic. If production stopped paging by page number, it would ignore `page` and `page_size`, answer every page with the list's first 17 books, and the reader would offer "Next Page" onto the same books again. The contract check's refused page number (§4) catches that, and the fix would be to restore the old URLs.
 
 A reader with an older plugin keeps sending `?art_groups=1&limit=16`, which production answers as before.
 
@@ -95,19 +95,19 @@ Alternatives considered:
 
 ### 5. The simulator check goes to Recent's page 2 and back
 
-In "reader lists", Recent is opened, then Up selects "Next page" and Enter loads page 2. Enter then selects "Previous page", the first row, and loads page 1 again. Back returns to the lists, and the other three open as before. The step passes only when the fake saw Recent's pages 1, 2 and 1, then each other list's page 1, each with `page_size=16`, `limit=17`, the session and `Client-Host: www.litres.ru`. The check's fake has 150 generated books, so Recent spans nine pages. A screenshot of page 2 is saved.
+In "reader lists", Recent is opened, then Up selects "Next Page" and Enter loads page 2. Enter then selects "Previous Page", the first row, and loads page 1 again. Back returns to the lists, and the other three open as before. The step passes only when the fake saw Recent's pages 1, 2 and 1, then each other list's page 1, each with `page_size=16`, `limit=17`, the session and `Client-Host: www.litres.ru`. The check's fake has 150 generated books, so Recent spans nine pages. A screenshot of page 2 is saved.
 
 ### 6. The README
 
 - "What it does" says 16 books a page instead of 16 books each.
-- "Your books" says how to page, with "Next page" after the books and "Previous page" before them, and that a book can repeat or be skipped at a page boundary when the list changes while you page, with reopening the list as the way to start over.
+- "Your books" says how to page, with "Next Page" after the books and "Previous Page" before them, and that a book can repeat or be skipped at a page boundary when the list changes while you page, with reopening the list as the way to start over.
 - "Your whole library in the web UI" no longer says the reader's lists hold 16 books.
 - "Known gaps" keeps the missing search, and drops the 16-book lists.
 
 ## Risks / Trade-offs
 
 - [A list changes while the user pages] → A book can repeat or be skipped at a boundary. The README says so, and reopening the list starts from page 1.
-- [Production stops paging by page number] → Every page repeats the first, with a "Next page" row. The contract check's `users.me.arts.page-zero` fails on status; restore the old URLs until it's back.
+- [Production stops paging by page number] → Every page repeats the first, with a "Next Page" row. The contract check's `users.me.arts.page-zero` fails on status; restore the old URLs until it's back.
 - [The literal `page_size` drifts from `browse.page_size`] → A test holds them equal.
 - [Litres reads every book before a page to cut it] → Its cost grows with the page number, bounded by the user's own list. Litres' to watch; the reader's pages are small.
 - [Edits the same files as `prepare-release` and `move-library-refresh-upstream`] → They land one after the other, and the second rebases. `litres/manifest.json` takes the next minor version after whichever lands first.
