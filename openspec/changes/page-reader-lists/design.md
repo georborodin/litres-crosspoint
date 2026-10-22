@@ -83,7 +83,7 @@ Alternatives considered:
 In `dev/contract-check/registry.mjs`:
 
 - Each of the reader's lists is sent as the reader sends page 1, `?art_groups=1&page=1&page_size=16&limit=17`, with and without a session, under the existing names, which replaces the `limit=16` requests the reader no longer sends.
-- Each list's page 2 is sent with a session, as `users.me.arts.page-2` and its siblings. When a production list holds 16 books or fewer, page 2 is empty there, and the item paths are listed as not compared, as for any empty production list.
+- Each list's page 2 is sent with a session, as `users.me.arts.page-2` and its siblings. When a production list holds 16 books or fewer, page 2 is empty there, and the item paths are listed as not compared, as for any empty production list. The fake's Reading now, Finished and Archive hold fewer than 16 text books, so their page 2 is always empty in the fake. When the developer's lists are longer, production's item paths there would each be listed for information, some 135 lines a list; instead, the check counts production's paths below a list the fake returned empty on one line, as it does the other way. They never failed a request, so only the output changes.
 - `users.me.arts.page-zero` sends `?art_groups=1&limit=1&page=0&page_size=16` with a session. Both servers answer 422 with `error_descriptions`. Production answered 200 before it paged by page number, since it ignored both parameters, so a status mismatch here means production stopped.
 - The requests that take the first book in Recent take it from the reader's page 1.
 
