@@ -18,22 +18,46 @@ export function permissionMissing() {
   return new ApiError(403, 'PermissionMissing', { title: 'Permission required for this endpoint is missing' });
 }
 
-// A required form field is missing. Production reads form fields only from a
-// form-encoded body, so a body sent without that content type lands here too.
-export function fieldRequired(field) {
+// Request parameters production refuses before the endpoint runs, each in
+// `error_descriptions` as {loc, msg, type}, in pydantic's words.
+export function paramsInvalid(descriptions) {
   return new ApiError(422, 'ParamValidationError', {
     title: 'Validation error because of request parameters',
     detail: 'Received a validation error while interpreting request parameters. See error_descriptions for details',
-    error_descriptions: [{ loc: ['body', field], msg: 'Field required', type: 'missing' }],
+    error_descriptions: descriptions,
   });
+}
+
+// A required form field is missing. Production reads form fields only from a
+// form-encoded body, so a body sent without that content type lands here too.
+export function fieldRequired(field) {
+  return paramsInvalid([{ loc: ['body', field], msg: 'Field required', type: 'missing' }]);
+}
+
+// Parameters that are each valid but don't go together: a detail and no
+// error_descriptions.
+function paramsConflict(detail) {
+  return new ApiError(422, 'ParamValidationError', { title: 'Validation error because of request parameters', detail });
 }
 
 // An `after` or `before` cursor the endpoint can't read, or both at once.
 export function malformedCursor() {
-  return new ApiError(422, 'ParamValidationError', {
-    title: 'Validation error because of request parameters',
-    detail: 'The page cursor is not valid',
-  });
+  return paramsConflict('The page cursor is not valid');
+}
+
+// Page-number paging's rules for combining its parameters, in the order
+// production checks them, with production's details.
+export function pageWithCursor() {
+  return paramsConflict(
+    'Unable to determine pagination type. Use either page pagination params or cursor pagination params, not both');
+}
+
+export function pageWithoutPageSize() {
+  return paramsConflict('page and page_size must be passed together');
+}
+
+export function limitBelowPageSize() {
+  return paramsConflict('limit must be greater than or equal to page_size');
 }
 
 // OAuth errors carry a `detail` and no `title`.
