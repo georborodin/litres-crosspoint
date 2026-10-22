@@ -76,14 +76,16 @@ test('the sample file matches the host OS', () => {
   assert.equal(sampleFor('linux'), 'sample-platformio-linux-wsl.ini');
 });
 
-test('the build environment points at the local simulator and adds the sys/time.h include', () => {
+test('the build environment points at the local simulator and keeps the sample\'s build flags', () => {
   const env = simulatorEnvironment(SAMPLE, '/cache/simulator');
   assert.match(env, /^; Written by npm run simulator:setup/);
   assert.match(env, /\n\[env:simulator\]\n/);
   assert.doesNotMatch(env, /simulator_x3/);
   assert.match(env, /\n {2}simulator=symlink:\/\/\/cache\/simulator\n/);
   assert.match(env, /\n {2}pre:\/cache\/simulator\/skip_device_content_protection\.py\n/);
-  assert.match(env, /\n {2}-DSIMULATOR\n {2}; The simulator's esp_sntp\.h shim .*\n {2}-include sys\/time\.h\n {2}-DFREEINK_DEVICE_X4=1\n/);
+  // The simulator's esp_sntp.h includes <sys/time.h> itself since 98cb0da.
+  assert.match(env, /\n {2}-DSIMULATOR\n {2}-DFREEINK_DEVICE_X4=1\n/);
+  assert.doesNotMatch(env, /-include/);
   assert.doesNotMatch(env, /github\.com\/crosspoint-reader\/crosspoint-simulator|\.pio\/libdeps/);
 });
 
