@@ -18,7 +18,7 @@ details, and sends any book you choose to the reader.
   You never type your Litres password into the plugin, so it works however you sign in to
   Litres, including with VK ID, Yandex ID or Sber ID.
 - On the reader, shows your text books in four lists: **Recent**, **Reading now**,
-  **Finished** and **Archive**, 16 books each. Audiobooks aren't listed.
+  **Finished** and **Archive**, 16 books a page. Audiobooks aren't listed.
 - Selecting a book downloads it as an EPUB file into the `/Litres` folder on the SD card.
 - On the plugin's card in the CrossPoint web UI, shows who is signed in and lets you sign
   in, sign out and choose your Litres site.
@@ -88,7 +88,14 @@ Once you're signed in, opening the plugin offers four lists of your text books:
 - **Archive**: the books you moved to the archive on Litres, the most recently archived
   first.
 
-Each list shows its first 16 books. Back from a list returns to the four lists.
+Each list shows 16 books a page. While more books follow, **Next Page** comes after them,
+and from the second page on, **Previous Page** comes before them. Back from a list returns
+to the four lists.
+
+The reader asks Litres for one page at a time. If a list changes while you page through
+it, for example when you buy a book, or read one on another device and it moves to the top
+of Reading now, a book can show up twice or be skipped where two pages meet. Back to the
+four lists and opening the list again starts it from its first page.
 
 ## Downloading books
 
@@ -119,9 +126,9 @@ signed in.
 
 ## Your whole library in the web UI
 
-The reader's lists show 16 books each and can't search. The Litres card in the CrossPoint
-web UI lists all your text books instead, archived ones included, and sends any of them to
-the reader.
+The reader's lists show 16 books a page and can't search. The Litres card in the
+CrossPoint web UI lists all your text books on one page instead, archived ones included,
+searches them, and sends any of them to the reader.
 
 1. On the reader, open **File Transfer**, then open the CrossPoint web UI in your browser at
    the address the reader shows. The Litres card is on the **Settings** page.
@@ -231,8 +238,7 @@ The books themselves read fine with the reader's built-in fonts.
 
 ## Known gaps
 
-- Each list on the reader shows only its first 16 books, and the reader has no search. The
-  web UI card lists and searches all of them (see
+- The reader has no search. The web UI card searches all your books (see
   [Your whole library in the web UI](#your-whole-library-in-the-web-ui)).
 - PDF books appear in the lists, because Litres counts them as text books, but they can't
   be downloaded as EPUB. Selecting one uses up one of its downloads and then fails.
