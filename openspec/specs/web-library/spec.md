@@ -428,28 +428,16 @@ A book sent from the card SHALL show in CrossPoint's Library the next time the u
 - **WHEN** a user reads the README's part on finding sent books on the reader
 - **THEN** it says that they show in Browse Files right away and in Library the next time Library is opened, and how to choose **Refresh library** when Library doesn't list a book
 
-### Requirement: Library marked after a send
-Once a send has saved the book's file in `/Litres`, the card SHALL mark CrossPoint's Library index as stale by creating `/.crosspoint/library.dirty`. When the device refuses that write or doesn't answer, the card SHALL try it again, up to three tries in all. A send whose file wasn't saved SHALL NOT create the marker, and a marker that can't be written SHALL NOT fail the send.
+### Requirement: Library marked by the firmware after a send
+Once a send has saved the book's file in `/Litres`, CrossPoint's Library index SHALL be marked as stale by `/.crosspoint/library.dirty`. The firmware creates that marker once a transfer through `/api/fetch` has put a book file outside hidden folders in place, which the book's file, an `.epub` file in `/Litres`, is. The card SHALL leave the marker to the firmware, and SHALL NOT write it. A send whose file wasn't saved SHALL NOT create the marker.
 
 #### Scenario: Book sent
 - **WHEN** the card has saved a sent book's file in `/Litres`
-- **THEN** the SD card holds `/.crosspoint/library.dirty`, written after the book's file
+- **THEN** the SD card holds `/.crosspoint/library.dirty`, created by the firmware once the book's file was in place, and the card wrote no marker of its own
 
 #### Scenario: Send failed
 - **WHEN** the SD card holds no `/.crosspoint/library.dirty`, and a send fails because Litres refuses the file link or the file can't be saved
 - **THEN** the SD card still holds none
-
-#### Scenario: Write refused once
-- **WHEN** the device refuses the card's first write of the marker and accepts the next
-- **THEN** the SD card holds `/.crosspoint/library.dirty`, and the book is marked as on the reader
-
-#### Scenario: Write refused every time
-- **WHEN** the device refuses all three writes of the marker
-- **THEN** the book is still marked as on the reader, and the next send starts
-
-#### Scenario: Library dropped during the transfer
-- **WHEN** the user signs out on the card while a sent book's file is being saved, and the file is then saved
-- **THEN** the SD card holds `/.crosspoint/library.dirty`
 
 ### Requirement: Library dropped on another site
 Choosing another Litres site on the card SHALL drop the loaded library, so it is never shown with another site's names, and SHALL keep the session. The card SHALL then offer to load the library again, and that load SHALL ask Litres for the newly chosen site.
