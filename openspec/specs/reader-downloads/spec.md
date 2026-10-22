@@ -81,11 +81,11 @@ The plugin's README SHALL say where downloaded books go and how they are named, 
 - **THEN** it names the `/Litres` folder and the file name pattern, says that the author's name follows the chosen Litres site, says that each download uses one of the book's limited downloads, and says how to get Cyrillic titles to show
 
 ### Requirement: Known gaps in the README
-The README SHALL list what the reader can't do: it shows at most 16 books per list and has no search, PDF books are listed but can't be downloaded as EPUB and trying uses up one of their downloads, and DRM-protected books are listed but can't be downloaded.
+The README SHALL list what the reader can't do: it has no search, PDF books are listed but can't be downloaded as EPUB and trying uses up one of their downloads, and DRM-protected books are listed but can't be downloaded.
 
 #### Scenario: Reading the known gaps
 - **WHEN** a user reads the README's known gaps
-- **THEN** they learn about the 16-book lists, the missing search, PDF books and DRM-protected books
+- **THEN** they learn about the missing search, PDF books and DRM-protected books, and read of no limit on the number of books a list shows
 
 ### Requirement: Downloaded books in the Library
 A book downloaded on the reader SHALL show in CrossPoint's Library the next time the user opens Library, even when Library built its index before the download. The README SHALL say so, and say how **Refresh library** lists a book that Library leaves out.
