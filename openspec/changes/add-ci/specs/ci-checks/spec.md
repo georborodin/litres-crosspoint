@@ -33,23 +33,23 @@ The checks SHALL end in a job named `checks` that passes only when every other j
 - **THEN** `checks` passes
 
 #### Scenario: One check fails
-- **WHEN** the tests fail on one Node version and everything else passes
-- **THEN** `checks` fails, and the failed job names the Node version
+- **WHEN** the tests fail and every other check passes
+- **THEN** `checks` fails
 
 #### Scenario: A check skipped by design
 - **WHEN** the checks run for a push to `main`, where the plugin version rule doesn't apply
 - **THEN** `checks` passes once the other checks pass
 
-### Requirement: Tests on every supported Node version
-The checks SHALL run `npm test` on Node 22, 24 and 26. The versions they test SHALL include the oldest one the `engines` field of `package.json` accepts.
+### Requirement: Tests on the runner's Node
+The checks SHALL run `npm test` once, on the Node release the GitHub runner ships, and SHALL declare no Node version of their own.
 
-#### Scenario: Fails on the oldest version only
-- **WHEN** the tests pass on Node 26 and fail on Node 22
-- **THEN** the Node 22 job fails, and the other versions still report their own results
+#### Scenario: Tests fail
+- **WHEN** a pull request breaks a test
+- **THEN** the test job fails and names the test
 
-#### Scenario: Oldest accepted version untested
-- **WHEN** `engines` accepts a Node version older than every version the checks test
-- **THEN** `npm test` fails and names both versions
+#### Scenario: Runner's Node moves on
+- **WHEN** GitHub updates the Node release its runners ship
+- **THEN** the checks run on the new release, with no change to the workflow
 
 ### Requirement: OpenSpec validation
 The checks SHALL validate the main specs in strict mode, every archived change, and in strict mode each active change that has delta specs. They SHALL use the OpenSpec CLI at the version `docs/updating-dev-dependencies.md` records, and SHALL NOT validate an active change without delta specs.
@@ -75,19 +75,31 @@ The checks SHALL validate the main specs in strict mode, every archived change, 
 - **THEN** `npm test` fails and names both versions
 
 ### Requirement: Plugin version raised with every shipped change
-On a pull request, when a file under `litres/` other than `litres/README.md` is added, changed, removed or renamed relative to the base branch, the checks SHALL fail unless the version in `litres/manifest.json` is higher than the base branch's. Versions SHALL compare part by part, as numbers.
+On a pull request, when a file under `litres/` other than `litres/README.md` is added, changed, removed or renamed relative to the base branch, the checks SHALL fail unless the version in `litres/manifest.json` is the next version after the base branch's: one part raised by one, and the parts after it set to 0. Versions SHALL compare part by part, as numbers.
 
 #### Scenario: Plugin changed without a new version
-- **WHEN** a pull request changes `litres/plugin.js` and leaves the version as it is on the base branch
-- **THEN** the plugin version check fails, names `litres/plugin.js`, and says which version to exceed
+- **WHEN** a pull request changes `litres/plugin.js` and leaves the version at 0.7.0, as it is on the base branch
+- **THEN** the plugin version check fails, names `litres/plugin.js`, and names 0.7.1, 0.8.0 and 1.0.0 as the versions that would pass
 
 #### Scenario: Plugin changed with a new version
 - **WHEN** a pull request changes `litres/device.json` and raises the version from 0.7.0 to 0.8.0
 - **THEN** the plugin version check passes
 
+#### Scenario: Each part raised
+- **WHEN** the base branch has 1.2.3, and a pull request changes a plugin file and has 1.2.4, 1.3.0 or 2.0.0
+- **THEN** the plugin version check passes
+
 #### Scenario: Versions compared as numbers
 - **WHEN** the base branch has 0.9.0, and a pull request changes a plugin file and has 0.10.0
 - **THEN** the plugin version check passes
+
+#### Scenario: Version skipped
+- **WHEN** the base branch has 0.7.0, and a pull request changes a plugin file and has 0.9.0
+- **THEN** the plugin version check fails and names 0.7.1, 0.8.0 and 1.0.0 as the versions that would pass
+
+#### Scenario: Two parts raised
+- **WHEN** the base branch has 0.7.0, and a pull request changes a plugin file and has 0.8.1
+- **THEN** the plugin version check fails
 
 #### Scenario: Version lowered
 - **WHEN** a pull request sets a version lower than the base branch's
@@ -99,7 +111,7 @@ On a pull request, when a file under `litres/` other than `litres/README.md` is 
 
 #### Scenario: Base branch moved on
 - **WHEN** another pull request raised `main` to 0.8.0 after this one raised its version from 0.7.0 to 0.8.0
-- **THEN** once rebased onto `main`, this pull request fails the plugin version check until its version is above 0.8.0
+- **THEN** once rebased onto `main`, this pull request fails the plugin version check until its version is the next one after 0.8.0
 
 #### Scenario: Push to main
 - **WHEN** the checks run for a push to `main` or for another workflow
@@ -136,14 +148,14 @@ The checks SHALL fail when a tracked file lies outside the project's top-level f
 - **THEN** the tracked-paths check passes
 
 ### Requirement: Locked down for public pull requests
-The workflow SHALL run with a read-only repository token, use no secrets, keep no credentials in its checkout, and take pull requests through the `pull_request` event only. It SHALL refer to every action by a full commit SHA.
+The checks' workflow SHALL run with a read-only repository token, use no secrets, keep no credentials in its checkout, and take pull requests through the `pull_request` event only. Every workflow in the repository SHALL refer to each action by a full commit SHA.
 
 #### Scenario: Pull request from a fork
 - **WHEN** someone without write access opens a pull request from a fork
 - **THEN** the checks get a read-only token and no secrets, and check the pull request as any other
 
 #### Scenario: Action referred to by tag
-- **WHEN** a workflow refers to an action by a tag or a branch instead of a commit SHA
+- **WHEN** any workflow in `.github/workflows/` refers to an action by a tag or a branch instead of a commit SHA
 - **THEN** `npm test` fails and names the action
 
 ### Requirement: No requests to Litres
@@ -178,10 +190,10 @@ Updates to the pinned actions SHALL arrive as pull requests that move each pin t
 ### Requirement: Checks explained in the development docs
 `docs/development.md` SHALL describe the checks:
 - what runs on each pull request and each push to `main`;
-- the plugin version rule and its README exception;
+- the plugin version rule, which accepts only the next version, and its README exception;
 - how to run the checks locally, and how to add a top-level path;
 - that the contract check and the simulator check stay local.
 
 #### Scenario: Reading the docs
 - **WHEN** a developer reads the continuous integration section of `docs/development.md`
-- **THEN** it names each check, the plugin version rule with its README exception, `npm run ci`, how to add a top-level path, and why the contract check and the simulator check don't run there
+- **THEN** it names each check, the plugin version rule with its README exception, that the rule accepts only the next version, `npm run ci`, how to add a top-level path, and why the contract check and the simulator check don't run there
