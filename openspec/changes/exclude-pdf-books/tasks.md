@@ -41,14 +41,14 @@ Three tasks talk to production, all the developer's to run: 5.3 checks that ever
 
 ## 3. The contract check
 
-- [ ] 3.1 In `dev/contract-check/registry.mjs`, move `readerPage` to `?art_types=0&art_types=24&page=N&page_size=16&limit=17`, and add `users.me.arts.unknown-art-type`, `GET /users/me/arts?art_types=maybe&limit=1` with a session (design §4). The card's requests keep `art_groups=1`. Verify with tests in `test/contract-check.test.mjs`:
+- [x] 3.1 In `dev/contract-check/registry.mjs`, move `readerPage` to `?art_types=0&art_types=24&page=N&page_size=16&limit=17`, and add `users.me.arts.unknown-art-type`, `GET /users/me/arts?art_types=maybe&limit=1` with a session (design §4). The card's requests keep `art_groups=1`. Verify with tests in `test/contract-check.test.mjs`:
   - the registry table lists the new paths and the new request;
   - the test that renders `device.json`'s four URLs for pages 1 and 2 finds them in the registry;
   - against the fake, every reader list request matches, and `users.me.arts.unknown-art-type` gets 422 from both;
   - against a fake that ignores `art_types`, standing in for production before the deploy, `users.me.arts.unknown-art-type` fails naming 200 and 422, while the reader's list requests still match;
   - `--site litres.pl` with the request named resolves to litres.pl's API address and selects only that request, and against the fake it carries `Client-Host: litres.pl`;
   - `docs/development.md` lists exactly the registered requests.
-- [ ] 3.2 In "Contract check" in `docs/development.md`, update the reader's request rows and add `users.me.arts.unknown-art-type`. Say what its failing means, that the reader then lists every type on that host, and to restore `art_groups=1` in the four URLs until production takes `art_types` again. Give the commands that check each of the six sites. Verify that the documented commands run as written against the fake.
+- [x] 3.2 In "Contract check" in `docs/development.md`, update the reader's request rows and add `users.me.arts.unknown-art-type`. Say what its failing means, that the reader then lists every type on that host, and to restore `art_groups=1` in the four URLs until production takes `art_types` again. Give the commands that check each of the six sites. Verify that the documented commands run as written against the fake.
 
 ## 4. The simulator
 
