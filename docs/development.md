@@ -61,6 +61,20 @@ bad `page`, `page_size` or `limit` gets 422 `ParamValidationError` with an
 a cursor, one of `page` and `page_size` without the other, and `limit` below `page_size`.
 Unlike production, a cursor request clamps `limit` to 1–100 instead of refusing it.
 
+Each list also takes `art_types`, as production does: art type numbers, one parameter per
+value, such as the reader's `art_types=0&art_types=24` for books in Litres' own format and
+EPUB books. A list then keeps the books whose `art_type` is one of the values and that
+`art_groups` keeps too, so `art_groups=1&art_types=4` gives PDF books and
+`art_groups=2&art_types=0` nothing. Without `art_types`, a list answers as before. The
+filter applies before either paging mode cuts a page, so pages stay full, and the paging
+links keep every value. A value that isn't one of production's art types (0, 1, 4, 10, 11,
+12, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27 and 28), such as `maybe` or `2`, gets 422
+`ParamValidationError` with an `error_descriptions` entry for each, at
+`["query", "art_types", "<index>"]`, the index counting the `art_types` values from 0. As
+in production, the page-number parameters are read first: their own errors come before
+these in the same 422, and their rules between parameters answer before `art_types` is
+read. The fake's books have only types 0, 1, 4 and 24.
+
 Tests and LAN mode can add generated books to the seeded library: `generatedBooks` in
 tests, `--generated-books <n>` in LAN mode. They are invented volumes by the seeded
 authors, such as "Collected Works, Volume 3" or "Собрание сочинений. Том 2", drawn from
@@ -190,9 +204,11 @@ The object also exposes:
   `details.annotations`: a `Map` from a book id to the `html_annotation` to serve instead.
 - `domains`: the list `GET /domains` serves, which a test may change, such as to leave a
   site out.
-- `requests` and `clearRequests()`: the request log, one `{method, path, query, headers}`
-  entry per request (header names are lowercase, so read `headers['session-id']` or
-  `headers['client-host']`).
+- `requests` and `clearRequests()`: the request log, one `{method, path, query, search,
+  headers}` entry per request. `query` holds each parameter's last value, and `search` the
+  query string as sent, without its `?`, so `new URLSearchParams(entry.search).getAll('art_types')`
+  gives every value of a repeated parameter, in order. Header names are lowercase, so read
+  `headers['session-id']` or `headers['client-host']`.
 - `router.add(method, path, handler, { session })`: a test-only endpoint.
 
 A test that signs in with a device code, approving it the way a user would on Litres:
@@ -264,7 +280,7 @@ for its first page:
 
 ```bash
 curl -H 'Session-Id: <seeded session id>' http://<address>:8787/foundation/api/users/me
-curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts/in-progress?art_groups=1&page=1&page_size=16&limit=17'
+curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts/in-progress?art_types=0&art_types=24&page=1&page_size=16&limit=17'
 ```
 
 To page through a larger library, start the fake with generated books, ask for "my books"
@@ -276,7 +292,7 @@ reader instead asks for the next page by its number:
 npm run fake -- --port 8787 --generated-books 250
 curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&limit=100'
 curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation<the path under payload.pagination.next_page>'
-curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&page=2&page_size=16&limit=17'
+curl -H 'Session-Id: <seeded session id>' 'http://<address>:8787/foundation/api/users/me/arts?art_types=0&art_types=24&page=2&page_size=16&limit=17'
 ```
 
 To download a book, take a `release_file_id` from a list, ask for its link, and fetch the
@@ -301,7 +317,7 @@ authors' Polish names:
 
 ```bash
 curl 'http://<address>:8787/foundation/api/domains'
-curl -H 'Session-Id: <seeded session id>' -H 'Client-Host: litres.pl' 'http://<address>:8787/foundation/api/users/me/arts?art_groups=1&page=1&page_size=16&limit=17'
+curl -H 'Session-Id: <seeded session id>' -H 'Client-Host: litres.pl' 'http://<address>:8787/foundation/api/users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17'
 ```
 
 ## API address

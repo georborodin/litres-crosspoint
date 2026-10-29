@@ -4,7 +4,7 @@ Three tasks talk to production, all the developer's to run: 5.3 checks that ever
 
 ## 1. The fake filters by art type
 
-- [ ] 1.1 In `dev/fake-litres/routes/arts.mjs`, filter the four lists by every `art_types` value, together with `art_groups`, before either paging mode cuts the page (design §3). Verify with tests in a new `test/fake-litres-art-types.test.mjs`, against a fake with generated books, whose PDF book and EPUB book the tests place in each list through the fake's state:
+- [x] 1.1 In `dev/fake-litres/routes/arts.mjs`, filter the four lists by every `art_types` value, together with `art_groups`, before either paging mode cuts the page (design §3). Verify with tests in a new `test/fake-litres-art-types.test.mjs`, against a fake with generated books, whose PDF book and EPUB book the tests place in each list through the fake's state:
   - on each of the four lists, `art_types=0&art_types=24` returns the list's books in Litres' own format and its EPUB books, in the list's order, and no PDF book or audiobook;
   - `art_groups=1&art_types=0&art_types=24` returns the same, `art_groups=1&art_types=4` only the PDF book, and `art_groups=1` alone the PDF book among the text books, as before;
   - `art_groups=2&art_types=0` answers 200 with no books and both links null, and with `page=2&page_size=16` 200 with no books, no `next_page` and a `previous_page` with `page=1`;
@@ -13,14 +13,14 @@ Three tasks talk to production, all the developer's to run: 5.3 checks that ever
   - `art_types=25` answers 200 with no books;
   - another user gets an empty list;
   - every existing fake test passes unchanged.
-- [ ] 1.2 Refuse an `art_types` value that isn't one of production's art type numbers, as production does (design Context and §3). List those numbers in `dev/fake-litres/state.mjs` beside the `art_type` constants. Verify with tests in the same file:
+- [x] 1.2 Refuse an `art_types` value that isn't one of production's art type numbers, as production does (design Context and §3). List those numbers in `dev/fake-litres/state.mjs` beside the `art_type` constants. Verify with tests in the same file:
   - on each of the four lists, `art_types=maybe` and `art_types=2` each get 422 `ParamValidationError` with the generic detail and one `error_descriptions` entry: `loc` `["query", "art_types", "0"]`, `msg` "Input should be 0, 1, 4, 10, 11, 12, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27 or 28" and `type` `enum`. The whole body is asserted;
   - `art_types=0&art_types=maybe` gets one entry with index `"1"`, and `art_types=maybe&art_types=x` two entries, `"0"` then `"1"`;
   - `page=0&page_size=16&art_types=maybe` gets two entries, the page's first;
   - `page=1&art_types=maybe` gets the pairing detail and no `art_types` entry;
   - without a session, and with a session the fake doesn't know, `art_types=maybe` gets 403 `PermissionMissing`.
-- [ ] 1.3 Add `search`, the query string as sent, to each record of the fake's request log in `dev/fake-litres/server.mjs`, keeping `query` as it is (design §3). Verify with a test in `test/fake-litres.test.mjs`: after a request with `art_types=0&art_types=24&page=1`, `new URLSearchParams(record.search).getAll('art_types')` is `['0', '24']`, and `query` is unchanged. The existing request-log test still passes.
-- [ ] 1.4 Describe `art_types` in "Fake Litres API" in `docs/development.md`: the values, how the filter combines with `art_groups`, the 422, and the log's `search`. Move its reader `curl` lines to the reader's new requests. Verify that the documented `curl` lines run as written against `npm run fake`.
+- [x] 1.3 Add `search`, the query string as sent, to each record of the fake's request log in `dev/fake-litres/server.mjs`, keeping `query` as it is (design §3). Verify with a test in `test/fake-litres.test.mjs`: after a request with `art_types=0&art_types=24&page=1`, `new URLSearchParams(record.search).getAll('art_types')` is `['0', '24']`, and `query` is unchanged. The existing request-log test still passes.
+- [x] 1.4 Describe `art_types` in "Fake Litres API" in `docs/development.md`: the values, how the filter combines with `art_groups`, the 422, and the log's `search`. Move its reader `curl` lines to the reader's new requests. Verify that the documented `curl` lines run as written against `npm run fake`.
 
 ## 2. The reader lists the two types
 

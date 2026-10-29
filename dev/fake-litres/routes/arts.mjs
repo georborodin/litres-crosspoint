@@ -1,6 +1,6 @@
 import { limitBelowPageSize, malformedCursor, pageWithCursor, pageWithoutPageSize, paramsInvalid } from '../errors.mjs';
 import { onSite } from '../sites.mjs';
-import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK_TYPES, readingState } from '../state.mjs';
+import { ARCHIVED, ART_TYPES, AUDIOBOOK, FINISHED, READING, TEXT_BOOK_TYPES, readingState } from '../state.mjs';
 
 // art_groups values: any book, text books (Litres' own format, PDF books and
 // EPUB books, as in production), audiobooks. The fake knows no others, so
@@ -102,8 +102,10 @@ function readInteger(name, text, { gt, ge, le }) {
 // Returns {page, pageSize, limit}, or null for a cursor request. The rules
 // come in production's order: each parameter's own bounds, then a cursor
 // sent with them, then the two not sent together, then a limit below the
-// page size. `limit` defaults to the page size.
-function pageNumberRequest(query) {
+// page size. `limit` defaults to the page size. `refused` holds the
+// error_descriptions entries of parameters production reads after these,
+// which join their own in one 422.
+function pageNumberRequest(query, refused) {
   if (!query.has('page') && !query.has('page_size')) return null;
   const values = {};
   const errors = [];
@@ -113,7 +115,7 @@ function pageNumberRequest(query) {
     if (error) errors.push(error);
     else values[name] = value;
   }
-  if (errors.length) throw paramsInvalid(errors);
+  if (errors.length) throw paramsInvalid([...errors, ...refused]);
   if (query.get('after') || query.get('before')) throw pageWithCursor();
   if (values.page === undefined || values.page_size === undefined) throw pageWithoutPageSize();
   const limit = values.limit ?? values.page_size;
@@ -142,15 +144,36 @@ function byPageNumber(ctx, matching, { page, pageSize, limit }) {
   };
 }
 
+// pydantic's words for a value that isn't one of production's art types.
+const ART_TYPES_MSG = `Input should be ${ART_TYPES.slice(0, -1).join(', ')} or ${ART_TYPES.at(-1)}`;
+
+// Production's art_types, repeated once per value: the art type numbers, and
+// the error_descriptions entry production gives for each value that isn't
+// one, by its index among the values.
+function readArtTypes(query) {
+  const types = [];
+  const errors = [];
+  query.getAll('art_types').forEach((text, i) => {
+    if (ART_TYPES.map(String).includes(text)) types.push(Number(text));
+    else errors.push({ loc: ['query', 'art_types', String(i)], msg: ART_TYPES_MSG, type: 'enum' });
+  });
+  return { types, errors };
+}
+
 // One page of a list of the signed-in user's books, as the request's site
-// names their persons.
+// names their persons. `art_types`, when sent, keeps only the books of those
+// types among the ones `art_groups` keeps. Production reads it after the
+// page-number parameters.
 function page(ctx, books) {
   const groups = ctx.query.getAll('art_groups');
   const filters = (groups.length ? groups : ['0']).map((g) => ART_GROUPS[g] || (() => false));
-  const numbered = pageNumberRequest(ctx.query);
+  const { types, errors } = readArtTypes(ctx.query);
+  const numbered = pageNumberRequest(ctx.query, errors);
+  if (errors.length) throw paramsInvalid(errors);
 
   // [position in the list, book] for every book the filter keeps.
-  const matching = books.map((book, i) => [i, book]).filter(([, book]) => filters.some((f) => f(book)));
+  const matching = books.map((book, i) => [i, book])
+    .filter(([, book]) => filters.some((f) => f(book)) && (!types.length || types.includes(book.art_type)));
   const { slice, next, previous } = numbered ? byPageNumber(ctx, matching, numbered) : byCursor(ctx, matching);
   return {
     data: slice.map(([, book]) => onSite(ctx.site, book)),
