@@ -32,9 +32,10 @@
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
 // A page of one of the reader's book lists (litres/device.json, browse.url
-// and browse.lists), as the reader asks for it: 16 books a page, and one
-// more, which tells whether the next page exists.
-const readerPage = (path, page) => `${path}?art_groups=1&page=${page}&page_size=16&limit=17`;
+// and browse.lists), as the reader asks for it: books in Litres' own format
+// and EPUB books, 16 a page, and one more, which tells whether the next page
+// exists.
+const readerPage = (path, page) => `${path}?art_types=0&art_types=24&page=${page}&page_size=16&limit=17`;
 
 // One of the reader's book lists: its first page with a session and without
 // one, and its second page with a session.
@@ -120,6 +121,18 @@ export const REQUESTS = [
     name: 'users.me.arts.page-zero',
     method: 'GET',
     path: '/users/me/arts?art_groups=1&limit=1&page=0&page_size=16',
+    session: true,
+    sideEffects: false,
+  },
+  // An art type production refuses since it takes art_types. Before, it
+  // ignored the parameter and answered 200, so a different status here
+  // means a host doesn't take it, and the reader lists every type there,
+  // audiobooks included. The reader's lists can't tell: a list of every
+  // type has the same shape as a list of two.
+  {
+    name: 'users.me.arts.unknown-art-type',
+    method: 'GET',
+    path: '/users/me/arts?art_types=maybe&limit=1',
     session: true,
     sideEffects: false,
   },
