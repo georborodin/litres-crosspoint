@@ -214,30 +214,31 @@ test('the registry covers the requests the plugin relies on', () => {
   assert.deepEqual(REQUESTS.map((r) => [r.name, r.method, r.path || 'from ' + r.resolve.list, r.session, r.sideEffects]), [
     ['users.me.signed-out', 'GET', '/users/me', false, false],
     ['users.me', 'GET', '/users/me', true, false],
-    ['users.me.arts', 'GET', '/users/me/arts?art_groups=1&page=1&page_size=16&limit=17', true, false],
-    ['users.me.arts.signed-out', 'GET', '/users/me/arts?art_groups=1&page=1&page_size=16&limit=17', false, false],
-    ['users.me.arts.page-2', 'GET', '/users/me/arts?art_groups=1&page=2&page_size=16&limit=17', true, false],
-    ['users.me.arts.in-progress', 'GET', '/users/me/arts/in-progress?art_groups=1&page=1&page_size=16&limit=17', true, false],
-    ['users.me.arts.in-progress.signed-out', 'GET', '/users/me/arts/in-progress?art_groups=1&page=1&page_size=16&limit=17', false, false],
-    ['users.me.arts.in-progress.page-2', 'GET', '/users/me/arts/in-progress?art_groups=1&page=2&page_size=16&limit=17', true, false],
-    ['users.me.arts.finished', 'GET', '/users/me/arts/finished?art_groups=1&page=1&page_size=16&limit=17', true, false],
-    ['users.me.arts.finished.signed-out', 'GET', '/users/me/arts/finished?art_groups=1&page=1&page_size=16&limit=17', false, false],
-    ['users.me.arts.finished.page-2', 'GET', '/users/me/arts/finished?art_groups=1&page=2&page_size=16&limit=17', true, false],
-    ['users.me.arts.archive', 'GET', '/users/me/arts/archive?art_groups=1&page=1&page_size=16&limit=17', true, false],
-    ['users.me.arts.archive.signed-out', 'GET', '/users/me/arts/archive?art_groups=1&page=1&page_size=16&limit=17', false, false],
-    ['users.me.arts.archive.page-2', 'GET', '/users/me/arts/archive?art_groups=1&page=2&page_size=16&limit=17', true, false],
+    ['users.me.arts', 'GET', '/users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, false],
+    ['users.me.arts.signed-out', 'GET', '/users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
+    ['users.me.arts.page-2', 'GET', '/users/me/arts?art_types=0&art_types=24&page=2&page_size=16&limit=17', true, false],
+    ['users.me.arts.in-progress', 'GET', '/users/me/arts/in-progress?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, false],
+    ['users.me.arts.in-progress.signed-out', 'GET', '/users/me/arts/in-progress?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
+    ['users.me.arts.in-progress.page-2', 'GET', '/users/me/arts/in-progress?art_types=0&art_types=24&page=2&page_size=16&limit=17', true, false],
+    ['users.me.arts.finished', 'GET', '/users/me/arts/finished?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, false],
+    ['users.me.arts.finished.signed-out', 'GET', '/users/me/arts/finished?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
+    ['users.me.arts.finished.page-2', 'GET', '/users/me/arts/finished?art_types=0&art_types=24&page=2&page_size=16&limit=17', true, false],
+    ['users.me.arts.archive', 'GET', '/users/me/arts/archive?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, false],
+    ['users.me.arts.archive.signed-out', 'GET', '/users/me/arts/archive?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
+    ['users.me.arts.archive.page-2', 'GET', '/users/me/arts/archive?art_types=0&art_types=24&page=2&page_size=16&limit=17', true, false],
     ['users.me.arts.page-zero', 'GET', '/users/me/arts?art_groups=1&limit=1&page=0&page_size=16', true, false],
+    ['users.me.arts.unknown-art-type', 'GET', '/users/me/arts?art_types=maybe&limit=1', true, false],
     ['users.me.arts.library', 'GET', '/users/me/arts?art_groups=1&limit=100', true, false],
     ['users.me.arts.archive.library', 'GET', '/users/me/arts/archive?art_groups=1&limit=100', true, false],
     ['users.me.arts.library.next-page', 'GET', 'from /users/me/arts?art_groups=1&limit=1', true, false],
     ['users.me.arts.in-progress.library', 'GET', '/users/me/arts/in-progress?art_groups=1&limit=100', true, false],
     ['users.me.arts.finished.library', 'GET', '/users/me/arts/finished?art_groups=1&limit=100', true, false],
-    ['arts.details', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', true, false],
-    ['arts.files.grouped', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', true, false],
-    ['arts.cover', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', false, false],
+    ['arts.details', 'GET', 'from /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, false],
+    ['arts.files.grouped', 'GET', 'from /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, false],
+    ['arts.cover', 'GET', 'from /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
     ['arts.files.link.unknown-file', 'GET', '/arts/files/2147483647/link?extension=epub', false, false],
-    ['arts.files.link.signed-out', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', false, false],
-    ['arts.files.link', 'GET', 'from /users/me/arts?art_groups=1&page=1&page_size=16&limit=17', true, true],
+    ['arts.files.link.signed-out', 'GET', 'from /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
+    ['arts.files.link', 'GET', 'from /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, true],
     ['auth.logout.signed-out', 'POST', '/auth/logout', false, false],
     ['oauth.authorize-device.unknown-client', 'POST', '/oauth/authorize-device', false, false],
     ['domains', 'GET', '/domains', false, false],
@@ -537,7 +538,7 @@ test('without a suitable book in production, arts.files.link fails before any li
     edit: (standin) => { for (const book of standin.state.library) book.is_drm = true; },
   });
   assert.equal(status, 1);
-  assert.match(output, /^arts\.files\.link +FAIL: no suitable book in production's \/users\/me\/arts\?art_groups=1&page=1&page_size=16&limit=17, so nothing else was sent/m);
+  assert.match(output, /^arts\.files\.link +FAIL: no suitable book in production's \/users\/me\/arts\?art_types=0&art_types=24&page=1&page_size=16&limit=17, so nothing else was sent/m);
   for (const fake of [target, local]) {
     assert.deepEqual(linkRequests(fake), []);
     assert.equal(totalDownloads(fake), 0);
@@ -551,7 +552,7 @@ test('an empty Recent list in production leaves arts.files.link.signed-out not c
     sid: (standin) => standin.sessions.issue({ ...standin.state.user, id: 1 }),
   });
   assert.equal(status, 0, output);
-  assert.match(output, /^arts\.files\.link\.signed-out +not compared: no book in production's \/users\/me\/arts\?art_groups=1&page=1&page_size=16&limit=17$/m);
+  assert.match(output, /^arts\.files\.link\.signed-out +not compared: no book in production's \/users\/me\/arts\?art_types=0&art_types=24&page=1&page_size=16&limit=17$/m);
   assert.match(output, /^1 requests: 0 match, 0 fail, 1 not compared$/m);
   assert.deepEqual([...linkRequests(target), ...linkRequests(local)], []);
 });
@@ -741,7 +742,7 @@ test('an empty Recent list in production leaves the details requests not compare
   });
   assert.equal(status, 0, output);
   for (const name of ['arts.details', 'arts.files.grouped']) {
-    assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +not compared: no book in production's /users/me/arts\\?art_groups=1&page=1&page_size=16&limit=17$`, 'm'));
+    assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +not compared: no book in production's /users/me/arts\\?art_types=0&art_types=24&page=1&page_size=16&limit=17$`, 'm'));
   }
   assert.match(output, /^2 requests: 0 match, 0 fail, 2 not compared$/m);
   assert.deepEqual([...detailRequests(target), ...detailRequests(local)], []);
@@ -824,7 +825,7 @@ test('a production Recent list without covers leaves arts.cover not compared, an
     edit: (standin) => { for (const book of standin.state.library) book.cover_url = null; },
   });
   assert.equal(status, 0, output);
-  assert.match(output, /^arts\.cover +not compared: no book with a cover in production's \/users\/me\/arts\?art_groups=1&page=1&page_size=16&limit=17$/m);
+  assert.match(output, /^arts\.cover +not compared: no book with a cover in production's \/users\/me\/arts\?art_types=0&art_types=24&page=1&page_size=16&limit=17$/m);
   assert.deepEqual(coverRequests(local), []);
 });
 
@@ -961,13 +962,53 @@ test('the reader\'s list requests are the ones device.json sends for pages 1 and
   }
 });
 
-test('the reader\'s pages match the fake, and both servers refuse page zero', async () => {
-  const names = [...Object.values(READER_LISTS).flatMap((n) => [n, n + '.signed-out', n + '.page-2']), 'users.me.arts.page-zero'];
+const READER_REQUESTS = Object.values(READER_LISTS).flatMap((n) => [n, n + '.signed-out', n + '.page-2']);
+
+test('the reader\'s pages match the fake, and both servers refuse page zero and an unknown art type', async () => {
+  const names = [...READER_REQUESTS, 'users.me.arts.page-zero', 'users.me.arts.unknown-art-type'];
   const { status, output } = await checkAgainstStandin({ names });
   assert.equal(status, 0, output);
   assert.match(output, /^users\.me\.arts\.page-2 +production 200 +fake 200 +match/m);
   assert.match(output, /^users\.me\.arts\.page-zero +production 422 +fake 422 +match/m);
+  assert.match(output, /^users\.me\.arts\.unknown-art-type +production 422 +fake 422 +match/m);
   assert.match(output, new RegExp(`^${names.length} requests: ${names.length} match, 0 fail`, 'm'));
+});
+
+test('production that ignores art_types fails the unknown art type, naming both statuses, while the reader\'s lists match', async () => {
+  const names = [...READER_REQUESTS, 'users.me.arts.unknown-art-type'];
+  const { status, output } = await checkAgainstStandin({
+    names,
+    // Production before it took art_types ignored the parameter.
+    edit: (standin) => {
+      const { handle } = standin.router;
+      standin.router.handle = (ctx, sessions) => {
+        ctx.query.delete('art_types');
+        return handle(ctx, sessions);
+      };
+    },
+  });
+  assert.equal(status, 1);
+  // A list of every type has the shape of a list of two, so only the refused value tells.
+  for (const name of READER_REQUESTS) {
+    assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +production (200|403) +fake (200|403) +match`, 'm'), name);
+  }
+  assert.match(output, /^users\.me\.arts\.unknown-art-type +production 200 +fake 422 +FAIL: different statuses/m);
+  assert.match(output, new RegExp(`^${names.length} requests: ${names.length - 1} match, 1 fail`, 'm'));
+});
+
+test('--site litres.pl with the unknown art type named checks litres.pl\'s API address with that request alone', async () => {
+  const name = 'users.me.arts.unknown-art-type';
+  assert.deepEqual(resolveRun({ site: 'litres.pl' }), { site: 'litres.pl', target: 'https://api.litres.pl/foundation/api' });
+  assert.deepEqual(selectRequests(REQUESTS, [name]).selected.map((r) => r.name), [name]);
+
+  const { status, output, target, local } = await checkAgainstStandin({ site: 'litres.pl', names: [name] });
+  assert.equal(status, 0, output);
+  assert.match(output, /^users\.me\.arts\.unknown-art-type +production 422 +fake 422 +match/m);
+  assert.match(output, /^1 requests: 1 match, 0 fail$/m);
+  for (const fake of [target, local]) {
+    assert.deepEqual(fake.requests.map((r) => [r.path, r.search, r.headers['client-host'], r.headers['session-id']]),
+      [['/foundation/api/users/me/arts', 'art_types=maybe&limit=1', 'litres.pl', fake.seededSession]]);
+  }
 });
 
 test('production that ignores page numbers fails page zero, naming both statuses', async () => {

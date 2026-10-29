@@ -810,19 +810,20 @@ to the fake:
 |---|---|
 | `users.me.signed-out` | `GET /users/me` without `Session-Id` |
 | `users.me` | `GET /users/me` with your session (the fake gets its seeded session) |
-| `users.me.arts` | `GET /users/me/arts?art_groups=1&page=1&page_size=16&limit=17`, the first page of the reader's Recent list, with your session |
+| `users.me.arts` | `GET /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17`, the first page of the reader's Recent list, with your session |
 | `users.me.arts.signed-out` | the same without `Session-Id` |
 | `users.me.arts.page-2` | the same with `page=2`, with your session |
-| `users.me.arts.in-progress` | `GET /users/me/arts/in-progress?art_groups=1&page=1&page_size=16&limit=17`, the first page of the reader's Reading now list, with your session |
+| `users.me.arts.in-progress` | `GET /users/me/arts/in-progress?art_types=0&art_types=24&page=1&page_size=16&limit=17`, the first page of the reader's Reading now list, with your session |
 | `users.me.arts.in-progress.signed-out` | the same without `Session-Id` |
 | `users.me.arts.in-progress.page-2` | the same with `page=2`, with your session |
-| `users.me.arts.finished` | `GET /users/me/arts/finished?art_groups=1&page=1&page_size=16&limit=17`, the first page of the reader's Finished list, with your session |
+| `users.me.arts.finished` | `GET /users/me/arts/finished?art_types=0&art_types=24&page=1&page_size=16&limit=17`, the first page of the reader's Finished list, with your session |
 | `users.me.arts.finished.signed-out` | the same without `Session-Id` |
 | `users.me.arts.finished.page-2` | the same with `page=2`, with your session |
-| `users.me.arts.archive` | `GET /users/me/arts/archive?art_groups=1&page=1&page_size=16&limit=17`, the first page of the reader's Archive list, with your session |
+| `users.me.arts.archive` | `GET /users/me/arts/archive?art_types=0&art_types=24&page=1&page_size=16&limit=17`, the first page of the reader's Archive list, with your session |
 | `users.me.arts.archive.signed-out` | the same without `Session-Id` |
 | `users.me.arts.archive.page-2` | the same with `page=2`, with your session |
 | `users.me.arts.page-zero` | `GET /users/me/arts?art_groups=1&limit=1&page=0&page_size=16`, a page number Litres refuses, with your session |
+| `users.me.arts.unknown-art-type` | `GET /users/me/arts?art_types=maybe&limit=1`, an art type Litres refuses, with your session |
 | `users.me.arts.library` | `GET /users/me/arts?art_groups=1&limit=100`, a page of the web UI card's library, with your session |
 | `users.me.arts.archive.library` | `GET /users/me/arts/archive?art_groups=1&limit=100`, a page of the card's library from the archive, with your session |
 | `users.me.arts.library.next-page` | the card's "my books" page from the `after` cursor of each server's own first page, with your session |
@@ -849,17 +850,39 @@ your Recent list is empty, the request is reported as not compared, and doesn't 
 run.
 
 The reader's requests are the ones `litres/device.json` sends for pages 1 and 2, and a test
-keeps them so. A list's page 2 holds the books after the first 16. When one of your lists
-holds 16 text books or fewer, its page 2 is empty in production, and the fake's books there
-are counted as not compared. The fake's Reading now, Finished and Archive hold fewer than
-16 text books, so when yours hold more, it's production's books on page 2 that are counted.
+keeps them so. They ask for books in Litres' own format and EPUB books,
+`art_types=0&art_types=24`. A list's page 2 holds the books after the first 16. When one of
+your lists holds 16 books of those types or fewer, its page 2 is empty in production, and the
+fake's books there are counted as not compared. The fake's Reading now, Finished and Archive
+hold fewer than 16, so when yours hold more, it's production's books on page 2 that are
+counted.
 
 `users.me.arts.page-zero` asks for page 0, which Litres refuses with 422 since it pages
 the lists by page number, and so does the fake. When production answers it with 200
 instead, Litres ignores page numbers again, and on the reader every page of a list shows
 its first books. Until Litres pages by page number again, point the reader's four lists in
-`litres/device.json` back at `?art_groups=1&limit=16`, which shows each list's first 16
-books with no next page.
+`litres/device.json` back at `?art_types=0&art_types=24&limit=16`, which shows each list's
+first 16 books with no next page.
+
+`users.me.arts.unknown-art-type` asks for an art type that doesn't exist, `maybe`. A host
+that takes `art_types`, the filter the reader's lists use to leave PDF books out, refuses
+it with 422, and so does the fake. When production answers it with 200 instead, that host
+ignores `art_types`, and the reader there lists every type of book, audiobooks and PDF
+books included, none of which it can download. The reader's own list requests can't show
+it, because a list of every type has the same shape as a list of two. Until production
+takes `art_types` again, put `art_groups=1` back in place of `art_types=0&art_types=24` in
+the four list URLs in `litres/device.json`, which lists text books again, PDF books among
+them. The reader has one URL per list for every site, so each of the six API hosts has to
+take `art_types`. Check each in turn (see "A Litres site"):
+
+```bash
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site www.litres.ru users.me.arts.unknown-art-type
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.com users.me.arts.unknown-art-type
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.pl users.me.arts.unknown-art-type
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.az users.me.arts.unknown-art-type
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.uz users.me.arts.unknown-art-type
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres-tr.com users.me.arts.unknown-art-type
+```
 
 `users.me.arts.library.next-page` needs a cursor, so the check first asks each server for
 "my books" one text book at a time (`limit=1`), and takes the `after` cursor from that
@@ -905,6 +928,7 @@ users.me.arts.archive                  production 200  fake 200  match (8 key pa
 users.me.arts.archive.signed-out       production 403  fake 403  match (5 key paths compared)
 users.me.arts.archive.page-2           production 200  fake 200  match (8 key paths compared)
 users.me.arts.page-zero                production 422  fake 422  match (12 key paths compared)
+users.me.arts.unknown-art-type         production 422  fake 422  match (12 key paths compared)
 users.me.arts.library                  production 200  fake 200  match (143 key paths compared)
 users.me.arts.archive.library          production 200  fake 200  match (8 key paths compared)
     not compared: 135 key paths below lists production returned empty
@@ -921,7 +945,7 @@ auth.logout.signed-out                 production 403  fake 403  match (5 key pa
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
 domains                                production 200  fake 200  match (10 key paths compared)
     6 of 6 of the plugin's sites listed
-28 requests: 27 match, 1 fail
+29 requests: 28 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
