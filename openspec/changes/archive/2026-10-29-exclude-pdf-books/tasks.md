@@ -74,7 +74,7 @@ Three tasks talk to production, all the developer's to run: 5.3 checks that ever
 
 ## Workflow follow-up
 
-- Open a PR for the implementation. It lands only after 5.3 passes on all six hosts.
+- Open a PR for the implementation. It lands only after 5.3 passes on all six hosts, which it did on 2026-10-29.
 - After a rebase, check that `main` hasn't already taken 0.10.0 in `litres/manifest.json`.
-- On archiving, update the Purpose of `openspec/specs/reader-catalog/spec.md`, which says the four lists hold the user's text books. Deltas can't change a Purpose.
+- On archiving, update the Purpose of `openspec/specs/reader-catalog/spec.md`, which said the four lists hold the user's text books. Deltas can't change a Purpose. Done with the sync of the main specs.
 - `add-not-started-list` and `add-reader-search` plan their reader requests on these URLs. Their new requests carry `art_types=0&art_types=24` too.
