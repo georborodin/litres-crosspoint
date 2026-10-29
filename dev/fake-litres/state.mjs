@@ -109,6 +109,9 @@ export const PDF_BOOK = 4;
 export const EPUB_BOOK = 24;
 // The art_type values Litres lists as text books (art_groups=1).
 export const TEXT_BOOK_TYPES = [TEXT_BOOK, PDF_BOOK, EPUB_BOOK];
+// Every art_type number production knows, the values art_types takes. The
+// fake's books have only the four above.
+export const ART_TYPES = [0, 1, 4, 10, 11, 12, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 28];
 
 // Reading states. In the fake, an archived book is neither being read nor
 // finished.

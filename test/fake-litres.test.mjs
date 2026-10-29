@@ -192,3 +192,14 @@ test('the request log records method, path, query and headers', async () => {
     assert.equal(fake.requests.length, 0);
   });
 });
+
+test('the request log keeps every value of a repeated parameter in search, and query as before', async () => {
+  await withFake(async (fake) => {
+    await get(fake, '/users/me/arts?art_types=0&art_types=24&page=1', { 'Session-Id': fake.seededSession });
+    const [entry] = fake.requests;
+    assert.equal(entry.search, 'art_types=0&art_types=24&page=1');
+    assert.deepEqual(new URLSearchParams(entry.search).getAll('art_types'), ['0', '24']);
+    // query keeps one value for each parameter, the last.
+    assert.deepEqual(entry.query, { art_types: '24', page: '1' });
+  });
+});

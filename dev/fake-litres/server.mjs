@@ -54,10 +54,14 @@ export function createFakeLitres({
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const url = new URL(req.url, 'http://fake.invalid');
+    // `query` holds the last value of each parameter, and `search` the query
+    // string as sent, without its `?`, for every value of a repeated one.
+    const queryAt = req.url.indexOf('?');
     requests.push({
       method: req.method,
       path: url.pathname,
       query: Object.fromEntries(url.searchParams),
+      search: queryAt === -1 ? '' : req.url.slice(queryAt + 1),
       headers: { ...req.headers },
     });
 
