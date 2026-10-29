@@ -3,9 +3,7 @@
 ## Purpose
 
 Runs the plugin on the CrossPoint simulator, built from the firmware the repository's checks are pinned to: by hand in a window, against the fake API or production, and as a scripted headless check of the device scenarios.
-
 ## Requirements
-
 ### Requirement: Simulator built from pinned sources
 A setup command SHALL build the CrossPoint simulator from the firmware commit the `device.json` checker is pinned to and from a pinned simulator commit. It SHALL keep the sources and the build outside the repository, and apply the fixes those pinned sources need to build and to run headless.
 
@@ -153,3 +151,15 @@ The scripted check SHALL start with no site choice kept on the simulated SD card
 #### Scenario: Reader after the switch
 - **WHEN** the reader opens its lists after the switch
 - **THEN** that step passes only when its Recent request carries `Client-Host: litres.pl`
+
+### Requirement: The reader's book types in the scripted check
+The scripted check's reader-lists step SHALL pass only when each list request the reader sends carries `art_types=0` and `art_types=24`, in that order, and no `art_groups`, as `litres/device.json` asks for them.
+
+#### Scenario: Lists filtered to the two types
+- **WHEN** the check opens Recent, pages it to page 2 and back, and opens each other list
+- **THEN** that step passes only when every one of those requests carries both `art_types` values, 0 first, and no `art_groups`
+
+#### Scenario: Lists asked for text books
+- **WHEN** the check runs with a plugin copy whose `device.json` still asks for its lists with `art_groups=1`
+- **THEN** the reader-lists step fails, naming the lists that were asked for without the two types
+
