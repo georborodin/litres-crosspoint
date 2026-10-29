@@ -350,14 +350,24 @@ const readerLists = {
     const sim = simulator('2-reader-lists', [...TO_PLUGIN, ...keys, `${at}:QUIT`],
       [[6500, '2-reader-picker.bmp'], [8800, '2-reader-list.bmp'], [11300, '2-reader-page-2.bmp']]);
     await sim.exited;
+    // Each list asks for books in Litres' own format and EPUB books alone, as
+    // device.json does: both art_types values, read from the log's search,
+    // 0 first, and no art_groups.
+    const twoTypes = (r) => {
+      const query = new URLSearchParams(r.search);
+      return JSON.stringify(query.getAll('art_types')) === '["0","24"]' && !query.has('art_groups');
+    };
+    const untyped = LISTS.filter(([, endpoint]) => listsSent().some((r) => r.path === api(endpoint) && !twoTypes(r)));
+    check(untyped.length === 0, `the reader asked for ${untyped.map(([title]) => title).join(', ')} ` +
+      'without the two book types, art_types=0&art_types=24 and no art_groups');
     // Each page by its number, 16 books a page and one more, with the session.
-    const asked = (endpoint, page) => [api(endpoint), '1', page, '16', '17', sid];
+    const asked = (endpoint, page) => [api(endpoint), page, '16', '17', sid];
     const opened = listsSent()
-      .map((r) => [r.path, r.query.art_groups, r.query.page, r.query.page_size, r.query.limit, r.headers['session-id']]);
+      .map((r) => [r.path, r.query.page, r.query.page_size, r.query.limit, r.headers['session-id']]);
     const expected = [asked(LISTS[0][1], '1'), asked(LISTS[0][1], '2'), asked(LISTS[0][1], '1'),
       ...LISTS.slice(1).map(([, endpoint]) => asked(endpoint, '1'))];
     check(JSON.stringify(opened) === JSON.stringify(expected),
-      `the reader requested ${opened.length ? opened.map(([p, , page]) => `${p} ${page ? 'page ' + page : 'without a page number'}`).join(', ') : 'no list'}, ` +
+      `the reader requested ${opened.length ? opened.map(([p, page]) => `${p} ${page ? 'page ' + page : 'without a page number'}`).join(', ') : 'no list'}, ` +
       'not Recent\'s pages 1, 2 and 1, then each other list\'s page 1, by page number with its session');
     // Before any site is chosen, the reader sends litres.ru's.
     check(listsSent().every((r) => r.headers['client-host'] === 'www.litres.ru'),
@@ -391,7 +401,7 @@ const readerDownload = {
     check(sid, 'no session is stored');
     // The first book in Recent, as the fake serves it, and the name the reader
     // gives its file.
-    const recent = await (await fetch(fake.baseUrl + '/users/me/arts?art_groups=1&page=1&page_size=16&limit=17', {
+    const recent = await (await fetch(fake.baseUrl + '/users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', {
       headers: { 'Session-Id': sid },
     })).json();
     const book = fake.state.library.find((b) => b.id === recent.payload.data[0].id);
