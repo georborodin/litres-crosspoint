@@ -18,7 +18,9 @@ details, and sends any book you choose to the reader.
   You never type your Litres password into the plugin, so it works however you sign in to
   Litres, including with VK ID, Yandex ID or Sber ID.
 - On the reader, shows your text books in four lists: **Recent**, **Reading now**,
-  **Finished** and **Archive**, 16 books a page. Audiobooks aren't listed.
+  **Finished** and **Archive**, 16 books a page. The lists hold books in Litres' own format
+  and EPUB books, the two kinds Litres delivers as EPUB files, so audiobooks and PDF books
+  aren't listed.
 - Selecting a book downloads it as an EPUB file into the `/Litres` folder on the SD card.
 - On the plugin's card in the CrossPoint web UI, shows who is signed in and lets you sign
   in, sign out and choose your Litres site.
@@ -88,6 +90,11 @@ Once you're signed in, opening the plugin offers four lists of your text books:
 - **Archive**: the books you moved to the archive on Litres, the most recently archived
   first.
 
+The lists hold your books in Litres' own format and your EPUB books, the two kinds Litres
+delivers as EPUB files. PDF books and audiobooks aren't listed on the reader. The web UI
+card's library lists your PDF books too, marked **Not available as EPUB** (see
+[Books the card can't send](#books-the-card-cant-send)).
+
 Each list shows 16 books a page. While more books follow, **Next Page** comes after them,
 and from the second page on, **Previous Page** comes before them. Back from a list returns
 to the four lists.
@@ -127,8 +134,8 @@ signed in.
 ## Your whole library in the web UI
 
 The reader's lists show 16 books a page and can't search. The Litres card in the
-CrossPoint web UI lists all your text books on one page instead, archived ones included,
-searches them, and sends any of them to the reader.
+CrossPoint web UI lists all your text books on one page instead, PDF books and archived ones
+included, searches them, and sends the ones it can to the reader.
 
 1. On the reader, open **File Transfer**, then open the CrossPoint web UI in your browser at
    the address the reader shows. The Litres card is on the **Settings** page.
@@ -240,8 +247,6 @@ The books themselves read fine with the reader's built-in fonts.
 
 - The reader has no search. The web UI card searches all your books (see
   [Your whole library in the web UI](#your-whole-library-in-the-web-ui)).
-- PDF books appear in the lists, because Litres counts them as text books, but they can't
-  be downloaded as EPUB. Selecting one uses up one of its downloads and then fails.
 - DRM-protected books appear in the lists but can't be downloaded: selecting one says
   "Download failed".
 - The reader refuses the file name of a title with two or more dots in a row, such as

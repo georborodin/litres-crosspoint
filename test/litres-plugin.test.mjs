@@ -542,7 +542,7 @@ test('saving an address writes config.json, signs out, and later sign-ins go the
       assert.equal(other.sessions.lookup(JSON.parse(card.session()).sid), other.state.user);
       // The reader goes to the new address too.
       assert.equal((await reader(card.sd).browse({ list: 0 })).request.url,
-        other.baseUrl + '/users/me/arts?art_groups=1&page=1&page_size=16&limit=17');
+        other.baseUrl + '/users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17');
     }, { sid: (fake) => fake.seededSession, hash: '#litres-dev' });
   });
 });
