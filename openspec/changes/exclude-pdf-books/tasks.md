@@ -24,7 +24,7 @@ Three tasks talk to production, all the developer's to run: 5.3 checks that ever
 
 ## 2. The reader lists the two types
 
-- [ ] 2.1 Change the four list URLs in `litres/device.json` to `?art_types=0&art_types=24&page={page}&page_size=16&limit={limit}` (design §1). In `test/litres-device-json.test.mjs`, the books a list shows become the two types instead of `TEXT_BOOK_TYPES`. Add a helper that moves the generated PDF book into a list, as `moveGenerated` moves text books. Verify with tests in that file:
+- [x] 2.1 Change the four list URLs in `litres/device.json` to `?art_types=0&art_types=24&page={page}&page_size=16&limit={limit}` (design §1). In `test/litres-device-json.test.mjs`, the books a list shows become the two types instead of `TEXT_BOOK_TYPES`. Add a helper that moves the generated PDF book into a list, as `moveGenerated` moves text books. Verify with tests in that file:
   - each list's page 1 requests `art_types=0&art_types=24&page=1&page_size=16&limit=17`, with no `art_groups`, with the session and `Client-Host`, and `reader.issues` is empty;
   - with generated books, and the PDF book moved to the top of each list in turn, each list's pages, concatenated, are its books of the two types in order, each once, and the PDF book is on none;
   - with the PDF book among Recent's first 16, page 1 holds 16 books of the two types and page 2 starts right after page 1's last;
@@ -33,7 +33,7 @@ Three tasks talk to production, all the developer's to run: 5.3 checks that ever
   - every list URL's `art_types` values equal `EPUB_TYPES` in `litres/plugin.js`, read from its source as the contract-check tests read `SITES`;
   - `device.json` stays under the reader's 8 KB limit;
   - every other test in the file passes, the downloads included.
-- [ ] 2.2 Update `litres/README.md` (design §6) and bump `litres/manifest.json` to 0.10.0. Verify with tests in `test/manifest.test.mjs`:
+- [x] 2.2 Update `litres/README.md` (design §6) and bump `litres/manifest.json` to 0.10.0. Verify with tests in `test/manifest.test.mjs`:
   - "What it does" and "Your books" say the reader's lists hold books in Litres' own format and EPUB books, and that PDF books and audiobooks aren't listed;
   - "Your books" says the web UI card lists PDF books, marked "Not available as EPUB";
   - "Known gaps" names the missing search and DRM-protected books, and doesn't mention PDF books;
