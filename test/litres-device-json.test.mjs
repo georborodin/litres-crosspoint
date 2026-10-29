@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { PLACEHOLDER_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
-import { ARCHIVED, AUDIOBOOK, FINISHED, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
+import { ARCHIVED, AUDIOBOOK, EPUB_BOOK, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, readingState } from '../dev/fake-litres/state.mjs';
 import { createReader, parseManifest } from './harness/device-json.mjs';
 import { LIBRARY_MARKER, MAX_MANIFEST_SIZE, MAX_PAGE_SIZE, MAX_TOKEN_FILE_SIZE } from './harness/firmware.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
@@ -44,14 +44,14 @@ function inState(state, wanted) {
   return state.library.filter((b) => readingState(state, b).state === wanted).sort((a, b) => at(b).localeCompare(at(a)));
 }
 
-// The reader's four lists: what each requests, and the seeded user's books it
-// holds, in its order.
+// The reader's four lists: what each requests, the seeded user's books it
+// holds, in its order, and the reading state that puts a generated book in it.
 const PRODUCTION_API = 'https://api.litres.ru/foundation/api';
 const LISTS = [
-  { title: 'Recent', path: '/users/me/arts', books: (state) => state.library.filter((b) => readingState(state, b).state !== ARCHIVED) },
-  { title: 'Reading now', path: '/users/me/arts/in-progress', books: (state) => inState(state, READING) },
-  { title: 'Finished', path: '/users/me/arts/finished', books: (state) => inState(state, FINISHED) },
-  { title: 'Archive', path: '/users/me/arts/archive', books: (state) => inState(state, ARCHIVED) },
+  { title: 'Recent', path: '/users/me/arts', books: (state) => state.library.filter((b) => readingState(state, b).state !== ARCHIVED), state: NOT_STARTED },
+  { title: 'Reading now', path: '/users/me/arts/in-progress', books: (state) => inState(state, READING), state: READING },
+  { title: 'Finished', path: '/users/me/arts/finished', books: (state) => inState(state, FINISHED), state: FINISHED },
+  { title: 'Archive', path: '/users/me/arts/archive', books: (state) => inState(state, ARCHIVED), state: ARCHIVED },
 ];
 
 // --- Settings ----------------------------------------------------------------
@@ -147,8 +147,9 @@ test('a server that refuses the client fails the sign-in', async () => {
 // The item the reader shows for a book. Its id is the book's file, for the download,
 // and empty for a book without one.
 const item = (b) => ({ title: b.title, author: b.persons[0].full_name, id: String(b.release_file_id ?? ''), url: '' });
-// The books art_groups=1 lists: Litres' own format, PDF books and EPUB books.
-const isText = (b) => TEXT_BOOK_TYPES.includes(b.art_type);
+// The books the reader lists: Litres' own format and EPUB books.
+const READER_TYPES = [TEXT_BOOK, EPUB_BOOK];
+const isShown = (b) => READER_TYPES.includes(b.art_type);
 
 test('signed in, the reader offers Recent, Reading now, Finished and Archive, and sends nothing yet', async () => {
   await withReader(async ({ fake, sd, reader }) => {
@@ -169,38 +170,39 @@ test('signed out, opening the plugin goes straight to sign-in', async () => {
 });
 
 for (const [i, list] of LISTS.entries()) {
-  test(`${list.title} asks for its first page by number and shows its first text books, with titles and authors`, async () => {
+  test(`${list.title} asks for its first page by number and shows its first books of the two types, with titles and authors`, async () => {
     await withReader(async ({ fake, sd, reader }) => {
       signedIn(sd, fake.seededSession);
       fake.clearRequests();
       const page = await reader.browse({ list: i });
       assert.equal(page.state, 'browsing');
-      // 16 books a page, and one more, which tells whether page 2 exists.
-      assert.equal(page.request.url, `${PRODUCTION_API}${list.path}?art_groups=1&page=1&page_size=16&limit=17`);
+      // Litres' own format and EPUB books, 16 a page, and one more, which
+      // tells whether page 2 exists.
+      assert.equal(page.request.url, `${PRODUCTION_API}${list.path}?art_types=0&art_types=24&page=1&page_size=16&limit=17`);
       assert.deepEqual(page.request.headers, [['Session-Id', fake.seededSession], ['Client-Host', 'www.litres.ru']]);
-      assert.deepEqual(fake.requests.map((r) => [r.path, r.query]),
-        [[`/foundation/api${list.path}`, { art_groups: '1', page: '1', page_size: '16', limit: '17' }]]);
+      assert.deepEqual(fake.requests.map((r) => [r.path, r.search]),
+        [[`/foundation/api${list.path}`, 'art_types=0&art_types=24&page=1&page_size=16&limit=17']]);
+      assert.equal(fake.requests[0].query.art_groups, undefined);
 
-      const books = list.books(fake.state);
-      const text = books.filter((b) => b.art_type === TEXT_BOOK);
-      assert.ok(text.length > 0);
-      assert.deepEqual(page.items, text.slice(0, 16).map(item));
-      assert.equal(page.hasMore, text.length > 16);
+      const shown = list.books(fake.state).filter(isShown);
+      assert.ok(shown.length > 0);
+      assert.deepEqual(page.items, shown.slice(0, 16).map(item));
+      assert.equal(page.hasMore, shown.length > 16);
       assert.deepEqual(reader.issues, []);
     });
   });
 }
 
-test('Recent shows its 16 most recently acquired text books and a next page, and page 2 the rest and none', async () => {
+test('Recent shows its 16 most recently acquired books of the two types and a next page, and page 2 the rest and none', async () => {
   await withReader(async ({ fake, sd, reader }) => {
     signedIn(sd, fake.seededSession);
-    const recent = LISTS[0].books(fake.state).filter((b) => b.art_type === TEXT_BOOK);
-    assert.ok(recent.length > 16 && recent.length <= 32, recent.length + ' text books');
+    const recent = LISTS[0].books(fake.state).filter(isShown);
+    assert.ok(recent.length > 16 && recent.length <= 32, recent.length + ' books of the two types');
     const first = await reader.browse({ list: 0 });
     assert.deepEqual(first.items, recent.slice(0, 16).map(item));
     assert.equal(first.hasMore, true);
     const second = await reader.browse({ list: 0, page: 2 });
-    assert.equal(second.request.url, `${PRODUCTION_API}/users/me/arts?art_groups=1&page=2&page_size=16&limit=17`);
+    assert.equal(second.request.url, `${PRODUCTION_API}/users/me/arts?art_types=0&art_types=24&page=2&page_size=16&limit=17`);
     assert.deepEqual(second.items, recent.slice(16).map(item));
     assert.equal(second.hasMore, false);
     // Page 1 again, as the reader's previous page asks for it.
@@ -222,33 +224,80 @@ function moveGenerated(fake, count, state) {
   });
 }
 
-test('every list\'s pages, one after another, hold each of its text books once, in its order', async () => {
+// Moves the generated PDF book to the top of `list`: the most recently
+// acquired book in Recent, and read or archived after every seeded book in
+// the others. Returns the book.
+function movePdf(fake, list) {
+  const { state } = fake;
+  const pdf = state.library.find((b) => b.art_type === PDF_BOOK);
+  if (list.state === NOT_STARTED) {
+    state.library.splice(state.library.indexOf(pdf), 1);
+    state.library.unshift(pdf);
+  }
+  state.readingStates.set(pdf.id, { state: list.state, at: list.state === NOT_STARTED ? null : '2026-10-01T00:00:00' });
+  assert.equal(list.books(state)[0], pdf, list.title);
+  return pdf;
+}
+
+// Every page of the reader's list `i`, one after another. Each page but the
+// last holds 16 books.
+async function allPages(reader, i, title) {
+  const shown = [];
+  for (let number = 1; ; number++) {
+    const page = await reader.browse({ list: i, page: number });
+    assert.equal(page.state, 'browsing');
+    assert.ok(page.items.length === 16 || !page.hasMore, `${title} page ${number}`);
+    shown.push(...page.items);
+    if (!page.hasMore) return shown;
+  }
+}
+
+test('every list\'s pages, one after another, hold each of its books of the two types once, in its order, and the PDF book on none', async () => {
   await withReader(async ({ fake, sd, reader }) => {
     signedIn(sd, fake.seededSession);
     moveGenerated(fake, 30, READING);
     moveGenerated(fake, 30, FINISHED);
     moveGenerated(fake, 30, ARCHIVED);
+    // The PDF book at the top of each list in turn.
     for (const [i, list] of LISTS.entries()) {
-      const text = list.books(fake.state).filter(isText);
-      assert.ok(text.length > 32, `${list.title}: ${text.length} text books`);
-      const shown = [];
-      for (let number = 1; ; number++) {
-        const page = await reader.browse({ list: i, page: number });
-        assert.equal(page.state, 'browsing');
-        assert.ok(page.items.length === 16 || !page.hasMore, `${list.title} page ${number}`);
-        shown.push(...page.items);
-        if (!page.hasMore) break;
-      }
-      assert.deepEqual(shown, text.map(item), list.title);
+      const pdf = movePdf(fake, list);
+      const books = list.books(fake.state).filter(isShown);
+      assert.ok(books.length > 32, `${list.title}: ${books.length} books of the two types`);
+      const shown = await allPages(reader, i, list.title);
+      assert.deepEqual(shown, books.map(item), list.title);
+      assert.ok(!shown.some((it) => it.id === String(pdf.release_file_id)), list.title);
     }
     assert.deepEqual(reader.issues, []);
   }, { generatedBooks: 150 });
 });
 
-test('a list of exactly 16 text books has no next page, and one of 17 a page 2 of one book', async () => {
+test('with the PDF book among Recent\'s first 16, page 1 still holds 16 books of the two types, and page 2 starts after its last', async () => {
   await withReader(async ({ fake, sd, reader }) => {
     signedIn(sd, fake.seededSession);
-    const reading = () => LISTS[1].books(fake.state).filter(isText);
+    movePdf(fake, LISTS[0]);
+    const recent = LISTS[0].books(fake.state).filter(isShown);
+    const first = await reader.browse({ list: 0 });
+    assert.deepEqual(first.items, recent.slice(0, 16).map(item));
+    assert.equal(first.hasMore, true);
+    const second = await reader.browse({ list: 0, page: 2 });
+    assert.deepEqual(second.items[0], item(recent[16]));
+    assert.deepEqual(reader.issues, []);
+  }, { generatedBooks: 8 });
+});
+
+test('the generated EPUB book is listed', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const epub = fake.state.library.find((b) => b.art_type === EPUB_BOOK);
+    assert.ok((await allPages(reader, 0, 'Recent')).some((it) => it.id === String(epub.release_file_id)));
+    assert.deepEqual(reader.issues, []);
+  }, { generatedBooks: 8 });
+});
+
+test('a list of exactly 16 books of the two types has no next page, and one of 17 a page 2 of one book', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const reading = () => LISTS[1].books(fake.state).filter(isShown);
     moveGenerated(fake, 16 - reading().length, READING);
     assert.equal(reading().length, 16);
     const full = await reader.browse({ list: 1 });
@@ -277,6 +326,21 @@ test('every list asks for as many books a page as the reader shows', () => {
     assert.equal(query.get('page_size'), String(device.browse.page_size), url);
     assert.equal(query.get('page'), '{page}', url);
     assert.equal(query.get('limit'), '{limit}', url);
+  }
+});
+
+test('every list asks for the book types the web UI card can send, and no art group', () => {
+  // EPUB_TYPES, as litres/plugin.js declares it.
+  const declared = /const EPUB_TYPES = (\[[^\]]*\]);/.exec(readFileSync(new URL('../litres/plugin.js', import.meta.url), 'utf8'))[1];
+  const epubTypes = new Function('return ' + declared)();
+  assert.deepEqual(epubTypes, READER_TYPES);
+  const device = JSON.parse(MANIFEST);
+  const urls = [device.browse.url, ...device.browse.lists.map((list) => list.url).filter(Boolean)];
+  assert.equal(urls.length, 4);
+  for (const url of urls) {
+    const query = new URL(url.replace('{cfg.api}', 'https://api.invalid')).searchParams;
+    assert.deepEqual(query.getAll('art_types'), epubTypes.map(String), url);
+    assert.equal(query.has('art_groups'), false, url);
   }
 });
 

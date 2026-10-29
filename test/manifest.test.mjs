@@ -6,6 +6,13 @@ import { LIBRARY_MARKER } from './harness/firmware.mjs';
 
 const root = new URL('../', import.meta.url);
 
+// A README section, from its heading to the next of its level, on one line.
+function section(readme, heading) {
+  const start = readme.indexOf(heading + '\n');
+  assert.ok(start >= 0, 'the README has ' + heading);
+  return readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
+}
+
 // The same contract sd-plugins checks for every plugin it ships.
 test('litres/manifest.json satisfies the sd-plugins manifest contract', async () => {
   const manifest = JSON.parse(await readFile(new URL('litres/manifest.json', root), 'utf8'));
@@ -35,8 +42,26 @@ test('litres/README.md names the reader\'s lists, the download folder and file n
   assert.ok(readme.includes('`' + device.download.dest_dir + '`'), 'the README names ' + device.download.dest_dir);
   const example = device.download.filename.replace('{author}', 'Leo Tolstoy').replace('{title}', 'War and Peace');
   assert.ok(readme.includes(example), 'the README shows a file name like ' + example);
-  assert.match(readme, /PDF books/);
-  assert.match(readme, /DRM-protected books/);
+  // The lists leave PDF books out, so the known gaps don't name them.
+  const gaps = section(readme, '## Known gaps');
+  assert.match(gaps, /The reader has no search\./);
+  assert.match(gaps, /DRM-protected books/);
+  assert.doesNotMatch(gaps, /PDF/);
+});
+
+// The README says which books the reader's lists hold: the two kinds Litres
+// delivers as EPUB, without PDF books and audiobooks, which the web UI card's
+// library still lists.
+test('litres/README.md says the reader lists books in Litres\' own format and EPUB books, and the card PDF books too', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  for (const heading of ['## What it does', '## Your books']) {
+    const text = section(readme, heading);
+    assert.ok(text.includes('books in Litres\' own format') && text.includes('EPUB books'), heading + ': ' + text);
+    assert.ok(text.includes('audiobooks and PDF books aren\'t listed') || text.includes('PDF books and audiobooks aren\'t listed'),
+      heading + ': ' + text);
+  }
+  assert.ok(section(readme, '## Your books').includes('The web UI card\'s library lists your PDF books too, marked **Not available as EPUB**'));
+  assert.ok(section(readme, '## Your whole library in the web UI').includes('PDF books and archived ones included'));
 });
 
 // The README says how the reader's lists page: as many books a page as
