@@ -3,9 +3,7 @@
 ## Purpose
 
 Lets the user download their Litres books to the reader as EPUB files, straight from the reader's book lists, without using up a book's limited downloads on anything but a download the user asked for.
-
 ## Requirements
-
 ### Requirement: Download on select
 Selecting a book in any of the reader's lists SHALL download it as an EPUB file into the `/Litres` folder on the SD card, creating the folder when it is missing. The reader SHALL say when the download has finished.
 
@@ -81,11 +79,11 @@ The plugin's README SHALL say where downloaded books go and how they are named, 
 - **THEN** it names the `/Litres` folder and the file name pattern, says that the author's name follows the chosen Litres site, says that each download uses one of the book's limited downloads, and says how to get Cyrillic titles to show
 
 ### Requirement: Known gaps in the README
-The README SHALL list what the reader can't do: it has no search, PDF books are listed but can't be downloaded as EPUB and trying uses up one of their downloads, and DRM-protected books are listed but can't be downloaded.
+The README SHALL list what the reader can't do: it has no search, and DRM-protected books are listed but can't be downloaded. The known gaps SHALL NOT name PDF books, which the lists leave out.
 
 #### Scenario: Reading the known gaps
 - **WHEN** a user reads the README's known gaps
-- **THEN** they learn about the missing search, PDF books and DRM-protected books, and read of no limit on the number of books a list shows
+- **THEN** they learn about the missing search and DRM-protected books, and read nothing about PDF books in the lists and of no limit on the number of books a list shows
 
 ### Requirement: Downloaded books in the Library
 A book downloaded on the reader SHALL show in CrossPoint's Library the next time the user opens Library, even when Library built its index before the download. The README SHALL say so, and say how **Refresh library** lists a book that Library leaves out.
@@ -112,3 +110,4 @@ Once a downloaded book's file is in place, CrossPoint's Library index SHALL be m
 #### Scenario: Download failed
 - **WHEN** the SD card holds no `/.crosspoint/library.dirty`, and a download fails because Litres refuses the file link or the file can't be fetched
 - **THEN** the SD card still holds none
+

@@ -3,9 +3,7 @@
 ## Purpose
 
 An opt-in developer tool that compares the shape of production Litres API responses with the fake API's, so drift is caught before users hit it. It records no personal data, and has no side effects on the developer's Litres account unless the developer names a request that has one, such as a file link that uses up one of a book's downloads.
-
 ## Requirements
-
 ### Requirement: Manual invocation only
 The check SHALL run only when a developer starts it explicitly, and SHALL NOT run as part of the test suite.
 
@@ -121,7 +119,7 @@ The check SHALL target production at `https://api.litres.ru/foundation/api` by d
 - **THEN** the check sends the requests it would send to production to that URL instead
 
 ### Requirement: Coverage of the recent-books list
-The check SHALL cover the request the reader's catalog sends for Recent's first page, `GET /users/me/arts` filtered to text books, page 1 at the reader's page size with one book more, with and without a session.
+The check SHALL cover the request the reader's catalog sends for Recent's first page: `GET /users/me/arts` filtered to the reader's two book types, `art_types=0&art_types=24`, page 1 at the reader's page size with one book more, with and without a session.
 
 #### Scenario: With a session
 - **WHEN** the check sends the recent-books request to production with the developer's session and to the fake with its seeded session
@@ -146,7 +144,7 @@ The check SHALL send `POST /oauth/authorize-device` with a `client_id` that neit
 - **THEN** it compares the two error responses
 
 ### Requirement: Coverage of the reader's other lists
-The check SHALL cover the requests the reader sends for the first page of its Reading now, Finished and Archive lists, each filtered to text books, page 1 at the reader's page size with one book more, with and without a session.
+The check SHALL cover the requests the reader sends for the first page of its Reading now, Finished and Archive lists, each filtered to the reader's two book types, `art_types=0&art_types=24`, page 1 at the reader's page size with one book more, with and without a session.
 
 #### Scenario: With a session
 - **WHEN** the check sends each list's request to production with the developer's session and to the fake with its seeded session
@@ -164,7 +162,7 @@ The check SHALL send page 2 of each of the reader's four lists, as the reader se
 - **THEN** it compares the two success responses for each list, including the item and pagination shapes
 
 #### Scenario: Short list in production
-- **WHEN** one of the developer's lists holds 16 text books or fewer
+- **WHEN** one of the developer's lists holds 16 books of the reader's two types or fewer
 - **THEN** its page 2 is empty in production, its item paths are listed as not compared, and the request doesn't fail
 
 ### Requirement: Coverage of a refused page number
@@ -319,3 +317,19 @@ The check SHALL send every request to both servers with `Client-Host` set to the
 #### Scenario: A site the plugin doesn't offer
 - **WHEN** the developer names `litres.de`
 - **THEN** the check says it isn't one of the plugin's sites and exits with a non-zero status before contacting any server
+
+### Requirement: Coverage of the art-type filter
+The check SHALL send `GET /users/me/arts?art_types=maybe&limit=1` with a session and compare the responses, so that a run fails while production doesn't take `art_types`. Production refuses the value once it takes the filter. Before that, it ignores the parameter and answers 200. The reader's list requests alone can't show the difference: a list of every type has the same shape as a list of two.
+
+#### Scenario: Production takes art_types
+- **WHEN** the check sends the request to both servers
+- **THEN** both answer 422 `ParamValidationError` with `error_descriptions`, and the shapes are compared
+
+#### Scenario: Production ignores art_types
+- **WHEN** production answers the request with 200
+- **THEN** the request fails, naming both statuses
+
+#### Scenario: Another site
+- **WHEN** the developer names one of the plugin's other sites and this request
+- **THEN** the check sends it to that site's API address, so each of the six hosts can be checked in turn
+
