@@ -52,11 +52,11 @@ Three tasks talk to production, all the developer's to run: 5.3 checks that ever
 
 ## 4. The simulator
 
-- [ ] 4.1 In `dev/simulator/check.mjs`, compare each list request's `art_types` values, read from the log's `search`, and the absence of `art_groups` in "reader lists", and fetch the first Recent book in "reader download" with the reader's new query (design §5). Verify:
+- [x] 4.1 In `dev/simulator/check.mjs`, compare each list request's `art_types` values, read from the log's `search`, and the absence of `art_groups` in "reader lists", and fetch the first Recent book in "reader download" with the reader's new query (design §5). Verify:
   - `npm run simulator:check` passes;
   - it fails naming "reader lists" for a plugin copy (`--plugin`) whose `device.json` has the `art_groups=1` URLs;
   - `--reader-only` passes with `$CHROME` pointing at nothing.
-- [ ] 4.2 Update the "reader lists" row of the step table in "Running in the simulator" in `docs/development.md`. Verify the documented commands as written.
+- [x] 4.2 Update the "reader lists" row of the step table in "Running in the simulator" in `docs/development.md`. Verify the documented commands as written.
 
 ## 5. Integration
 
