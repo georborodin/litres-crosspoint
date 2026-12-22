@@ -1,5 +1,6 @@
 schema: spec-driven
 created: 2026-10-16
 goal: "Tooling before roadmap step 6. Depends on: none. GitHub Actions checks
-  every pull request and push to main: tests on Node 22, 24 and 26, OpenSpec
-  validation, the plugin version rule and the tracked paths."
+  every pull request and push to main: the tests on the runner's Node, OpenSpec
+  validation, the plugin version rule and the tracked paths. A daily watch opens
+  an issue for each CrossPoint release past the firmware pin."
