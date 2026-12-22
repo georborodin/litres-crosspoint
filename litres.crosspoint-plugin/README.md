@@ -291,10 +291,7 @@ next time you open Library. If Library doesn't list one, choose **Refresh librar
 Press **Sign out** on the Litres card in the web UI. This ends the session on Litres and
 signs out the reader as well. The reader itself has no sign-out.
 
-The reader keeps the session in a file on the SD card, unencrypted: CrossPoint has no
-protected storage for plugins. Whoever has the card can use your Litres account with it. So
-can anyone on the same network while **File Transfer** is open on the reader, so open it only
-on a network you trust. Sign out before you lend, sell or give away the reader or its card.
+Sign out before you hand the reader or its SD card over to someone else.
 
 If Litres can't be reached when you sign out, the plugin still forgets the session, and the
 card warns you that the session may stay active on Litres. You can't end it from your

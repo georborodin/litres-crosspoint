@@ -289,10 +289,7 @@ test('the plugin\'s README explains signing out and how long the reader stays si
   assert.ok(signingOut.includes('You can\'t end it from your Litres account'));
   assert.ok(signingOut.includes('removing it there doesn\'t sign the reader out'));
   assert.ok(signingOut.includes('Litres support can end it sooner by ending all of your account\'s sessions'));
-  // Who can read the session's file, which the firmware doesn't protect.
-  assert.ok(signingOut.includes('The reader keeps the session in a file on the SD card, unencrypted'));
-  assert.ok(signingOut.includes('So can anyone on the same network while **File Transfer** is open on the reader'));
-  assert.ok(signingOut.includes('Sign out before you lend, sell or give away the reader or its card.'));
+  assert.ok(signingOut.includes('Sign out before you hand the reader or its SD card over to someone else.'));
   const lasting = section('## How long you stay signed in');
   assert.ok(lasting.includes('Litres keeps up to 20 sessions per account'));
   assert.ok(lasting.includes('Litres ends a session that hasn\'t been renewed for a year'));

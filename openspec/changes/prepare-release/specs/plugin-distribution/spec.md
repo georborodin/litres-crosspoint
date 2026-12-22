@@ -51,9 +51,9 @@ The plugin's `README.md` SHALL tell users how to install, update and remove the 
 - **WHEN** a user reads how long the reader stays signed in
 - **THEN** the README says that Litres keeps 20 sessions per account and ends the least recently used, that it ends a session not renewed for a year, that opening the card renews the session and the reader's own requests don't, and that the reader then asks to sign in again
 
-#### Scenario: Who can read the session
+#### Scenario: Handing the reader over
 - **WHEN** a user reads how to sign out
-- **THEN** the README says that the reader keeps the session unencrypted on the SD card, that whoever has the card, and anyone on the same network while File Transfer is open, can use the account with it, and to sign out before giving the reader or the card away
+- **THEN** the README says to sign out before handing the reader or its SD card over to someone else
 
 #### Scenario: No placeholder notice
 - **WHEN** the plugin ships the client Litres registered for it
@@ -71,7 +71,7 @@ The plugin's folder SHALL hold its user guide in English, `README.md`, and in Ru
 - **THEN** the tests fail
 
 ### Requirement: Details page
-The plugin's folder SHALL hold `DETAILS.md`, which Plugin Hub shows before an install, in English and then in Russian. It SHALL say what the plugin does and needs, that each download uses one of the book's downloads on Litres, and to sign out before giving the reader or its SD card away. It SHALL use only what the Hub shows: at most 16 KB of headings, one-line list items, paragraphs and bold text.
+The plugin's folder SHALL hold `DETAILS.md`, which Plugin Hub shows before an install, in English and then in Russian. It SHALL say what the plugin does and needs, that each download uses one of the book's downloads on Litres, and to sign out before handing the reader or its SD card over. It SHALL use only what the Hub shows: at most 16 KB of headings, one-line list items, paragraphs and bold text.
 
 #### Scenario: Reading before an install
 - **WHEN** a user opens the details of Litres in Plugin Hub
