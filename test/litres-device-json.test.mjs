@@ -9,7 +9,7 @@ import { PLACEHOLDER_CLIENT_ID } from '../dev/fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import { ARCHIVED, AUDIOBOOK, EPUB_BOOK, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, readingState } from '../dev/fake-litres/state.mjs';
 import { createReader, parseManifest } from './harness/device-json.mjs';
-import { LIBRARY_MARKER, MAX_MANIFEST_SIZE, MAX_PAGE_SIZE, MAX_TOKEN_FILE_SIZE } from './harness/firmware.mjs';
+import { LIBRARY_MARKER, MAX_MANIFEST_SIZE, MAX_PAGE_SIZE, MAX_TOKEN_FILE_SIZE, pagingOf } from './harness/firmware.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
 const CONFIG = readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8');
@@ -327,6 +327,7 @@ test('every list asks for as many books a page as the reader shows, and one more
   assert.equal(urls.length, 4);
   for (const url of urls) {
     assert.ok(!url.includes('{limit}'), url);
+    assert.equal(pagingOf(url), 'page-number', url);
     const query = new URL(url.replace('{cfg.api}', 'https://api.invalid')).searchParams;
     assert.equal(query.get('page_size'), String(device.browse.page_size), url);
     assert.equal(query.get('page'), '{page}', url);

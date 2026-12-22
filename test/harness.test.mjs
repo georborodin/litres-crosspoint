@@ -49,6 +49,19 @@ test('the sandbox runs plugin.js and it renders into its container', async () =>
   assert.equal(plugin.document.elements['fx-status'].textContent, 'Clicked');
 });
 
+test('registerPlugin counts only while the script runs, as the web UI\'s plugin host keeps it', async () => {
+  const plugin = await loadPlugin('late.js', {
+    source: 'CrossPoint.registerPlugin((c) => { c.innerHTML = "first"; });\n' +
+      'setTimeout(() => CrossPoint.registerPlugin((c) => { c.innerHTML = "late"; }), 0);',
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const container = { innerHTML: '' };
+  await plugin.render(container);
+  assert.equal(container.innerHTML, 'first');
+  await assert.rejects(loadPlugin('deferred.js', { source: 'Promise.resolve().then(() => CrossPoint.registerPlugin(() => {}));' }),
+    /should call CrossPoint\.registerPlugin/);
+});
+
 test('the fake document fails on an unexpected element id', async () => {
   const plugin = await loadPlugin(fixture('render'), { ids: ['fx-status'] });
   await assert.rejects(plugin.render(), /unexpected element lookup: fx-go/);
@@ -182,12 +195,15 @@ test('relay does not follow redirects', async () => {
   });
 });
 
-test('relay throws an error with status 502 above 32 KB', async () => {
+test('relay throws an error with status 502 above 64 KB', async () => {
   await withFakes(1, async (fake) => {
-    fake.router.add('GET', '/test/at-limit', () => raw({ body: 'x'.repeat(32 * 1024) }));
-    fake.router.add('GET', '/test/too-big', () => raw({ body: 'x'.repeat(32 * 1024 + 1) }));
+    fake.router.add('GET', '/test/at-limit', () => raw({ body: 'x'.repeat(64 * 1024) }));
+    fake.router.add('GET', '/test/too-big', () => raw({ body: 'x'.repeat(64 * 1024 + 1) }));
+    fake.router.add('GET', '/test/old-limit', () => raw({ body: 'x'.repeat(40 * 1024) }));
     const { api } = createDeviceApi();
-    assert.equal((await api.relay('GET', fake.baseUrl + '/test/at-limit')).body.length, 32 * 1024);
+    assert.equal((await api.relay('GET', fake.baseUrl + '/test/at-limit')).body.length, 64 * 1024);
+    // Over the 32 KB that CrossPoint 2.0.0 relays, within 2.1.0's cap.
+    assert.equal((await api.relay('GET', fake.baseUrl + '/test/old-limit')).body.length, 40 * 1024);
     await assert.rejects(api.relay('GET', fake.baseUrl + '/test/too-big'), (err) => {
       assert.equal(err.status, 502);
       assert.match(err.message, /^\/api\/relay 502: relay failed/);
@@ -257,22 +273,23 @@ test('fetchToSd gives up after 5 redirects', async () => {
     fake.router.add('GET', '/test/loop/:n', (ctx) =>
       raw({ status: 302, headers: { location: '/foundation/api/test/loop/' + (Number(ctx.params.n) + 1) } }));
     const { api, sd } = createDeviceApi();
-    await assert.rejects(api.fetchToSd(fake.baseUrl + '/test/loop/0', '/Books/x.epub'), /made no progress/);
+    await assert.rejects(api.fetchToSd(fake.baseUrl + '/test/loop/0', '/Books/x.epub'), /^Error: \/api\/fetch: http status \(HTTP 302\)$/);
     assert.equal(fake.requests.length, 6);
     assert.equal(sd.exists('/Books/x.epub'), false);
   });
 });
 
-test('fetchToSd throws on a non-2xx answer without its status, and leaves nothing at the destination', async () => {
+test('fetchToSd throws on a non-2xx answer with its status, and leaves nothing at the destination', async () => {
   await withFakes(1, async (fake) => {
     const { api, sd } = createDeviceApi({ sd: createSdCard({ '/Books/old.epub': 'old copy' }) });
     for (const status of [401, 403, 404, 500]) {
       fake.router.add('GET', '/test/status/' + status, () => raw({ status, body: 'refused' }));
       for (const dest of ['/Books/new.epub', '/Books/old.epub']) {
         await assert.rejects(api.fetchToSd(fake.baseUrl + '/test/status/' + status, dest), (err) => {
-          // The page can't tell a refusal from an outage.
+          // The device answers 200 with the upstream status in its result.
           assert.equal(err.status, undefined);
-          assert.doesNotMatch(err.message, new RegExp(String(status)));
+          assert.equal(err.message, `/api/fetch: http status (HTTP ${status})`);
+          assert.deepEqual(err.result, { error: 'http status', status, bytes: 0, complete: false });
           return true;
         });
         assert.equal(sd.exists(dest + '.part'), false, dest + '.part');
@@ -281,6 +298,24 @@ test('fetchToSd throws on a non-2xx answer without its status, and leaves nothin
       assert.equal(sd.readText('/Books/old.epub'), 'old copy');
     }
   });
+});
+
+test('fetchToSd finishes the whole file from the answer of a server that ignores Range', async () => {
+  await withFakes(1, async (fake) => {
+    const bytes = Buffer.alloc(3 * 1024 * 1024 + 5, 9);
+    fake.router.add('GET', '/test/no-range', () => raw({ headers: { 'content-type': 'application/epub+zip' }, body: bytes }));
+    const { api, sd } = createDeviceApi();
+    const result = await api.fetchToSd(fake.baseUrl + '/test/no-range', '/Books/whole.epub');
+    assert.deepEqual(result, { status: 200, bytes: bytes.length, complete: true, total: bytes.length });
+    assert.deepEqual(sd.read('/Books/whole.epub'), bytes);
+    assert.deepEqual(fake.requests.map((r) => r.headers.range), [undefined, 'bytes=2097152-']);
+  });
+});
+
+test('fetchToSd with a method or a body isn\'t modelled', async () => {
+  const { api } = createDeviceApi();
+  await assert.rejects(api.fetchToSd('http://127.0.0.1:9/x', '/Books/x.epub', {}, { method: 'POST' }), /does not model/);
+  await assert.rejects(api.fetchToSd('http://127.0.0.1:9/x', '/Books/x.epub', {}, { body: '{}' }), /does not model/);
 });
 
 test('fetchToSd rejects a path outside plugin space', async () => {
@@ -308,12 +343,18 @@ const b64 = (text) => Buffer.from(text).toString('base64');
 
 test('isLibraryBookFile judges a path as Library\'s scan does', () => {
   for (const path of ['/Litres/Лев Толстой - Война и мир.epub', '/book.EPUB', '/a/b/c/notes.txt', '/README.md',
-    '/comic.Xtc', '/./Litres/book.epub', 'book.epub']) {
+    '/comic.Xtc', '/comic.xtch', '/./Litres/book.epub', 'book.epub', '/Books/fonts/book.epub', '/sleep.epub',
+    '/Litres/clippings.txt']) {
     assert.equal(isLibraryBookFile(path), true, path);
   }
-  for (const path of ['/Litres/book.pdf', '/comic.xtch', '/Litres/book.epub.part', '/Litres/book.epub.meta.json',
+  for (const path of ['/Litres/book.pdf', '/Litres/book.epub.part', '/Litres/book.epub.meta.json',
     '/Litres/.book.epub', '/.hidden/book.epub', '/.crosspoint/plugins/litres/book.epub', '/Litres/epub',
-    '/Litres/../book.epub', '/Litres/book.epub/']) {
+    '/Litres/../book.epub', '/Litres/book.epub/',
+    // Folders Library skips at the card's root, in any case, and the file manager's protected names.
+    '/fonts/book.epub', '/Dictionaries/a.txt', '/Plugins/litres/README.md', '/sleep/a.epub', '/sleep-overlay/a.epub',
+    '/XTCache/book.epub', '/System Volume Information/book.txt',
+    // Text files the firmware writes itself.
+    '/My Clippings.txt', '/Books/crash_report.txt']) {
     assert.equal(isLibraryBookFile(path), false, path);
   }
 });
@@ -438,7 +479,7 @@ test('POST /delete removes a file and answers 200', async () => {
   assert.deepEqual(sd.list('/Books'), []);
 });
 
-test('POST /delete refuses hidden names, credential stores and missing files with 500, and changes nothing', async () => {
+test('POST /delete refuses credential stores, protected names and missing files with 500, and changes nothing', async () => {
   const files = {
     '/Books/.hidden.epub': 'a',
     '/.crosspoint/wifi.json': 'b',
@@ -447,12 +488,16 @@ test('POST /delete refuses hidden names, credential stores and missing files wit
   };
   const sd = createSdCard(files);
   const fetch = deviceFetch({ sd });
-  for (const path of ['/Books/.hidden.epub', '/.crosspoint/wifi.json', '/.crosspoint/WIFI.json', '/XTCache', '/Books/missing.epub', '/']) {
+  for (const path of ['/.crosspoint/wifi.json', '/.crosspoint/WIFI.json', '/XTCache', '/Books/missing.epub', '/']) {
     const res = await deletePath(fetch, path);
     assert.equal(res.status, 500, path);
     assert.match(res.text, /^Failed to delete some items: /, path);
   }
-  // The session file's name starts with "litres", so it isn't protected.
+  assert.match((await deletePath(fetch, '/.crosspoint/wifi.json')).text, /\(protected file\)/);
+  assert.match((await deletePath(fetch, '/XTCache')).text, /\(protected file\)/);
+  // Hidden names can be deleted, and the session file isn't a credential store.
+  delete files['/Books/.hidden.epub'];
+  assert.equal((await deletePath(fetch, '/Books/.hidden.epub')).status, 200);
   delete files['/.crosspoint/litres-session.json'];
   assert.equal((await deletePath(fetch, '/.crosspoint/litres-session.json')).status, 200);
   assert.deepEqual(Object.fromEntries([...sd.files].map(([path, data]) => [path, data.toString()])), files);

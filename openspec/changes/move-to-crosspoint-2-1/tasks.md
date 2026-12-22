@@ -4,10 +4,20 @@ No task here talks to production. The requests the reader sends Litres are the s
 
 ## 1. The firmware pin and the harness
 
-- [ ] 1.1 Move `FIRMWARE_COMMIT` in `test/harness/firmware.mjs` to `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50`, the commit the `2.1.0` tag points at, and add `FIRMWARE_RELEASE` (design §1). Re-check it as "Re-checking against newer firmware" in `docs/development.md` describes, from `83f9cc0`, and record the outcome here. Verify:
+- [x] 1.1 Move `FIRMWARE_COMMIT` in `test/harness/firmware.mjs` to `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50`, the commit the `2.1.0` tag points at, and add `FIRMWARE_RELEASE` (design §1). Re-check it as "Re-checking against newer firmware" in `docs/development.md` describes, from `83f9cc0`, and record the outcome here. Verify:
   - both release tags are lightweight and point at the commits pinned and named;
   - `npm test` passes, including the tests that the docs name the pinned commit.
-- [ ] 1.2 Carry 2.1.0's behaviour over to `test/harness/` (design §3). Verify with tests in `test/harness.test.mjs` and `test/device-json.test.mjs`:
+  - Outcome on 2026-12-22, from `83f9cc0` to 2.1.0, 301 commits, none behind; 2.0.0 is 124 of them. Both tags are lightweight: `refs/tags/2.0.0` points at commit `42d58da` and `refs/tags/2.1.0` at commit `67cd59b`, with no tag object. `freeink-sdk` moves from `55032b4` to `5e94fe7` (2.0.0) and `f588436` (2.1.0).
+    - `PluginCatalogActivity.cpp` and the new `PluginCatalogPaging.h`: the four paging modes (2.0.0, #4195, #4221), so the reader's `{limit}` became 16; the identity, `{offset}`, list id and `_enc` variables (2.0.0); one list opens without the picker, and lists from `lists_url`, notices and `requires` (2.0.0), notices remembered (2.1.0); a `url_path` server path joined to the origin with the headers (2.0.0, #4273); the failed download's HTTP status and reason (2.1.0, #4199). Sign-in unchanged. Limits unchanged: 8 KB manifest, 48 KB API answers, 1 MB browse, 16 rows.
+    - `PluginHttp.cpp`: every URL escaped (2.0.0, #4196); handshake before headers; the token file refused over 2 KB on save (2.1.0, #3956). `StringUtils.cpp`: a NUL ends a sanitized name. `UrlUtils.cpp`: `resolveServerPath()`. `ProtectedPaths.h` unchanged.
+    - `CrossPointWebServer.cpp`: the relay streamed and capped at 64 KB (2.1.0, #4289); `/api/fetch` takes a method and body (2.0.0, #4202), rewrites `.part` when `Range` is ignored (2.1.0, #4576), and keeps marking Library's index after a complete transfer; `/api/plugin-fs` unchanged and still marks; `/delete` deletes hidden names (2.0.0, #4031); `/api/files` hides dot-names only while **Show Hidden Files** is off; `/plugin` adds an ETag; the plugin endpoints refuse while plugins are off; `/plugins` serves the new Plugins page (2.0.0, #4272).
+    - `js/plugin-host.js`, which replaces `PluginHost.js.inc`: `registerPlugin` only while the script runs, a 30-second script timeout, a 502 for a relay body cut short, and `fetchToSd` throwing on a result's `error` with `err.result` (2.1.0, #4285 and #4289); `fetchToSd` options (2.0.0).
+    - `HttpDownloader.cpp`: unchanged for a catalog download, still five redirects with headers kept to the starting origin. `LibraryBuilder.cpp`: same marker path, deleted after a build, and `markLibraryIndexDirty()` as before; the book-file rule also refuses `System Volume Information` and `XTCache` (2.0.0, #4184), the root folders `fonts`, `dictionaries`, `plugins`, `sleep` and `sleep-overlay`, and `My Clippings.txt` and `crash_report.txt` (2.1.0, #4373). `.xtch` counted already at `83f9cc0`, which the harness had missed. `LibraryListActivity.cpp`: still rebuilds on entry while the marker exists.
+    - `freeink-sdk`: `JsonListParser.cpp` fails a key over 128 bytes, over 64 KB of captured fields or a body cut short; `ResumableFetch.h` keeps a full TLS record; `SecureHttpClient.h` hardens header and redirect parsing and still writes `User-Agent` first. Nothing Litres sends comes near those limits.
+    - Plugin docs: `docs/sd-plugins.md`, `docs/webserver-endpoints.md` and `docs/webserver.md` say the same, plus **Settings → Connectivity → Plugins** off on a new install (2.0.0, #3877) and the cards' move to the Plugins page. `docs/plugin-events.md` changes events, which the plugin doesn't use. `docs/file-formats.md` adds formats the plugin doesn't write.
+    - TLS: plugin requests, downloads and `/api/fetch` all still call `setInsecure()`.
+    - Changed in the plugin: the list URLs (task 2.1), and comments. Everything else it relies on, the `device.json` schema and rendering it uses, sign-in, the web endpoints the card calls, the install path and file paths, works as before.
+- [x] 1.2 Carry 2.1.0's behaviour over to `test/harness/` (design §3). Verify with tests in `test/harness.test.mjs` and `test/device-json.test.mjs`:
   - `{limit}` is `page_size` + 1 with `{offset}` or with `{page}` alone, and `page_size` with `{page}` and `{limit}`; `{offset}` is the rows before the page;
   - a server page counts untitled rows toward the page, a static list is paged locally by its titled rows, and sized pages offer a next page when full;
   - the identity variables, `{list_id}`, `{list_id_enc}` and the four `_enc` item fields are substituted, and none is reported as left over;
@@ -20,9 +30,10 @@ No task here talks to production. The requests the reader sends Litres are the s
   - `/api/fetch` against a server that ignores `Range` finishes the whole file from that answer;
   - `fetchToSd` of a 404 throws with the status in its message and `err.result`;
   - `/delete` removes a hidden file, and refuses a credential store and `XTCache` as a protected file;
-  - `isLibraryBookFile` refuses books under `/fonts`, `/Plugins` and the other four root folders, under `XTCache` and `System Volume Information`, and `My Clippings.txt`, and accepts `.xtch` and `/Litres/*.epub`;
+  - `isLibraryBookFile` refuses books under `/fonts`, `/Plugins` and the other three root folders, under `XTCache` and `System Volume Information`, and `My Clippings.txt`, and accepts `.xtch` and `/Litres/*.epub`;
   - a `registerPlugin` call after the script has run doesn't count;
   - `npm test` passes.
+  - Outcome on 2026-12-22: each item has a test, and `npm test` passed, all 460 tests. The fixture catalog now writes `limit=3` with `{page}`, as the plugin does, since `{limit}` with `{page}` makes sized pages; tests of the other modes use variants of it. Updated, as the firmware changed: `{limit}` per mode, untitled rows on a server page, the relay's cap, a 302 loop's and a 404's `fetchToSd` error, `/delete` of a hidden file, and the book-file rule.
 
 ## 2. The plugin
 

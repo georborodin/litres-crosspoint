@@ -6,10 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 import { createDeviceApi } from './device-api.mjs';
-import { isSensitivePath } from './firmware.mjs';
-
-// The firmware's file manager hides these names (HIDDEN_ITEMS).
-const HIDDEN_ITEMS = ['System Volume Information', 'XTCache'];
+import { HIDDEN_ITEMS, isSensitivePath } from './firmware.mjs';
 
 // What takes listeners as the browser does, an element or the window: the
 // same one once per type and phase. fireEvent() hands them an event.
@@ -134,7 +131,7 @@ function download(sd, raw) {
 }
 
 // POST /delete (handleDelete) with one `path`: 200 once the file or the empty
-// folder is gone, and 500 for the root, a name starting with '.', a credential
+// folder is gone, hidden ones included, and 500 for the root, a credential
 // store, a protected name, a missing item or a folder that isn't empty.
 function deleteItem(sd, args) {
   assert.ok(!args.has('paths'), 'the sandbox models /delete with one `path` only');
@@ -143,8 +140,7 @@ function deleteItem(sd, args) {
   const name = p.slice(p.lastIndexOf('/') + 1);
   let refused = null;
   if (p === '/') refused = 'cannot delete root';
-  else if (name.startsWith('.') || isSensitivePath(p)) refused = 'hidden/system file';
-  else if (HIDDEN_ITEMS.includes(name)) refused = 'protected file';
+  else if (isSensitivePath(p) || HIDDEN_ITEMS.includes(name)) refused = 'protected file';
   else if (!sd.exists(p)) refused = 'not found';
   else if (sd.isDirectory(p) && sd.list(p).length > 0) refused = 'folder not empty';
   if (refused) return text(500, 'Failed to delete some items: ' + p + ' (' + refused + '); ');
@@ -203,11 +199,14 @@ export async function loadPlugin(file, options = {}) {
   const source = options.source ?? await readFile(file, 'utf8');
   const { api, sd } = createDeviceApi(options.device);
   const document = options.globals?.document ?? fakeDocument(options.ids || []);
+  // As in js/plugin-host.js, registerPlugin counts only while the script
+  // runs: the host keeps the render function on the running script element.
   let registered;
+  let running = true;
   const context = vm.createContext({
     ...baseGlobals(),
     ...eventTarget(),
-    CrossPoint: { registerPlugin(fn) { registered = fn; } },
+    CrossPoint: { registerPlugin(fn) { if (running) registered = fn; } },
     document,
     location: { hash: options.hash || '' },
     fetch: deviceFetch({ sd, pluginRoot: options.pluginRoot, fallback: options.fetch }),
@@ -215,6 +214,7 @@ export async function loadPlugin(file, options = {}) {
   });
   context.window = context.window || context;
   vm.runInContext(source, context, { filename: String(file) });
+  running = false;
   assert.equal(typeof registered, 'function', file + ' should call CrossPoint.registerPlugin');
   return {
     api,

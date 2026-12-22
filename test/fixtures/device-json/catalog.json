@@ -3,16 +3,16 @@
   "token": { "file": "/.crosspoint/fixture.json", "path": "auth.token" },
   "config": { "file": "/.crosspoint/fixture-config.json" },
   "browse": {
-    "url": "{cfg.api}/test/books?page={page}&limit={limit}",
+    "url": "{cfg.api}/test/books?page={page}&limit=3",
     "headers": { "Session-Id": "{token}" },
     "items": "payload.data",
     "page_size": 2,
     "fields": { "title": "title", "author": "authors.0.name", "id": "id" },
     "lists": [
       { "title": "All books" },
-      { "title": "Poetry", "url": "{cfg.api}/test/books?genre=poetry&page={page}&limit={limit}" }
+      { "title": "Poetry", "url": "{cfg.api}/test/books?genre=poetry&page={page}&limit=3" }
     ],
-    "search": { "url": "{cfg.api}/test/books?q={query}&page={page}&limit={limit}" }
+    "search": { "url": "{cfg.api}/test/books?q={query}&page={page}&limit=3" }
   },
   "download": {
     "url": "{cfg.api}/test/books/{id}/link",

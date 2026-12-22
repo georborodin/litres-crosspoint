@@ -1,25 +1,32 @@
-// Interprets a device.json the way the reader's firmware does at the commit
-// pinned in firmware.mjs (PluginCatalogActivity.cpp, PluginHttp.cpp,
-// JsonListParser.cpp and StringUtils.cpp), and reports the mistakes the
-// reader would only show as an empty list or a generic error.
+// Interprets a device.json the way the reader's firmware does at the release
+// pinned in firmware.mjs (PluginCatalogActivity.cpp, PluginCatalogPaging.h,
+// PluginHttp.cpp, JsonListParser.cpp and StringUtils.cpp), and reports the
+// mistakes the reader would only show as an empty list or a generic error.
 //
-// Modelled: JSON browse with lists, search and paging; device-code sign-in;
-// single-file downloads with an optional url_path hop, Library's marker and a
-// sidecar. Not modelled: XML browse, bundle downloads, the password grant and
-// events.
+// Modelled: JSON browse with lists, search and the four ways of paging;
+// device-code sign-in; single-file downloads with an optional url_path hop,
+// Library's marker and a sidecar. Not modelled: XML browse, bundle downloads,
+// the password grant, events, and what lists can do beyond a title, url and
+// body (lists_url, notices, requires, compatibility, item details).
 import { createHash } from 'node:crypto';
 
 import {
+  FIRMWARE_FAMILY,
+  FIRMWARE_VERSION,
   MAX_API_RESPONSE,
   MAX_BROWSE_RESPONSE,
   MAX_MANIFEST_SIZE,
   MAX_PAGE_SIZE,
   MAX_REDIRECTS,
   MAX_TOKEN_FILE_SIZE,
+  PLUGIN_API,
+  PLUGIN_CAPABILITIES,
   REDIRECT_STATUSES,
   isLibraryBookFile,
   isPluginPath,
+  limitFor,
   markLibraryIndexDirty,
+  pagingOf,
 } from './firmware.mjs';
 import { FIRMWARE_USER_AGENT, checkHost, header, rawRequest } from './http.mjs';
 import { createSdCard } from './sdcard.mjs';
@@ -42,25 +49,49 @@ export function urlEncodeQuery(text) {
   return out;
 }
 
+// pluginhttp::escapeUrl, which every request's URL goes through: spaces,
+// control characters and bytes outside ASCII become %XX.
+export function escapeUrl(url) {
+  let out = '';
+  for (const byte of Buffer.from(url, 'utf8')) {
+    out += byte > 0x20 && byte < 0x7f ? String.fromCharCode(byte) : '%' + byte.toString(16).toUpperCase().padStart(2, '0');
+  }
+  return out;
+}
+
 // Replaces left to right without rescanning inserted text, like substituteAll.
 function substituteAll(text, key, value) {
   return text.split(key).join(value);
 }
 
+const ITEM_FIELDS = ['id', 'title', 'author', 'url'];
+
 // PluginCatalogActivity::substituted, then the step-only variables, in the
 // firmware's order. `config` is a list of [key, value] pairs, and only those
-// keys become {cfg.KEY}. deviceCode, md5 and dest apply only when given: the
-// firmware substitutes them only in the poll request and in the sidecar.
+// keys become {cfg.KEY}. `paging` is how the browse request in use pages
+// (firmware.mjs pagingOf), which decides {limit}; by default the template's
+// own. `listId` is the open list's id. deviceCode, md5 and dest apply only
+// when given: the firmware substitutes them only in the poll request and in
+// the sidecar.
 export function render(template, vars = {}) {
-  const { token = '', config = [], page = 1, pageSize = 8, query = '', item = null } = vars;
+  const { token = '', config = [], page = 1, pageSize = 8, query = '', item = null, listId = '' } = vars;
+  const paging = vars.paging || pagingOf(template);
   let s = substituteAll(template, '{token}', token);
   for (const [key, value] of config) s = substituteAll(s, '{cfg.' + key + '}', value);
+  s = substituteAll(s, '{firmware_family}', FIRMWARE_FAMILY);
+  s = substituteAll(s, '{firmware_version}', FIRMWARE_VERSION);
+  s = substituteAll(s, '{plugin_capabilities}', PLUGIN_CAPABILITIES);
+  s = substituteAll(s, '{plugin_api}', String(PLUGIN_API));
   s = substituteAll(s, '{page}', String(page));
-  s = substituteAll(s, '{limit}', String(pageSize + 1));
+  s = substituteAll(s, '{limit}', String(limitFor(paging, pageSize)));
+  s = substituteAll(s, '{offset}', String(Math.max(0, page - 1) * pageSize));
+  s = substituteAll(s, '{list_id}', listId);
+  s = substituteAll(s, '{list_id_enc}', urlEncodeQuery(listId));
   s = substituteAll(s, '{query}', urlEncodeQuery(query));
   s = substituteAll(s, '{query_raw}', query);
   if (item) {
-    for (const field of ['id', 'title', 'author', 'url']) s = substituteAll(s, '{' + field + '}', item[field] || '');
+    for (const field of ITEM_FIELDS) s = substituteAll(s, '{' + field + '}', item[field] || '');
+    for (const field of ITEM_FIELDS) s = substituteAll(s, '{' + field + '_enc}', urlEncodeQuery(item[field] || ''));
   }
   if (vars.deviceCode !== undefined) s = substituteAll(s, '{device_code}', vars.deviceCode);
   if (vars.md5 !== undefined) s = substituteAll(s, '{md5}', vars.md5);
@@ -122,10 +153,14 @@ function listField(item, dotted) {
   return '';
 }
 
-// PluginCatalogActivity::parseBrowseResponse for a JSON list: items without a
-// title are dropped, and at most page_size + 1 are kept; the extra one only
-// signals that a next page exists.
-export function parseBrowseResponse(text, { items: itemsPath = '', fields, pageSize }) {
+// PluginCatalogActivity::parseBrowseResponse for a JSON list, through
+// PluginCatalogPaging.h's page window. A server-paged answer (`paging` other
+// than 'static') is the page itself: its first page_size rows, untitled ones
+// included, make the page, and a row past them means a next page exists, as
+// does a full page with 'sized-pages'. A static list is paged here, counting
+// only rows with a title, from row (page - 1) * page_size. Rows without a
+// title aren't shown.
+export function parseBrowseResponse(text, { items: itemsPath = '', fields, pageSize, paging = 'page-number', page = 1 }) {
   let doc;
   try {
     doc = JSON.parse(text);
@@ -141,13 +176,19 @@ export function parseBrowseResponse(text, { items: itemsPath = '', fields, pageS
       url: listField(item, fields.url),
     }))
     : [];
+  const local = paging === 'static';
+  const start = local ? Math.max(0, page - 1) * pageSize : 0;
   const items = [];
+  let counted = 0;
+  let lookahead = false;
   for (const row of rows) {
-    if (!row.title || items.length > pageSize) continue;
-    items.push(row);
+    if (local && !row.title) continue;
+    const index = counted++;
+    if (index < start) continue;
+    if (index - start >= pageSize) lookahead = true;
+    else if (row.title) items.push(row);
   }
-  const hasMore = items.length > pageSize;
-  if (hasMore) items.length = pageSize;
+  const hasMore = lookahead || (paging === 'sized-pages' && counted >= start + pageSize);
   return { ok: true, listFound: Array.isArray(list), rows, items, hasMore };
 }
 
@@ -275,6 +316,39 @@ export function parseManifest(text, pluginDir = '/.crosspoint/plugins/litres') {
   return { manifest: issues.length ? null : manifest, issues };
 }
 
+// UrlUtils::resolveServerPath: a path starting with one '/' joined to the
+// scheme, host and port of the request that returned it, or null for
+// anything else, which is used as it is.
+export function resolveServerPath(path, requestUrl) {
+  if (!path || path[0] !== '/' || path[1] === '/') return null;
+  const scheme = requestUrl.indexOf('://');
+  if (scheme < 0) return null;
+  const rest = requestUrl.slice(scheme + 3).search(/[/?#]/);
+  return (rest < 0 ? requestUrl : requestUrl.slice(0, scheme + 3 + rest)) + path;
+}
+
+// PluginCatalogActivity's httpFailureDetail: "HTTP <status>", and the reason a
+// JSON answer gives as a string in "error", or else in "message", cut to 120
+// bytes at a character boundary.
+export function httpFailureDetail(status, text) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    doc = null;
+  }
+  const string = (value) => (typeof value === 'string' ? value : '');
+  let reason = isObject(doc) ? string(doc.error) || string(doc.message) : '';
+  let bytes = Buffer.from(reason, 'utf8');
+  if (bytes.length > 120) {
+    let len = 120;
+    while (len > 0 && (bytes[len] & 0xc0) === 0x80) len--;
+    bytes = bytes.subarray(0, len);
+    reason = bytes.toString('utf8');
+  }
+  return 'HTTP ' + status + (reason ? ': ' + reason : '');
+}
+
 // --- The reader ----------------------------------------------------------------
 
 const pick = (override, fallback) => override || fallback;
@@ -303,11 +377,23 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
   const report = (kind, where, message) => {
     if (!issues.some((i) => i.kind === kind && i.where === where && i.message === message)) issues.push({ kind, where, message });
   };
-  const state = { token: '', config: [], page: 1, query: '', deviceCode: '' };
-  const vars = (extra = {}) => ({
-    token: state.token, config: state.config, page: state.page, query: state.query, pageSize: manifest.browse.pageSize,
-    ...extra,
-  });
+  // `list` is the open list's index, or undefined; `searching` while a
+  // search is shown. Together they pick the browse request in use, which
+  // decides {limit} everywhere.
+  const state = { token: '', config: [], page: 1, query: '', deviceCode: '', list: undefined, searching: false };
+  function activeBrowse() {
+    const b = manifest.browse;
+    const override = state.searching ? b.search : b.lists[state.list] || {};
+    return { url: pick(override.url, b.request.url), body: pick(override.body, b.request.body) };
+  }
+  const vars = (extra = {}) => {
+    const active = activeBrowse();
+    return {
+      token: state.token, config: state.config, page: state.page, query: state.query, pageSize: manifest.browse.pageSize,
+      paging: pagingOf(active.url, active.body, manifest.browse.request.headers),
+      listId: '', ...extra,
+    };
+  };
 
   function checkPlaceholders(text, where) {
     for (const placeholder of placeholders(text)) {
@@ -323,7 +409,7 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     const from = typeof where === 'string' ? { url: where, body: where, headers: where } : where;
     const request = {
       method: spec.method,
-      url: render(spec.url, vars({ ...shared, ...urlBody })),
+      url: escapeUrl(render(spec.url, vars({ ...shared, ...urlBody }))),
       body: render(spec.body, vars({ ...shared, ...urlBody })),
       headers: spec.headers.map(([name, value]) => [name, render(value, vars(shared))]),
     };
@@ -416,7 +502,8 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     return state.token !== '';
   }
 
-  // pluginhttp::saveTokenToFile writes a file holding only the token.
+  // pluginhttp::saveTokenToFile writes a file holding only the token, and
+  // none over the size the reader reads back.
   function saveToken(token) {
     const segs = segments(manifest.tokenPath);
     if (!manifest.tokenFile || !isPluginPath(manifest.tokenFile) || segs.length === 0) return false;
@@ -424,7 +511,12 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     let node = doc;
     for (const seg of segs.slice(0, -1)) node = node[seg] = {};
     node[segs[segs.length - 1]] = token;
-    sd.write(manifest.tokenFile, JSON.stringify(doc));
+    const text = JSON.stringify(doc);
+    if (Buffer.byteLength(text) > MAX_TOKEN_FILE_SIZE) {
+      report('size', 'token.file', `the token file would be ${Buffer.byteLength(text)} bytes; the reader saves at most ${MAX_TOKEN_FILE_SIZE}`);
+      return false;
+    }
+    sd.write(manifest.tokenFile, text);
     return true;
   }
 
@@ -464,15 +556,19 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     // with device-code sign-in the reader asks for a code at once, without its
     // sign-in screen. A list or a search shows the sign-in screen.
     if (!signedIn) return { state: picker && hasDeviceCode() ? 'signing-in' : 'signed-out' };
-    if (picker) return { state: 'lists', lists: b.lists.map((l) => l.title) };
+    // A picker of one list opens that list.
+    if (picker && b.lists.length === 1) list = 0;
+    else if (picker) return { state: 'lists', lists: b.lists.map((l) => l.title) };
 
     state.page = page;
     state.query = searching ? query : '';
+    state.list = searching ? undefined : list;
+    state.searching = searching;
     const entry = searching || list === undefined ? undefined : b.lists[list];
     const override = searching ? b.search : entry || {};
     const own = searching ? 'browse.search' : `browse.lists.${list}`;
     const where = searching ? 'browse.search' : 'browse';
-    const spec = { ...b.request, url: pick(override.url, b.request.url), body: pick(override.body, b.request.body) };
+    const spec = { ...b.request, ...activeBrowse() };
     const request = renderRequest(spec, {
       url: override.url ? own : 'browse',
       body: override.body ? own : 'browse',
@@ -481,7 +577,7 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
     const res = await send(request, MAX_BROWSE_RESPONSE, where);
     if (res.status === 401 || res.status === 403) return { state: 'signed-out', status: res.status, request };
     if (res.status < 200 || res.status >= 300) return { state: 'error', status: res.status, request };
-    const parsed = parseBrowseResponse(res.text, b);
+    const parsed = parseBrowseResponse(res.text, { ...b, paging: vars().paging, page });
     if (!parsed.ok) {
       report('json', where, `the ${where} response is not valid JSON`);
       return { state: 'error', status: res.status, request };
@@ -609,7 +705,8 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
   // PluginCatalogActivity::downloadBook: the file URL, through the url_path
   // hop when there is one, then the file itself, saved at dest, then Library's
   // marker for a book file, then the sidecar. Returns what the reader fetched
-  // and wrote.
+  // and wrote. A failed download returns `error` and `failure`, the detail
+  // the reader shows after "Download failed", or '' for none.
   async function download(item) {
     const d = manifest.download;
     loadConfig();
@@ -621,22 +718,28 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
       const request = renderRequest(d.request, 'download', { item });
       const res = await send(request, MAX_API_RESPONSE, 'download');
       hop = { request, status: res.status };
-      if (res.status < 200 || res.status >= 300) return { error: 'download failed', hop };
+      if (res.status < 200 || res.status >= 300) {
+        return { error: 'download failed', hop, failure: res.status > 0 ? httpFailureDetail(res.status, res.text) : '' };
+      }
       const doc = parseJson(res.text, 'download');
-      if (doc === undefined) return { error: 'download failed', hop };
+      if (doc === undefined) return { error: 'download failed', hop, failure: '' };
       url = variantToString(resolvePath(doc, d.urlPath));
       if (!url) {
         report('path', 'download.url_path', `"${d.urlPath}" resolves to nothing in the download response`);
-        return { error: 'download failed', hop };
+        return { error: 'download failed', hop, failure: '' };
       }
-      // The resolved URL is often pre-signed; it gets none of the hop's headers.
-      headers = [];
+      // A server path is on the API's own host: it joins the request's origin
+      // and gets the download headers. A full URL may be pre-signed, and gets
+      // none of them.
+      const joined = resolveServerPath(url, request.url);
+      url = joined || url;
+      headers = joined ? request.headers : [];
     } else {
       const request = renderRequest({ ...d.request, body: '' }, 'download', { item });
       url = request.url;
       headers = request.headers;
     }
-    if (!url) return { error: 'download failed', hop };
+    if (!url) return { error: 'download failed', hop, failure: '' };
 
     const folder = downloadDir();
     // The firmware creates the folder before it checks the file name.
@@ -654,8 +757,13 @@ export function createReader({ manifest: text, sd = createSdCard(), pluginDir = 
       return { error: 'unsafe destination', dest, hop };
     }
 
+    url = escapeUrl(url);
     const file = await fetchToFile(url, headers, dest);
-    if (file.error) return { error: file.error, url, headers, dest, filename, hop, status: file.status, bytes: 0 };
+    if (file.error) {
+      // The file GET's error body is discarded, so only an error status shows.
+      const failure = file.status > 0 && (file.status < 200 || file.status >= 300) ? 'HTTP ' + file.status : '';
+      return { error: file.error, failure, url, headers, dest, filename, hop, status: file.status, bytes: 0 };
+    }
 
     // Once the file is in place, Library's index is marked stale, and then
     // the sidecar is written.
