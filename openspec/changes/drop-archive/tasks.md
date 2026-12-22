@@ -24,7 +24,7 @@ Two tasks talk to production. 7.3 is the default contract check for litres.ru, r
 
 ## 3. The card
 
-- [ ] 3.1 In `litres/plugin.js`, load "my books" alone, and remove the `archived` field, the Archive shelf, its rule in `shelfOf()` and "(archived)" (design §2). Verify with tests in `test/litres-library.test.mjs`:
+- [x] 3.1 In `litres/plugin.js`, load "my books" alone, and remove the `archived` field, the Archive shelf, its rule in `shelfOf()` and "(archived)" (design §2). Verify with tests in `test/litres-library.test.mjs`:
   - Show my books requests every page of "my books", then Reading now and Finished, at 100 a page with the session, and never `/users/me/arts/archive`;
   - the card lists every text book of "my books" once, in its order, and no archived book, and no row says "(archived)";
   - the shelves are All, Reading now, Not started and Finished, with the fake's counts, which add up to All, and each shows the books of Litres' list of that name, the rest on Not started;
