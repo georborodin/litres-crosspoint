@@ -19,9 +19,9 @@ export const PYTHON_VERSION = '3.13';
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const PATCH_FILE = path.join(REPO_ROOT, 'dev', 'simulator', 'software-renderer.patch');
 
-// $LITRES_SIM_DIR, or ~/.cache/litres-sd-plugin/simulator.
+// $LITRES_SIM_DIR, or ~/.cache/litres-crosspoint/simulator.
 export function cacheDir(env = process.env, home = os.homedir()) {
-  return path.resolve(env.LITRES_SIM_DIR || path.join(home, '.cache', 'litres-sd-plugin', 'simulator'));
+  return path.resolve(env.LITRES_SIM_DIR || path.join(home, '.cache', 'litres-crosspoint', 'simulator'));
 }
 
 export function layout(root) {

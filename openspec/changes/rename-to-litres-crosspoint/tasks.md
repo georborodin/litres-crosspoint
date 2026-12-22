@@ -20,7 +20,7 @@ The one production request here is task 2.3's: a read-only `users.me` through th
 
 ## 3. The simulator cache
 
-- [ ] 3.1 In `dev/simulator/lib.mjs`, make `cacheDir()` default to `~/.cache/litres-crosspoint/simulator`, with no lookup of the old path (design §2). Verify with the test in `test/simulator.test.mjs` that the default is below the home's `.cache/litres-crosspoint/simulator`, and that `$LITRES_SIM_DIR` still wins.
+- [x] 3.1 In `dev/simulator/lib.mjs`, make `cacheDir()` default to `~/.cache/litres-crosspoint/simulator`, with no lookup of the old path (design §2). Verify with the test in `test/simulator.test.mjs` that the default is below the home's `.cache/litres-crosspoint/simulator`, and that `$LITRES_SIM_DIR` still wins.
 - [ ] 3.2 In "Setup" in "Running in the simulator" in `docs/development.md`, name the new cache. In a paragraph at the end of "Setup", give developers with a cache at `~/.cache/litres-sd-plugin/simulator` the one-line `mkdir -p` and `mv` that move it, say that the next setup builds the simulator again, and that `LITRES_SIM_DIR` keeps the old cache in use instead (design §6). Verify the move as written in a temporary home that also holds `~/.cache/litres-crosspoint/simulator-2.1.0`.
 - [ ] 3.3 On the developer's machine, where only the old cache exists, confirm what the simulator commands do without a move, and that `LITRES_SIM_DIR` pointing at the old cache keeps its build. Don't run the setup there: the `drop-archive` worker uses that cache at the same time. Record the outcome here.
 
