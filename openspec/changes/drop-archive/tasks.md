@@ -12,7 +12,7 @@ Two tasks talk to production. 7.3 is the default contract check for litres.ru, r
 
 ## 2. The reader
 
-- [ ] 2.1 Remove the Archive list from `litres/device.json` (design §1). In `test/litres-device-json.test.mjs`, the reader's lists become three. Verify with tests in that file:
+- [x] 2.1 Remove the Archive list from `litres/device.json` (design §1). In `test/litres-device-json.test.mjs`, the reader's lists become three. Verify with tests in that file:
   - signed in, the reader offers Recent, Reading now and Finished, and sends nothing yet;
   - browsing every list requests Recent, Reading now and Finished, and never `/users/me/arts/archive`;
   - with generated books and 30 more archived, no archived book is on any page of the three lists, and an archived book taken out of the archive shows again in Recent;

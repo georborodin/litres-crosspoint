@@ -38,20 +38,19 @@ async function withReader(fn, options = {}) {
 
 const signedIn = (sd, sid) => sd.write(SESSION_FILE, JSON.stringify({ sid }));
 
-// The books in a reading state, the most recently read or archived first.
+// The books in a reading state, the most recently read first.
 function inState(state, wanted) {
   const at = (book) => readingState(state, book).at;
   return state.library.filter((b) => readingState(state, b).state === wanted).sort((a, b) => at(b).localeCompare(at(a)));
 }
 
-// The reader's four lists: what each requests, the seeded user's books it
+// The reader's three lists: what each requests, the seeded user's books it
 // holds, in its order, and the reading state that puts a generated book in it.
 const PRODUCTION_API = 'https://api.litres.ru/foundation/api';
 const LISTS = [
   { title: 'Recent', path: '/users/me/arts', books: (state) => state.library.filter((b) => readingState(state, b).state !== ARCHIVED), state: NOT_STARTED },
   { title: 'Reading now', path: '/users/me/arts/in-progress', books: (state) => inState(state, READING), state: READING },
   { title: 'Finished', path: '/users/me/arts/finished', books: (state) => inState(state, FINISHED), state: FINISHED },
-  { title: 'Archive', path: '/users/me/arts/archive', books: (state) => inState(state, ARCHIVED), state: ARCHIVED },
 ];
 
 // --- Settings ----------------------------------------------------------------
@@ -151,11 +150,11 @@ const item = (b) => ({ title: b.title, author: b.persons[0].full_name, id: Strin
 const READER_TYPES = [TEXT_BOOK, EPUB_BOOK];
 const isShown = (b) => READER_TYPES.includes(b.art_type);
 
-test('signed in, the reader offers Recent, Reading now, Finished and Archive, and sends nothing yet', async () => {
+test('signed in, the reader offers Recent, Reading now and Finished, and sends nothing yet', async () => {
   await withReader(async ({ fake, sd, reader }) => {
     signedIn(sd, fake.seededSession);
     fake.clearRequests();
-    assert.deepEqual(await reader.browse(), { state: 'lists', lists: ['Recent', 'Reading now', 'Finished', 'Archive'] });
+    assert.deepEqual(await reader.browse(), { state: 'lists', lists: ['Recent', 'Reading now', 'Finished'] });
     assert.deepEqual(fake.requests, []);
     assert.deepEqual(reader.issues, []);
   });
@@ -225,8 +224,8 @@ function moveGenerated(fake, count, state) {
 }
 
 // Moves the generated PDF book to the top of `list`: the most recently
-// acquired book in Recent, and read or archived after every seeded book in
-// the others. Returns the book.
+// acquired book in Recent, and read after every seeded book in the others.
+// Returns the book.
 function movePdf(fake, list) {
   const { state } = fake;
   const pdf = state.library.find((b) => b.art_type === PDF_BOOK);
@@ -257,7 +256,6 @@ test('every list\'s pages, one after another, hold each of its books of the two 
     signedIn(sd, fake.seededSession);
     moveGenerated(fake, 30, READING);
     moveGenerated(fake, 30, FINISHED);
-    moveGenerated(fake, 30, ARCHIVED);
     // The PDF book at the top of each list in turn.
     for (const [i, list] of LISTS.entries()) {
       const pdf = movePdf(fake, list);
@@ -324,7 +322,7 @@ test('every list asks for as many books a page as the reader shows, and one more
   const device = JSON.parse(MANIFEST);
   assert.ok(device.browse.page_size >= 1 && device.browse.page_size <= MAX_PAGE_SIZE, String(device.browse.page_size));
   const urls = [device.browse.url, ...device.browse.lists.map((list) => list.url).filter(Boolean)];
-  assert.equal(urls.length, 4);
+  assert.equal(urls.length, 3);
   for (const url of urls) {
     assert.ok(!url.includes('{limit}'), url);
     assert.equal(pagingOf(url), 'page-number', url);
@@ -342,7 +340,7 @@ test('every list asks for the book types the web UI card can send, and no art gr
   assert.deepEqual(epubTypes, READER_TYPES);
   const device = JSON.parse(MANIFEST);
   const urls = [device.browse.url, ...device.browse.lists.map((list) => list.url).filter(Boolean)];
-  assert.equal(urls.length, 4);
+  assert.equal(urls.length, 3);
   for (const url of urls) {
     const query = new URL(url.replace('{cfg.api}', 'https://api.invalid')).searchParams;
     assert.deepEqual(query.getAll('art_types'), epubTypes.map(String), url);
@@ -365,7 +363,44 @@ test('no audiobook appears in any list', async () => {
   });
 });
 
-test('a user without books gets four empty lists, not errors', async () => {
+// The release_file_ids on every page of each of the reader's lists.
+async function shownIds(reader) {
+  const ids = [];
+  for (const [i, list] of LISTS.entries()) ids.push(...(await allPages(reader, i, list.title)).map((it) => it.id));
+  return new Set(ids);
+}
+
+test('no list shows a book the user archived, on any page, and one taken out of the archive shows again', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    moveGenerated(fake, 30, ARCHIVED);
+    const archived = fake.state.library.filter((b) => isShown(b) && readingState(fake.state, b).state === ARCHIVED);
+    assert.ok(archived.length > 30, archived.length + ' archived books of the two types');
+    const shown = await shownIds(reader);
+    assert.deepEqual(archived.filter((b) => shown.has(String(b.release_file_id))).map((b) => b.title), []);
+    // Taken out of the archive on Litres, a book is in Recent again.
+    const [back] = archived;
+    fake.state.readingStates.set(back.id, { state: NOT_STARTED, at: null });
+    back.is_archived = false;
+    assert.ok((await allPages(reader, 0, 'Recent')).some((it) => it.id === String(back.release_file_id)));
+    assert.deepEqual(reader.issues, []);
+  }, { generatedBooks: 150 });
+});
+
+test('a book being read, once archived, leaves Reading now', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    signedIn(sd, fake.seededSession);
+    const [book] = LISTS[1].books(fake.state).filter(isShown);
+    assert.deepEqual((await reader.browse({ list: 1 })).items[0], item(book));
+    fake.state.readingStates.set(book.id, { state: ARCHIVED, at: '2026-10-01T00:00:00' });
+    book.is_archived = true;
+    assert.ok(!(await reader.browse({ list: 1 })).items.some((it) => it.id === String(book.release_file_id)));
+    assert.ok(!(await shownIds(reader)).has(String(book.release_file_id)));
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+test('a user without books gets three empty lists, not errors', async () => {
   await withReader(async ({ fake, sd, reader }) => {
     signedIn(sd, fake.sessions.issue({ ...fake.state.user, id: 1 }));
     for (const i of LISTS.keys()) {
@@ -412,13 +447,14 @@ test('an emptied session file reads as signed out', async () => {
 const firstRecent = (fake) => LISTS[0].books(fake.state).find((b) => b.art_type === TEXT_BOOK);
 const linkRequests = (fake) => fake.requests.filter((r) => r.path.startsWith('/foundation/api/arts/files/'));
 
-test('browsing the four lists requests no file link', async () => {
+test('browsing the three lists requests no file link, and nothing from the archive', async () => {
   await withReader(async ({ fake, sd, reader }) => {
     signedIn(sd, fake.seededSession);
     fake.clearRequests();
     await reader.browse();
     for (const i of LISTS.keys()) await reader.browse({ list: i });
     assert.deepEqual(fake.requests.map((r) => r.path), LISTS.map((l) => '/foundation/api' + l.path));
+    assert.ok(!fake.requests.some((r) => r.path.endsWith('/archive')));
     assert.deepEqual(reader.issues, []);
   });
 });
