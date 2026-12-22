@@ -2,7 +2,7 @@
 
 ## Context
 
-- The tooling needs no packages, and uses nothing newer than Node 22. `npm test` runs offline: the fake runs in-process, and the harness refuses hosts other than loopback. On the developer's machine its 405 tests take under five seconds.
+- The tooling needs no packages, and uses nothing newer than Node 22. `npm test` runs offline: the fake runs in-process, and the harness refuses hosts other than loopback. On `main` at `bc086df` it has 444 tests. They took about 5 seconds on the developer's machine in October; on 2026-12-22, with four agents building and testing on the same machine, a run took several minutes.
 - The tests run on the developer's Mac with Node 26. Linux and Node 22 are untested, but there are reasons to expect them to work:
   - A scan for language and library features newer than Node 22 found none.
   - Tests that depend on the host OS pass it in explicitly (`sampleFor`, `findChrome`).
@@ -10,7 +10,7 @@
 - No upstream project declares a Node version:
   - sd-plugins' `package.json` has no `engines`, and its workflows run `node` as the runner ships it, without `setup-node`;
   - the firmware and the simulator use no Node.
-- `ubuntu-latest` ships Node 22.23.3 today. Node 20 reached its end of life in April 2026, so every supported release is 22 or newer.
+- Node 20 reached its end of life in April 2026, so every supported release is 22 or newer. Which one `ubuntu-latest` ships changes with GitHub's runner images; the first run records it (task 5.1).
 - What GitHub offers while the repository is private on the free plan:
   - Actions runs, with 2,000 Linux minutes a month, on 2-vCPU runners.
   - Branch protection and rulesets answer "Upgrade to GitHub Pro or make this repository public", so no check can be required yet.
@@ -20,38 +20,42 @@
   - `schedule` and `workflow_dispatch` run only the workflow file on the default branch.
   - In a public repository, scheduled workflows are turned off after 60 days without activity in the repository.
 - Pull requests land by rebase, so every commit of a pull request lands on `main`.
-- OpenSpec validation as it stands:
-  - `openspec validate --changes` fails every backlog proposal for lack of deltas, as expected until a change is planned.
-  - `--specs --strict` and `--archived` pass today, and so does this change with `--strict`.
+- The repository is `georborodin/litres-crosspoint`, renamed from `litres-sd-plugin` on 2026-12-22. `rename-to-litres-crosspoint` renames the project inside it. Nothing here names the repository: the workflows and scripts take it from GitHub's context and from `gh`.
 - The OpenSpec CLI:
-  - It is the npm package `@fission-ai/openspec`, 1.14.1 here, as `docs/updating-dev-dependencies.md` records.
+  - It is the npm package `@fission-ai/openspec`, 1.14.1 here, as `docs/updating-dev-dependencies.md` records, and the version that generated `.claude/skills/openspec-*`. npm's latest is 2.4.2; moving to it means regenerating those files, a dev-dependency update of its own.
   - It needs Node 20.19 or newer and has no install scripts.
   - It turns off its telemetry and its update check when `CI` is set.
-- The workflows need one action, `actions/checkout`, whose latest release is v7.0.1.
-- Plugin versions, as the firmware reads them (`PluginLocations.h` at 2.0.0rc):
+  - `openspec validate --changes` fails every backlog proposal for lack of deltas, as expected until a change is planned.
+  - With 1.14.1, `--archived` and this change with `--strict` pass. `--specs --strict` fails on five requirements longer than 500 characters: four in `fake-litres-api` (both page-number requirements and both `art_types` requirements) and one in `simulator-check` (the scripted device check). 1.14.1 rates that a warning, which strict mode fails on. 1.6.0 rated it a note, and has no `--archived`.
+- The workflows need one action, `actions/checkout`, whose latest release is v7.0.1 (2026-07-20), at `3d3c42e5aac5ba805825da76410c181273ba90b1`.
+- Plugin versions, as the firmware reads them (`PluginLocations.h`, the same at 2.0.0rc and 2.1.0):
   - exactly MAJOR.MINOR.PATCH, three runs of digits that each fit in 32 bits, with no sign, prefix or suffix;
   - the store shows Update only for a catalog version higher than the installed one, and never offers a version it can't parse.
-- Every change that shipped so far raised MINOR, from 0.2.0 to 0.7.0.
+- Every change that shipped so far raised MINOR, from 0.2.0 to 0.10.0, the version on `main` since `exclude-pdf-books`.
 - An update restores the defaults of the plugin's settings file. Only the Litres site comes back, from the copy the card keeps outside the plugin folder (`plugin-settings`).
 - CrossPoint releases (`crosspoint-reader/crosspoint-reader`):
-  - Most come with a pre-release first, such as `1.6.5rc` before `1.6.5`. Tag names vary: `v1.6.0`, `1.6.5`, `2.0.0rc`.
-  - The latest stable release, 1.6.5 (2026-09-27), has no plugin support. 2.0.0rc (2026-10-19) is the first release with plugins.
-  - The pin, `26ccbe2`, is a `develop` commit from 2026-10-11: 57 commits past 1.6.5 and 60 behind 2.0.0rc.
-- 2.0.0rc lets a catalog entry declare the firmware it needs (`plugin_api_min`, `requires`), and the store hides an entry the reader's firmware can't meet. The pinned commit predates this.
+  - Most come with a pre-release first, such as `2.1.0rc` before `2.1.0`.
+  - Tags aren't uniform: `v1.5.0` and `v1.5.0-rc-4` have a `v`, later tags such as `1.6.0`, `2.0.0rc`, `2.0.0`, `2.1.0rc` and `2.1.0` don't. Release names have a `v` more often than tags do: the release tagged `2.0.0rc` is named `v2.0.0rc`.
+  - 2.0.0rc (2026-10-19) was the first release with plugins, 2.0.0 (2026-11-01) the first stable one. The latest is 2.1.0 (2026-12-15), at `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50`.
+  - The pin, `83f9cc0`, is a `develop` commit from 2026-10-16. It contains 1.6.5 and every release before it, and is 35 commits behind 2.0.0rc, 124 behind 2.0.0 and 301 behind 2.1.0. `move-to-crosspoint-2-1` moves it to 2.1.0's commit.
+  - `v1.5.0-rc-4`, from July 2026, has one commit that no later release has: a comparison with either pin, `83f9cc0` or 2.1.0's commit, says `diverged`. Every other release is `behind` 2.1.0's commit, or `identical` to it.
+- At 2.1.0, one of the files the re-check diffs, `src/network/html/shared/PluginHost.js.inc`, no longer exists. `move-to-crosspoint-2-1` updates the re-check's list as part of moving the pin.
+- Since 2.0.0, a catalog entry can declare the firmware it needs (a minimum plugin API and required capabilities), and the store hides an entry the reader's firmware can't meet. The pin `83f9cc0` predates this.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
 - One workflow file that the release workflow can call as its gate.
-- Each repository check runs locally with the same code the workflow runs.
+- Each repository check runs locally with the same code, and the same OpenSpec CLI, as the workflow.
 - Nothing to revisit when the repository goes public: the lockdown and the single `checks` result are in place from the start.
 - A version number that tells a reader what an update asks of them.
 - Hear of every CrossPoint release the harness doesn't model yet, with the re-check prepared.
+- Nothing to change here when the pin or the re-check's files move: the watch reads both from the repository.
 
 **Non-Goals:**
 
-- Running the simulator check in CI. A later change can run it on a schedule and on request, once the simulator's request race is fixed.
+- Running the simulator check in CI. A later change can run it on a schedule and on request.
 - Requiring the checks before a merge, which needs a public repository.
 - macOS and Windows runners. The tests don't depend on the host OS, and macOS minutes cost about ten times as much on a private repository.
 - Linters and formatters, which would be the repository's first package dependencies.
@@ -59,6 +63,7 @@
 - Choosing the part a change raises from its commit types. One change's commits mix `feat`, `fix`, `docs` and `test`. The author chooses, and the check makes sure it's one step.
 - Moving the firmware pin automatically. The harness needs the developer's reading of the firmware diff, and the simulator check runs locally.
 - Watching the simulator. `crosspoint-simulator` publishes no releases. Its pin moves when a firmware pin needs it, as the re-check describes.
+- Shortening the five long requirements, or upgrading the OpenSpec CLI. Both are the developer's call (decision 6).
 - Release tags, a changelog, and the catalog entry's firmware requirements. They belong to the release workflow and to `prepare-release`.
 
 ## Decisions
@@ -68,7 +73,7 @@
 - `.github/workflows/ci.yml` triggers on `pull_request`, on `push` to `main`, and on `workflow_call`.
 - No path filters. A workflow skipped by a filter leaves a required check waiting, and a run costs minutes, not hours.
 - Jobs:
-  - `test`: `npm test` on the Node the runner ships, with no `setup-node` step.
+  - `test`: prints `node --version`, then runs `npm test` on the Node the runner ships, with no `setup-node` step. It sets `NODE_USE_ENV_PROXY=1`, `HTTP_PROXY` and `HTTPS_PROXY` to `http://127.0.0.1:9`, where nothing listens, and `NO_PROXY` to `127.0.0.1,localhost`. That's the offline run the developer does by hand: the fake answers on loopback, and a request to anywhere else fails instead of leaving the runner. A Node without `NODE_USE_ENV_PROXY` ignores it, and the harness's own refusal of other hosts still holds.
   - `openspec`.
   - `plugin-version`, only on `pull_request`.
   - `tracked-paths`.
@@ -97,7 +102,7 @@
   - it matches the rest of the tooling;
   - `npm test` can cover it offline;
   - it avoids differences between the runner's GNU tools and the BSD tools on the developer's Mac.
-- The checks call `git` as a child process, as the simulator setup does.
+- The checks call `git` as a child process, as the simulator setup does, with arguments and never through a shell.
 
 ### 3. The versioning scheme
 
@@ -108,10 +113,10 @@
 - "Choosing the Litres site again" is the line for settings: every update already resets the rest of them, and only the site comes back.
 - Needing newer firmware is MAJOR because readers on older firmware stay on the previous version. Once the catalog entry declares the firmware it needs, the store stops offering them the update. `prepare-release` writes that entry.
 - **Before 1.0.0:** the parts mean the same, except that a change that would raise MAJOR raises MINOR instead, since nobody outside the project runs the plugin yet. The first public release ships as 1.0.0, a MAJOR step from whatever 0.x it follows.
-- **Form:** digits only, without leading zeros. The firmware never offers a version with a suffix, so there are no pre-release versions. An unreleased build is tried from a branch, on the simulator or on a reader, as now. `test/manifest.test.mjs` already refuses suffixes, and now also leading zeros: `0.07.0` would be the same version as `0.7.0` to the firmware.
-- **Where it's written:** a "Plugin versions" section in `docs/development.md`, before "Continuous integration". It gives an example of each part.
+- **Form:** digits only, without leading zeros. The firmware never offers a version with a suffix, so there are no pre-release versions. An unreleased build is tried from a branch, on the simulator or on a reader, as now. `test/manifest.test.mjs` already refuses suffixes, and now also leading zeros: `0.010.0` would be the same version as `0.10.0` to the firmware.
+- **Where it's written:** a "Plugin versions" section at the end of `docs/development.md`, before "Continuous integration". It gives an example of each part.
 - Alternatives considered:
-  - Calendar versions (`2026.10.0`). Rejected: they say when a version shipped, not what it asks of a reader.
+  - Calendar versions (`2026.12.0`). Rejected: they say when a version shipped, not what it asks of a reader.
   - A plain counter. Rejected: it tells readers nothing.
 
 ### 4. The plugin version check
@@ -120,10 +125,10 @@
 - **Versions:** `litres/manifest.json` at `<base>` and at `HEAD`.
   - Parsed as MAJOR.MINOR.PATCH, the form `test/manifest.test.mjs` enforces, and compared part by part as numbers.
   - The check passes when no counted file changed, or when HEAD's version is one step above the base's: PATCH raised by one; MINOR raised by one with PATCH 0; or MAJOR raised by one with MINOR and PATCH 0.
-  - A failure names the changed files, both versions, and the three versions that would pass. From 0.7.0, those are 0.7.1, 0.8.0 and 1.0.0.
+  - A failure names the changed files, both versions, and the three versions that would pass. From 0.10.0, those are 0.10.1, 0.11.0 and 1.0.0.
 - **Why one step, rather than any higher version:**
   - A skipped number looks to readers like a release they missed.
-  - A version with two parts raised, such as 0.8.1 from 0.7.0, doesn't say which kind of change it is.
+  - A version with two parts raised, such as 0.11.1 from 0.10.0, doesn't say which kind of change it is.
   - Which part to raise stays the author's call. The check can't tell a fix from a feature.
 - **In the workflow:** a pull request is checked out as GitHub's merge commit, whose first parent is the base branch's tip.
   - The job checks out with `fetch-depth: 2` and passes `--base HEAD^1`.
@@ -135,20 +140,25 @@
 
 ### 5. The tracked-paths check
 
-- It lists `git ls-files -z`. A file fails when its first path segment isn't one of `.claude`, `.github`, `dev`, `docs`, `litres`, `openspec`, `test`, `LICENSE`, `README.md` or `package.json`. The list is a constant in `dev/ci/`.
+- It lists `git ls-files -z`. A file fails when its first path segment isn't one of `.claude`, `.github`, `dev`, `docs`, `litres`, `openspec`, `test`, `LICENSE`, `README.md` or `package.json`. The list is a constant in `dev/ci/`. It is still the whole of `main`'s top level, and neither the rename nor the move to 2.1.0 adds an entry.
 - A failure names up to 20 files and counts the rest.
 - Why list what belongs rather than what doesn't: a new file fails by default, whatever its name, and adding a top-level entry becomes a deliberate edit in the same pull request.
 - It runs on every trigger, so it also covers the tree a release is built from.
 
 ### 6. OpenSpec validation
 
-- The job installs the pinned CLI with `npm install --global --ignore-scripts @fission-ai/openspec@1.14.1`, then runs `npm run ci -- openspec`. That runs all of these, and fails if any fails:
+- The job installs the pinned CLI with `npm install --global --ignore-scripts @fission-ai/openspec@1.14.1`, then runs `npm run ci -- openspec`. That runs all of these with `--json`, and fails if any fails:
   - `openspec validate --specs --strict --no-interactive`;
   - `openspec validate --archived --no-interactive`;
   - `openspec validate <name> --type change --strict --no-interactive`, for each folder in `openspec/changes/`, other than `archive`, that has a `specs/` folder.
-- Locally, the check runs the `openspec` on the PATH and prints its version. Without one, it fails and says how to install the pinned version.
+- **Which issues fail it:** every error, and every warning but one: "Requirement text is very long". The check prints that one with the spec and the requirement, and passes.
+  - Why: under 1.14.1, five requirements on `main` fail strict mode on length alone, and nothing else. They state the fake's and the simulator check's behaviour in full, as the project writes requirements; the CLI's earlier releases rated the length a note.
+  - Strict mode stays for everything else, such as a requirement without a scenario, which the CLI also rates a warning.
+  - The check reads the CLI's JSON, so a change of the warning's wording in another CLI version fails the check rather than passing silently. The version is pinned, so that only happens with an upgrade.
+  - Alternatives considered: shortening the five requirements in this change, which rewrites two other capabilities' specs for a CI change and sets a length rule the project hasn't adopted; and validating the main specs without `--strict`, which lets a requirement without a scenario through. If the developer adopts the CLI's length rule, removing the exception is one line in `dev/ci/openspec.mjs` and its test.
+- **The same CLI locally:** the check compares `openspec --version` with the pinned version, and fails if it differs or there is none, naming both and the install command. Two releases of the CLI judge the same specs differently: 1.6.0 has no `--archived` and passes the long requirements, so a local pass with another version means nothing for the pull request.
 - **Why a global install rather than `npx`:** the command is then `openspec` both on the runner and on the developer's machine, so the check calls one command in both places.
-- **The pin:** it lives in `ci.yml`. A test reads it there and compares it with `docs/updating-dev-dependencies.md`, so upgrading the CLI means changing both. The docs' OpenSpec section says so.
+- **The pin:** it lives in `ci.yml`, in the install step. The check reads it there at runtime, and a test compares it with `docs/updating-dev-dependencies.md`, so upgrading the CLI means changing both. The docs' OpenSpec section says so.
 - **Telemetry:** the CLI turns it off when `CI` is set, which Actions does. The job also sets `DO_NOT_TRACK=1`, so it doesn't rely on that detection.
 
 ### 7. Lockdown
@@ -174,30 +184,39 @@
   - It triggers on `schedule`, daily at `17 6 * * *` (UTC), and on `workflow_dispatch`, and on nothing else.
   - Permissions: `contents: read` and `issues: write`.
   - Concurrency group `firmware-watch` with `cancel-in-progress: false`, so two runs never open the same issue twice.
-  - One job on `ubuntu-latest` with `timeout-minutes: 10`: checkout, then `npm run firmware-watch -- --open-issues` on the runner's Node, with `GH_TOKEN: ${{ github.token }}`.
-- **What it does**, in `dev/firmware-watch/`:
-  1. Reads `FIRMWARE_REPO` and `FIRMWARE_COMMIT` from `test/harness/firmware.mjs`.
-  2. Lists the repository's 30 latest releases, pre-releases included.
-  3. Compares the pin with each release's tag. A release counts when the comparison has commits ahead of the pin, whether it is `ahead` or `diverged`. A release the pin contains (`behind` or `identical`) doesn't. That's why 1.6.5 doesn't count today and 2.0.0rc does.
-  4. Skips a release that already has an issue, open or closed, with the label `firmware-release` and the title `Check the plugin against CrossPoint <tag>`. Closing an issue without moving the pin means "not this one". It reads issues by label rather than by search, so it sees an issue opened a moment before.
-  5. Opens the missing issues, the oldest release first, and creates the label if it's missing.
+  - One job on `ubuntu-latest` with `timeout-minutes: 10`: checkout, then `npm run firmware-watch -- --open-issues` on the runner's Node, with `GH_TOKEN: ${{ github.token }}` and `GH_REPO: ${{ github.repository }}`.
+- **What it reads from the repository**, on every run:
+  - `FIRMWARE_REPO` and `FIRMWARE_COMMIT`, imported from `test/harness/firmware.mjs`;
+  - the watched files, from the two diff commands in "Re-checking against newer firmware" in `docs/development.md`: the paths after `git diff <pin> <tag> --` for the firmware, where `freeink-sdk` stands for the submodule, and after `git -C freeink-sdk diff <old> <new> --` for the SDK. It fails, naming the section, if it finds neither.
+  - Why read the docs rather than keep two constants beside a test: the docs' list is the one a developer edits when moving the pin, and `move-to-crosspoint-2-1` changes it (`PluginHost.js.inc` is gone at 2.1.0). With constants, that change would fail this change's test, or the other way round, depending on which lands first.
+- **Versions from tags:** a tag is a version when it reads `v` (optional, any case), three numbers, and an optional pre-release suffix: `1.6.0`, `v1.5.0`, `2.0.0rc`, `v1.5.0-rc-4`, `2.2.0-rc.1`. Versions compare by their numbers; a pre-release comes before the release with the same numbers; two suffixes compare as text, with runs of digits as numbers. The issue's title names the version without the `v`.
+- **Which releases count:**
+  1. List the firmware repository's 30 latest releases, pre-releases included, drafts left out.
+  2. Walk the releases whose tags are versions from the highest down, resolving each tag to its commit and comparing the pin with it. Stop at the first the pin contains (`behind` or `identical`): that's the newest release the pin has, and nothing at or below it counts.
+  3. A release above it counts when the comparison has commits ahead of the pin, whether `ahead` or `diverged`.
+  4. A tag that isn't a version is compared too, and counts when it has commits ahead of the pin, since nothing orders it.
+  - Why the version floor: `v1.5.0-rc-4` is `diverged` from every pin, with a release-branch commit of its own. "Commits the pin lacks" alone would open an issue for it at any pin. With the floor, the current pin's watch counts 2.0.0rc, 2.0.0, 2.1.0rc and 2.1.0, and at 2.1.0's commit it counts nothing.
+  - Walking down from the highest stops early: at a pin that is a release's commit, one comparison settles the run.
+- **Issues:** it skips a release that already has an issue, open or closed, with the label `firmware-release` and the title `Check the plugin against CrossPoint <version>`, comparing versions without their `v`. Closing an issue without moving the pin means "not this one". It reads issues by label rather than by search, so it sees an issue opened a moment before. It opens the missing issues, the oldest release first, and creates the label if it's missing.
 - **The issue:**
   - the tag, whether it's a pre-release, the publication date, and a link to the release;
   - the release's commit, how many commits it has past the pin, and a link to the comparison;
-  - which of the watched firmware files changed, or that none did;
+  - which of the watched firmware files changed, were added or were removed, or that none did;
   - if `freeink-sdk` moved, its commit at the pin and at the release, and which of its watched files changed;
-  - the re-check's diff commands, filled in with the pin and the tag;
-  - a link to "Re-checking against newer firmware".
+  - the re-check's diff commands, filled in with the pin and the release's commit;
+  - a link to "Re-checking against newer firmware" in this repository.
+- **Changed files** come from the two commits' file trees, compared path by path, rather than from the comparison's file list, which stops at 300 files. 2.1.0 changed more than 300 files since `83f9cc0`.
 - **The release's notes aren't copied.** They're someone else's text, and the link reaches them.
-- **The watched files** are two constants in `dev/firmware-watch/`, for the firmware and for `freeink-sdk`. A test compares them with the re-check's diff commands in `docs/development.md`, so adding a file to one means adding it to the other.
-- **Talking to GitHub:** with `gh`, which the runners and the developer's machine have, run as a child process with its arguments, never through a shell. Text fetched from GitHub never reaches a shell command line or a `${{ }}` expression.
+- **Text from GitHub:** the tag is the only text from a release that reaches the issue, as a code span that its own backticks can't close. The commands name commits, which are hex, never the tag, so a pasted command can't run anything a tag holds. Everything goes to `gh` as arguments or as JSON on its standard input, never through a shell, and never into a `${{ }}` expression.
+- **Talking to GitHub:** with `gh`, which the runners and the developer's machine have. The repository for issues is the one `gh` resolves: `GH_REPO` in the workflow, the checkout's remote locally.
 - **Locally:** `npm run firmware-watch` prints the releases past the pin and the issue each would get, and opens none. `--open-issues` is what the workflow passes.
-- **The pin's policy:** from now on, it moves to a release's commit, the firmware readers run, rather than to a `develop` commit. The pull request that moves it references the watch's issue. The issue for 2.0.0rc comes first.
+- **The pin's policy:** from now on, it moves to a release's commit, the firmware readers run, rather than to a `develop` commit. The pull request that moves it references the watch's issue. `move-to-crosspoint-2-1` does this for 2.1.0 before the watch exists; the watch's first run then finds nothing.
 - **Cost:** one billed minute a day while the repository is private, some 30 a month.
 - Alternatives considered:
   - A draft pull request that moves the pin. Rejected: it needs write access to contents and pull requests, no checks run on it until someone pushes, and the harness and simulator work stays manual anyway.
   - Renovate (decision 8).
   - Dependabot's `gitsubmodule` ecosystem. Rejected: it follows a branch, not releases, and needs the firmware as a submodule.
+  - Ordering releases by publication date rather than version. Rejected: a fix release for an older line, published later, would count as newer than the pin's release.
 
 ### 10. Tests that keep the workflows honest
 
@@ -205,14 +224,15 @@
 
 - the plugin version rule: the spec's cases, on lists of paths and version strings;
 - the tracked-paths rule, on lists of paths;
-- which changes get validated, on a temporary `openspec/changes/` tree;
+- which changes get validated, on a temporary `openspec/changes/` tree, and which of the CLI's issues fail the check, on recorded output;
 - the OpenSpec version in `ci.yml`, which must equal the documented one;
 - every `uses:`, which must be pinned to a 40-character SHA;
 - `dependabot.yml`, which must cover `github-actions`;
-- the watch's selection and issues, on recorded GitHub responses: a release ahead, behind, identical and diverged, a pre-release, and a release with an open or a closed issue;
-- the watched files, which must equal the ones in the re-check's diff commands;
+- the watch's versions and selection, on recorded GitHub responses: tags with and without a `v` and with each kind of suffix, a release ahead, behind, identical and diverged, one below the pin's release, a pre-release, a release with an open or a closed issue, and a tag that isn't a version;
+- the issue's text, with a tag holding backticks and shell syntax;
+- the watched files, read from the real docs and from edited copies;
 - the two workflows' permissions and triggers: `ci.yml` has `contents: read` alone, and the watch `contents: read` and `issues: write` alone, on `schedule` and `workflow_dispatch` only;
-- the continuous integration section of `docs/development.md`, which must name each check, `npm run ci` and the README exception.
+- the continuous integration section of `docs/development.md`, which must name each check, `npm run ci`, the OpenSpec version and the README exception.
 
 `test/manifest.test.mjs` also refuses a version with leading zeros, and checks that the "Plugin versions" section names the three parts, 1.0.0 and the one-step rule.
 
@@ -224,23 +244,28 @@
   - "Continuous integration" covers:
     - what runs when, on the runner's Node;
     - the version rule and the list of top-level paths;
-    - local runs;
+    - local runs, and the OpenSpec version they need;
     - what stays local, and why;
     - that while the repository is private, the checks show on pull requests without being required;
     - the watch, in a line that points to "Re-checking against newer firmware".
 - "Re-checking against newer firmware" opens with the watch:
   - the issue it opens for each release past the pin;
   - that the pin moves to a release's commit, in a pull request that references the issue;
+  - that the watch reads the files to look for from the diff commands below;
   - `npm run firmware-watch`, and starting the workflow by hand from the Actions tab;
   - turning it back on if GitHub has turned it off.
 
   Its diff command compares the pin with the release's tag, rather than with `origin/develop`.
 - `docs/updating-dev-dependencies.md` gains a row for the GitHub Actions pins, which Dependabot keeps current. Its OpenSpec section notes that `ci.yml` pins the same CLI version.
+- These edits stay inside the sections they name, and the new sections go at the end, since `rename-to-litres-crosspoint` and `move-to-crosspoint-2-1` edit `docs/development.md` in parallel. The move to 2.1.0 rewrites the re-check's commands; whichever lands second keeps both the watch's paragraph and the new pin and files.
 
 ## Risks / Trade-offs
 
-- [The first run on Linux or Node 22 fails in a way nobody has seen] → The scan and the tests' explicit platforms make it unlikely. Task 5.1 runs the workflow before merging and fixes whatever it shows.
-- [The OpenSpec CLI's dependencies aren't locked: a global install resolves its ten dependencies afresh] → `--ignore-scripts` keeps install scripts from running. The job's token is read-only and it has no secrets, so a bad dependency can only read what the job checked out.
+- [The first run on Linux or the runner's Node fails in a way nobody has seen] → The scan and the tests' explicit platforms make it unlikely. Task 5.1 runs the workflow before merging and fixes whatever it shows.
+- [Timing-sensitive tests fail on a loaded runner] → On 2026-12-22, one sign-in test that lets a code expire after 100 ms failed on the developer's machine under a load average above 100, and passes otherwise. A 2-vCPU runner runs one job at a time. If it shows up in CI, the test gets more slack rather than a retry.
+- [The OpenSpec CLI's dependencies aren't locked: a global install resolves its dependencies afresh] → `--ignore-scripts` keeps install scripts from running. The job's token is read-only and it has no secrets, so a bad dependency can only read what the job checked out.
+- [Tolerating the length warning hides overlong requirements] → The check prints each one on every run, so they stay visible, and the developer can remove the exception (decision 6).
+- [A developer's `openspec` is another version, and `npm run ci` fails] → The failure names both versions and the install command. `npm run ci -- plugin-version tracked-paths` runs the other two meanwhile.
 - [GitHub moves its runners past Node 22, and nothing tests older releases any more] → The plugin itself never runs on Node. The tooling uses nothing newer than Node 22 today, and a break on an older release shows up for whoever runs it there.
 - [The runner's Node won't take a global install without elevated rights] → Task 5.1's first run shows it. The OpenSpec job then installs into a prefix inside the workspace and puts its `bin` on the PATH.
 - [A hung job uses up the private plan's minutes] → Every job has a 10-minute limit, and a new push cancels the pull request's older run.
@@ -251,5 +276,7 @@
 - [The author raises the wrong part] → The check enforces one step only. The docs give an example of each part, and review catches the rest.
 - [The watch can't run before it is on `main`: `schedule` and `workflow_dispatch` use the default branch's workflows] → Its logic is tested offline, and a local run shows what it would open. A follow-up step starts it by hand after the merge.
 - [GitHub turns the watch off after 60 days without activity in a public repository] → GitHub emails before it does. The docs say how to turn it back on.
-- [The comparison lists at most 300 changed files] → The issue says when its list may be incomplete, and always gives the diff commands.
+- [The re-check's diff commands change form, and the watch can't read them] → A test reads the real docs, so the pull request that changes them fails `npm test` and names the section.
+- [CrossPoint tags a release in a form the watch doesn't read as a version] → It is still compared with the pin and counts when it has commits the pin lacks. The issue then needs a human to judge it.
+- [The file trees are cut short past 100,000 entries] → The firmware has about 1,500. The watch fails, naming the tree, if GitHub says a tree was cut short.
 - [The watch's token can write issues] → It runs only `main`'s code, on its schedule or by hand, and can't push code or touch pull requests.
