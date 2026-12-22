@@ -8,6 +8,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 
+import {
+  changesToValidate,
+  checkOpenSpec,
+  installCommand,
+  isLengthWarning,
+  judgeReport,
+  pinnedVersion,
+} from '../dev/ci/openspec.mjs';
 import { checkPluginVersion, countedFiles, nextVersions, parseVersion, pluginVersionVerdict } from '../dev/ci/plugin-version.mjs';
 import { MAX_NAMED, TOP_LEVEL, strayFiles, trackedPathsVerdict } from '../dev/ci/tracked-paths.mjs';
 
@@ -223,5 +231,133 @@ test('past 20 stray files, the failure names 20 and counts the rest', () => {
   const result = trackedPathsVerdict(stray);
   assert.equal(result.lines.filter((line) => /^ {2}stray-/.test(line)).length, MAX_NAMED);
   assert.match(text(result), /and 3 more/);
+});
+
+// ---------------------------------------------------------------------------
+// OpenSpec validation.
+
+const LONG = 'Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.';
+
+test('the changes validated are the active ones with delta specs', () => {
+  const dir = tempDir();
+  for (const name of ['with-deltas', 'backlog', 'archive', 'another']) mkdirSync(path.join(dir, name));
+  mkdirSync(path.join(dir, 'with-deltas', 'specs'));
+  mkdirSync(path.join(dir, 'another', 'specs'));
+  mkdirSync(path.join(dir, 'archive', 'specs'));
+  writeFileSync(path.join(dir, 'backlog', 'proposal.md'), '# Proposal\n');
+  writeFileSync(path.join(dir, 'stray.md'), '');
+  assert.deepEqual(changesToValidate(dir), ['another', 'with-deltas']);
+  assert.deepEqual(changesToValidate(path.join(dir, 'missing')), []);
+});
+
+test('only the length warning is let through; errors, other warnings and unexplained failures fail', () => {
+  assert.equal(isLengthWarning({ level: 'WARNING', message: LONG }), true);
+  assert.equal(isLengthWarning({ level: 'WARNING', message: `ADDED "Something": ${LONG}` }), true);
+  assert.equal(isLengthWarning({ level: 'ERROR', message: LONG }), false);
+  const report = {
+    items: [
+      { id: 'long-only', type: 'spec', valid: false, issues: [{ level: 'WARNING', path: 'requirements[1]', message: LONG }] },
+      { id: 'no-scenario', type: 'spec', valid: false, issues: [{ level: 'WARNING', path: 'requirements[0].scenarios', message: 'Requirement must have at least one scenario' }] },
+      { id: 'error', type: 'spec', valid: false, issues: [{ level: 'ERROR', path: 'file', message: 'Spec must have a Purpose section' }] },
+      { id: 'note', type: 'spec', valid: true, issues: [{ level: 'INFO', path: 'x', message: 'a note' }] },
+      { id: 'unexplained', type: 'change', valid: false, issues: [] },
+      { id: 'fine', type: 'spec', valid: true, issues: [] },
+    ],
+  };
+  const { count, failed, long } = judgeReport(report);
+  assert.equal(count, 6);
+  assert.deepEqual(failed.map(({ item }) => item.id), ['no-scenario', 'error', 'unexplained']);
+  assert.deepEqual(long.map(({ item }) => item.id), ['long-only']);
+});
+
+// A repository with ci.yml's install step and one main spec, and an `exec`
+// that answers as the OpenSpec CLI would, from `answers` keyed by arguments.
+function openSpecRepo(version = '1.14.1') {
+  const dir = tempDir();
+  write(dir, '.github/workflows/ci.yml', `      - run: npm install --global --ignore-scripts @fission-ai/openspec@${version}\n`);
+  write(dir, 'openspec/specs/fake-litres-api/spec.md', '# fake\n\n## Requirements\n\n### Requirement: First\nx\n\n### Requirement: Page-number paging on the book lists\ny\n');
+  mkdirSync(path.join(dir, 'openspec/changes/add-ci/specs'), { recursive: true });
+  mkdirSync(path.join(dir, 'openspec/changes/backlog'), { recursive: true });
+  return dir;
+}
+
+const report = (type, items) => JSON.stringify({ items: items.map((item) => ({ type, valid: true, issues: [], ...item })) });
+
+function fakeCli({ version = '1.14.1', specs = [{ id: 'fake-litres-api' }], archived = [{ id: '2026-10-11-add-dev-tooling' }], changes = {} } = {}) {
+  const calls = [];
+  const exec = (command, args) => {
+    calls.push(args.join(' '));
+    if (args[0] === '--version') return { status: 0, stdout: version + '\n', stderr: '' };
+    if (args.includes('--specs')) return { status: 0, stdout: report('spec', specs), stderr: '' };
+    if (args.includes('--archived')) return { status: 0, stdout: report('change', archived), stderr: '' };
+    return { status: 0, stdout: report('change', [changes[args[1]] ?? { id: args[1] }]), stderr: '' };
+  };
+  return { exec, calls };
+}
+
+test('the OpenSpec check runs the three kinds of validation, strict where it should, and passes', () => {
+  const dir = openSpecRepo();
+  const { exec, calls } = fakeCli();
+  const result = checkOpenSpec({ cwd: dir, exec });
+  assert.equal(result.ok, true, text(result));
+  assert.deepEqual(calls, [
+    '--version',
+    'validate --specs --strict --json --no-interactive',
+    'validate --archived --json --no-interactive',
+    'validate add-ci --type change --strict --json --no-interactive',
+  ]);
+  assert.match(text(result), /^OpenSpec 1\.14\.1$/m);
+  assert.match(text(result), /change add-ci: 1 valid/);
+});
+
+test('a long requirement alone passes, and is named', () => {
+  const dir = openSpecRepo();
+  const { exec } = fakeCli({
+    specs: [{ id: 'fake-litres-api', valid: false, issues: [{ level: 'WARNING', path: 'requirements[1]', message: LONG }] }],
+  });
+  const result = checkOpenSpec({ cwd: dir, exec });
+  assert.equal(result.ok, true, text(result));
+  assert.match(text(result), /allowed: spec fake-litres-api, "Page-number paging on the book lists": Requirement text is very long \(>500 characters\)/);
+});
+
+test('a requirement without a scenario and an archived change with an open task both fail, and both are named', () => {
+  const dir = openSpecRepo();
+  const { exec } = fakeCli({
+    specs: [{ id: 'sign-in', valid: false, issues: [{ level: 'WARNING', path: 'requirements[2].scenarios', message: 'Requirement must have at least one scenario' }] }],
+    archived: [{ id: '2026-10-22-page-reader-lists', valid: false, issues: [{ level: 'ERROR', path: 'tasks.md', message: '1 of 12 tasks not completed' }] }],
+  });
+  const result = checkOpenSpec({ cwd: dir, exec });
+  assert.equal(result.ok, false);
+  assert.match(text(result), /main specs: 1 of 1 invalid\n {2}spec sign-in:\n {4}\[WARNING\] requirements\[2\]\.scenarios: Requirement must have at least one scenario/);
+  assert.match(text(result), /archived changes: 1 of 1 invalid\n {2}change 2026-10-22-page-reader-lists:\n {4}\[ERROR\] tasks\.md: 1 of 12 tasks not completed/);
+});
+
+test('a CLI that gives no report fails with what it printed', () => {
+  const dir = openSpecRepo();
+  const exec = (command, args) =>
+    args[0] === '--version' ? { status: 0, stdout: '1.14.1\n' } : { status: 1, stdout: '', stderr: "error: unknown option '--archived'" };
+  const result = checkOpenSpec({ cwd: dir, exec });
+  assert.equal(result.ok, false);
+  assert.match(text(result), /unknown option '--archived'/);
+});
+
+test('without an openspec, or with another version, the check fails and gives the install command', () => {
+  const dir = openSpecRepo();
+  const missing = checkOpenSpec({ cwd: dir, command: path.join(dir, 'no-such-openspec') });
+  assert.equal(missing.ok, false);
+  assert.match(text(missing), /No working `.*no-such-openspec` on the PATH\. The checks use OpenSpec 1\.14\.1/);
+  assert.ok(missing.lines.includes('  ' + installCommand('1.14.1')));
+
+  const { exec, calls } = fakeCli({ version: '1.6.0' });
+  const other = checkOpenSpec({ cwd: dir, exec });
+  assert.equal(other.ok, false);
+  assert.match(text(other), /OpenSpec 1\.6\.0 is on the PATH, and the checks use 1\.14\.1/);
+  assert.ok(other.lines.includes('  npm install --global --ignore-scripts @fission-ai/openspec@1.14.1'));
+  assert.deepEqual(calls, ['--version'], 'nothing validated with another version');
+});
+
+test('the pinned version is read from the workflow\'s install step', () => {
+  assert.equal(pinnedVersion('run: npm install --global --ignore-scripts @fission-ai/openspec@1.14.1\n'), '1.14.1');
+  assert.throws(() => pinnedVersion('run: npm install --global @fission-ai/openspec\n'), /installs no @fission-ai\/openspec@<version>/);
 });
 
