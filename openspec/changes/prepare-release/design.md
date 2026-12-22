@@ -126,7 +126,7 @@ The device-list clause is a draft. The real-reader sign-in (task 8.2) looks at t
 
 ### 5. Version and package
 
-- `manifest.json` goes to `1.0.0` in the release group. Group 1 takes the next minor version, as every change does, so the client swap can ship alone.
+- `manifest.json` goes to `0.14.0`, the next MINOR after `main`'s 0.13.0. This change first set `1.0.0`. On 2026-12-22 the developer decided that the first public release also gets the web UI card in Russian, which `localize-web-card` adds after this. The version check takes only the next version after `main`'s, so with 1.0.0 here that change would be 1.1.0, and the first public release has to be 1.0.0. So `localize-web-card` sets `1.0.0`, and group 8's checks run on it.
 - The manifest's description stays "Download your Litres books to the reader." On 2026-12-22 the developer dropped the wording this change had added, that the plugin is unofficial: Litres has no other plugin, and this one may become its own. Nothing says that it is official either.
 - `litres/` moves to `litres.crosspoint-plugin/`, the folder the Hub looks for. The developer chose this over publishing from a second repository, knowing that this one goes public with its history. The reader's folder stays `litres`, so nothing the plugin reads or writes there moves.
 - The manifest gains what the Hub reads:
@@ -138,7 +138,7 @@ The device-list clause is a draft. The real-reader sign-in (task 8.2) looks at t
     "mount": "settings",
     "description": "Download your Litres books to the reader.",
     "author": "georborodin",
-    "version": "1.0.0",
+    "version": "0.14.0",
     "compatibility": { "plugin_api_min": 1, "requires": ["catalog.lists"] },
     "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md", "README.ru.md", "DETAILS.md"]
   }
@@ -222,7 +222,7 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 
 - **An update** installs `config.json` with the new id, the same as any update. Sessions on the card survive it: they live outside the plugin folder and aren't tied to a client. Before this change no one could sign in to production with the shipped plugin, so no production users exist to migrate.
 - **Rollback:** revert `config.json`, or publish a release with the next version and the old code: the Hub offers only the latest release, and the firmware only newer versions. On Litres' side, disabling the client stops new sign-ins, and sessions already issued keep working.
-- **Landing order:** group 1 can merge alone. `move-library-refresh-upstream` and the other open changes also bump the minor version and edit `plugin.js`, the README and `docs/development.md`. Whichever lands later rebases. The release group lands last and sets `1.0.0`.
+- **Landing order:** group 1 can merge alone. `move-library-refresh-upstream` and the other open changes also bump the minor version and edit `plugin.js`, the README and `docs/development.md`. Whichever lands later rebases. This change lands before `localize-web-card`, which sets `1.0.0`. Nothing is published in between.
 
 ## Open Questions
 
