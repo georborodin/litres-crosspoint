@@ -11,6 +11,7 @@
     "simulator:setup": "node dev/simulator/setup.mjs",
     "simulator": "node dev/simulator/run.mjs",
     "simulator:check": "node dev/simulator/check.mjs",
-    "ci": "node dev/ci/cli.mjs"
+    "ci": "node dev/ci/cli.mjs",
+    "firmware-watch": "node dev/firmware-watch/cli.mjs"
   }
 }
