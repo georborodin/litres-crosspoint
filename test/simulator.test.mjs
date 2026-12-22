@@ -55,7 +55,7 @@ extends = env:simulator
 `;
 
 test('the cache lives outside the repository, at $LITRES_SIM_DIR when set', () => {
-  assert.equal(cacheDir({}, '/home/dev'), '/home/dev/.cache/litres-sd-plugin/simulator');
+  assert.equal(cacheDir({}, '/home/dev'), '/home/dev/.cache/litres-crosspoint/simulator');
   assert.equal(cacheDir({ LITRES_SIM_DIR: '/tmp/sim' }, '/home/dev'), '/tmp/sim');
   const paths = layout('/tmp/sim');
   assert.equal(paths.binary, '/tmp/sim/firmware/.pio/build/simulator/program');
