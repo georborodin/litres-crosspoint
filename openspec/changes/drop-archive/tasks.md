@@ -41,7 +41,7 @@ Two tasks talk to production. 7.3 is the default contract check for litres.ru, r
   - "Your books" says plainly that books moved to the archive on Litres show in none of the lists, Reading now and Finished included, nor on the card, and that taking a book out of the archive brings it back;
   - "Your whole library in the web UI" says archived books aren't listed, names the four shelves the card offers and no Archive shelf, and doesn't say "(archived)";
   - no part of the README says four lists, "then the archive" or "outside the archive".
-- [ ] 4.2 Bump `litres/manifest.json` to 0.11.0 (design §8). Verify that `npm test` passes, the manifest contract test included.
+- [x] 4.2 Bump `litres/manifest.json` to 0.12.0 (design §8). Verify that `npm test` passes, the manifest contract test included.
 
 ## 5. The contract check
 
