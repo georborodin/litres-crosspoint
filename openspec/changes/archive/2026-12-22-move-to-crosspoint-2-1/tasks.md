@@ -80,7 +80,8 @@ No task here talks to production. The requests the reader sends Litres are the s
   - Outcome on 2026-12-22: ten runs in a row passed all thirteen steps, the first time through, in 177, 146, 142, 159, 151, 144, 141, 138, 178 and 138 seconds. No simulator from another cache ran during any of them, though the machine's load average went from 78 down to 13 and back to 68. None needed a second page load, since the check no longer has one, and the device logged no refused or malformed plugin request.
   - Before them, two trial runs failed for causes now fixed or outside the plugin. The first failed "reader sign-in": Plugin Hub's install entry was the picker's first row, so the Return meant for Litres opened its installer (task 3.2). The second passed the five reader steps and failed "web UI sign-out" with "Chrome did not start within 15 seconds", at a load average of 106. The third trial passed all thirteen steps in 272 seconds at a load of 90, and the series followed without a change to the check.
   - For comparison, at the old pins without a fix, 4 of 9 runs passed (`move-library-refresh-upstream`), each failure a request the simulator lost.
-- [ ] 6.4 After the main specs are synced, run `openspec validate --specs --strict` and record the outcome here.
+- [x] 6.4 After the main specs are synced, run `openspec validate --specs --strict` and record the outcome here.
+  - Outcome on 2026-12-22: all nine specs passed, `supported-firmware` among them.
 
 ## 7. For the developer
 
