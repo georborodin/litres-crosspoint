@@ -50,7 +50,7 @@ test('the entry lists exactly the files in litres/', () => {
 
 // Users get the files of the release's tag, never work in progress on main.
 test('the entry\'s base is litres/ at the tag of the manifest\'s version', () => {
-  assert.equal(entry.base, `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/refs/tags/v${manifest.version}/litres/`);
+  assert.equal(entry.base, `https://raw.githubusercontent.com/georborodin/litres-crosspoint/refs/tags/v${manifest.version}/litres/`);
 });
 
 test('the store listing, the manifest and the README say the plugin is unofficial', async () => {

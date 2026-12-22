@@ -16,7 +16,7 @@ By this point the plugin works against the fake API with a placeholder OAuth cli
 
 ### New Capabilities
 
-- `plugin-distribution`: versioning, user documentation and the catalog listing that makes the plugin installable.
+- `plugin-distribution`: the catalog listing that makes the plugin installable, its user documentation, and the checks a version passes before it is published. `plugin-versioning` already says how versions are numbered, and that the first public one is 1.0.0.
 
 ### Modified Capabilities
 
@@ -25,6 +25,7 @@ By this point the plugin works against the fake API with a placeholder OAuth cli
 - `plugin-settings`: the default `client_id` is the registered client.
 - `fake-litres-api`: registers the client the plugin ships instead of the placeholder.
 - `simulator-check`: `--production` defaults to the shipped client.
+- `ci-checks`: `catalog.json` is one of the project's top-level paths.
 
 ## Impact
 
