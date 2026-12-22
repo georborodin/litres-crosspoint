@@ -46,7 +46,7 @@ On a pull request, when a file under `litres.crosspoint-plugin/` other than its 
 - **THEN** the plugin version check doesn't run
 
 #### Scenario: No manifest on the base branch
-- **WHEN** the base branch has no `litres.crosspoint-plugin/manifest.json`, as before the plugin's folder got that name, and a pull request adds it with the version 1.0.0
+- **WHEN** the base branch has no `litres.crosspoint-plugin/manifest.json`, as before the plugin's folder got that name, and a pull request adds it with the version 0.14.0
 - **THEN** the plugin version check passes, and says that the base branch has no version to compare with
 
 ### Requirement: README changes need no new version

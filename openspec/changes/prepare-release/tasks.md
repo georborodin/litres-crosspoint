@@ -191,10 +191,12 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
   - Outcome on 2026-12-22: 560 tests passed, and the Hub's converter left no Markdown in `DETAILS.md`. Only text changed, so the simulator check wasn't run again.
 - [x] 7.13 Say in both guides, where they open the web UI, to use a Wi-Fi network the user trusts (design §7). Verify with a test in `test/manifest.test.mjs`.
   - Outcome on 2026-12-22: 560 tests passed. Only text changed, so the simulator check wasn't run again.
+- [x] 7.14 Set `litres.crosspoint-plugin/manifest.json` to 0.14.0, so that `localize-web-card` can set 1.0.0 (design §5). Verify that `npm test` and `npm run ci` pass, and that the version check takes 1.0.0 after 0.14.0.
+  - Outcome on 2026-12-22: 560 tests passed, `npm run ci` passed its three checks, and the version check takes 0.14.0 to 1.0.0 as the next MAJOR.
 
 ## 8. For the developer
 
-5.3 and 5.4 passed on 0.7.0's code, with four lists and firmware `83f9cc0`. The gate asks for each check at the commit that sets the version, so they run again.
+5.3 and 5.4 passed on 0.7.0's code, with four lists and firmware `83f9cc0`. The gate asks for each check at the commit that sets the version, so they run again. That commit is `localize-web-card`'s, which sets 1.0.0 (7.14), so 8.1 to 8.3 wait until it has landed.
 
 - [ ] 8.1 Run 5.3 again: the contract check against production with `--sign-in`, then once with `--site` for each of the six sites, with your session file. Every request must match. Record the verdicts here, without values.
 - [ ] 8.2 Run 5.4 again on a real reader with CrossPoint 2.0.0 or later, following "Releasing". Record here what your account's list of devices showed before and after signing out.
