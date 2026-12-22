@@ -55,6 +55,10 @@ The plugin's `README.md` SHALL tell users how to install, update and remove the 
 - **WHEN** a user reads how to sign out
 - **THEN** the README says to sign out before handing the reader or its SD card over to someone else
 
+#### Scenario: Opening the web UI
+- **WHEN** a user reads how to open the card in the web UI
+- **THEN** the README says to use a Wi-Fi network they trust, because anyone else on it can open the web UI too
+
 #### Scenario: No placeholder notice
 - **WHEN** the plugin ships the client Litres registered for it
 - **THEN** the README no longer says that sign-in doesn't work with Litres

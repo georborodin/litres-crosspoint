@@ -185,7 +185,8 @@ searches them, and sends the ones it can to the reader. Like the reader, it leav
 books you moved to the archive on Litres.
 
 1. On the reader, open **File Transfer**, then open the CrossPoint web UI in your browser at
-   the address the reader shows. The Litres card is on the **Plugins** page.
+   the address the reader shows. The Litres card is on the **Plugins** page. Use a Wi-Fi
+   network you trust: anyone else on it can open the web UI too.
 2. Once the card shows who is signed in, press **Show my books**. The card loads your books
    from Litres, 100 at a time, and says how many it has so far. Then it loads your Reading
    now and Finished lists from Litres, to tell what you've read. A large library takes a
