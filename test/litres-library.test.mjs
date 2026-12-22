@@ -398,7 +398,7 @@ test('the card lists every text book once: my books in order, then the archive m
   });
 });
 
-test('a page over the relay\'s 32 KB loads through the SD card', async () => {
+test('a page over the relay\'s 64 KB loads through the SD card', async () => {
   await withLibrary(async (card) => {
     const url = card.fake.baseUrl + '/users/me/arts?art_groups=1&limit=100';
     await assert.rejects(card.relay('GET', url, { 'Session-Id': card.fake.seededSession }, ''), (err) => err.status === 502);

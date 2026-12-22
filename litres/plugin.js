@@ -713,7 +713,7 @@
     }
 
     // A Litres answer the device fetches into `dest` with the session and the
-    // site, since it can be far over the relay's 32 KB, and the card reads
+    // site, since it can be far over the relay's 64 KB, and the card reads
     // back. Its payload, or null when the request or the read failed.
     async function fetchPayload(url, dest) {
       try {

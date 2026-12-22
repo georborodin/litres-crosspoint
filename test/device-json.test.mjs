@@ -9,6 +9,8 @@ import { createFakeLitres } from '../dev/fake-litres/server.mjs';
 import {
   FIRMWARE_COMMIT,
   createReader,
+  escapeUrl,
+  httpFailureDetail,
   parseBrowseResponse,
   parseManifest,
   placeholders,
@@ -17,7 +19,7 @@ import {
   sanitizeFilename,
   variantToString,
 } from './harness/device-json.mjs';
-import { LIBRARY_MARKER } from './harness/firmware.mjs';
+import { LIBRARY_MARKER, pagingOf } from './harness/firmware.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
 const CATALOG = readFileSync(new URL('fixtures/device-json/catalog.json', import.meta.url), 'utf8');
@@ -168,9 +170,44 @@ test('config values become text: strings and integers, others empty', async () =
   }, { signedIn: true });
 });
 
-test('{page} counts from 1 and {limit} is page_size + 1', () => {
-  assert.equal(render('{page}/{limit}', { pageSize: 8 }), '1/9');
-  assert.equal(render('{page}/{limit}', { page: 3, pageSize: 16 }), '3/17');
+test('{page} counts from 1, and {limit} and {offset} follow how the request pages', () => {
+  // {page} with {limit}: pages of page_size, with no row more.
+  assert.equal(render('{page}/{limit}', { pageSize: 8 }), '1/8');
+  assert.equal(render('{page}/{limit}', { page: 3, pageSize: 16 }), '3/16');
+  // {offset}: the rows before the page, and one row more than a page.
+  assert.equal(render('{offset}/{limit}', { page: 3, pageSize: 16 }), '32/17');
+  assert.equal(render('{offset}', { pageSize: 16 }), '0');
+  // A static list, and a template of another request: the browse request in use decides.
+  assert.equal(render('{limit}', { pageSize: 8 }), '9');
+  assert.equal(render('{limit}', { pageSize: 8, paging: 'sized-pages' }), '8');
+  assert.equal(render('{limit}', { pageSize: 8, paging: 'page-number' }), '9');
+});
+
+test('the request\'s variables decide how it pages', () => {
+  assert.equal(pagingOf('/books'), 'static');
+  assert.equal(pagingOf('/books?limit={limit}'), 'static');
+  assert.equal(pagingOf('/books?page={page}&page_size=16&limit=17'), 'page-number');
+  assert.equal(pagingOf('/books?page={page}&per_page={limit}'), 'sized-pages');
+  assert.equal(pagingOf('/books', '{"page":{page},"limit":{limit}}'), 'sized-pages');
+  assert.equal(pagingOf('/books?page={page}', '', [['X-Limit', '{limit}']]), 'sized-pages');
+  assert.equal(pagingOf('/books?page={page}&offset={offset}&limit={limit}'), 'offset');
+});
+
+test('the firmware\'s identity, list and encoded item variables are filled', () => {
+  assert.equal(render('{firmware_family}/{firmware_version}/{plugin_api}', {}), 'crosspoint/2.1.0/1');
+  assert.match(render('{plugin_capabilities}', {}), /^catalog\.lists,.*catalog\.server_paths$/);
+  assert.equal(render('{list_id}|{list_id_enc}', { listId: 'a b/c' }), 'a b/c|a%20b%2Fc');
+  assert.equal(render('{list_id}', {}), '');
+  const item = { id: '7 8', title: 'Война и мир', author: 'Leo Tolstoy', url: 'http://f.invalid/?a=1&b=2' };
+  assert.equal(render('{id_enc}|{title_enc}|{author_enc}|{url_enc}', { item }),
+    '7%208|%D0%92%D0%BE%D0%B9%D0%BD%D0%B0%20%D0%B8%20%D0%BC%D0%B8%D1%80|Leo%20Tolstoy|http%3A%2F%2Ff.invalid%2F%3Fa%3D1%26b%3D2');
+  assert.deepEqual(placeholders(render('{firmware_family}{plugin_api}{list_id}{list_id_enc}{offset}', {})), []);
+});
+
+test('a URL goes out with spaces, control characters and non-ASCII bytes percent-encoded', () => {
+  assert.equal(escapeUrl('http://h.invalid/Лев Толстой?q=a b&c=%20#x'),
+    'http://h.invalid/%D0%9B%D0%B5%D0%B2%20%D0%A2%D0%BE%D0%BB%D1%81%D1%82%D0%BE%D0%B9?q=a%20b&c=%20#x');
+  assert.equal(escapeUrl('http://h.invalid/a\tb\u007f'), 'http://h.invalid/a%09b%7F');
 });
 
 test('{query} is the search text as percent-encoded UTF-8', () => {
@@ -266,13 +303,37 @@ test('list items without a title are dropped', () => {
   assert.equal(parsed.hasMore, false);
 });
 
-test('one row past page_size means a next page exists', () => {
-  const three = parseBrowseResponse(body([{ title: 'A' }, { title: 'B' }, { title: 'C' }, { title: 'D' }]), LIST);
-  assert.deepEqual(three.items.map((i) => i.title), ['A', 'B']);
-  assert.equal(three.hasMore, true);
-  const two = parseBrowseResponse(body([{ title: 'A' }, { title: '' }, { title: 'B' }]), LIST);
-  assert.deepEqual(two.items.map((i) => i.title), ['A', 'B']);
-  assert.equal(two.hasMore, false);
+test('on a server page, one row past page_size means a next page exists, and untitled rows count', () => {
+  const four = parseBrowseResponse(body([{ title: 'A' }, { title: 'B' }, { title: 'C' }, { title: 'D' }]), LIST);
+  assert.deepEqual(four.items.map((i) => i.title), ['A', 'B']);
+  assert.equal(four.hasMore, true);
+  const full = parseBrowseResponse(body([{ title: 'A' }, { title: 'B' }]), LIST);
+  assert.equal(full.hasMore, false);
+  // The server counted the untitled row in its page, so the page shows one book.
+  const gap = parseBrowseResponse(body([{ title: 'A' }, { title: '' }, { title: 'B' }]), LIST);
+  assert.deepEqual(gap.items.map((i) => i.title), ['A']);
+  assert.equal(gap.hasMore, true);
+  const offset = parseBrowseResponse(body([{ title: 'A' }, { title: 'B' }, { title: 'C' }]), { ...LIST, paging: 'offset', page: 2 });
+  assert.deepEqual(offset.items.map((i) => i.title), ['A', 'B']);
+  assert.equal(offset.hasMore, true);
+});
+
+test('sized pages offer a next page whenever the page is full', () => {
+  const sized = { ...LIST, paging: 'sized-pages' };
+  assert.equal(parseBrowseResponse(body([{ title: 'A' }, { title: 'B' }]), sized).hasMore, true);
+  assert.equal(parseBrowseResponse(body([{ title: 'A' }, { title: '' }]), sized).hasMore, true);
+  assert.equal(parseBrowseResponse(body([{ title: 'A' }]), sized).hasMore, false);
+  assert.equal(parseBrowseResponse(body([]), sized).hasMore, false);
+});
+
+test('a static list is paged on the reader, counting only rows with a title', () => {
+  const rows = body([{ title: 'A' }, { title: '' }, { title: 'B' }, { title: 'C' }, { title: 'D' }, { title: 'E' }]);
+  const first = parseBrowseResponse(rows, { ...LIST, paging: 'static' });
+  assert.deepEqual(first.items.map((i) => i.title), ['A', 'B']);
+  assert.equal(first.hasMore, true);
+  const third = parseBrowseResponse(rows, { ...LIST, paging: 'static', page: 3 });
+  assert.deepEqual(third.items.map((i) => i.title), ['E']);
+  assert.equal(third.hasMore, false);
 });
 
 test('list fields capture strings and numbers as text', () => {
@@ -527,7 +588,7 @@ test('wrong browse and download paths are reported', async () => {
 
 test('origins point a manifest with production URLs at the fake', async () => {
   await withCatalog(async ({ fake, sd }) => {
-    const production = variant((m) => { m.browse.url = 'https://api.litres.ru/foundation/api/test/books?page={page}&limit={limit}'; });
+    const production = variant((m) => { m.browse.url = 'https://api.litres.ru/foundation/api/test/books?page={page}&limit=3'; });
     const reader = createReader({ manifest: production, sd, origins: { 'https://api.litres.ru': new URL(fake.baseUrl).origin } });
     const page = await reader.browse({ list: 0 });
     assert.equal(page.request.url, 'https://api.litres.ru/foundation/api/test/books?page=1&limit=3');
@@ -639,6 +700,97 @@ test('a failed or empty answer keeps the file already there and writes no sideca
     const unreachable = createReader({ manifest: direct('http://127.0.0.1:1/{id}.epub'), sd });
     assert.equal((await unreachable.download(ONEGIN)).status, -1);
     assert.equal(sd.readText(ONEGIN_DEST), 'the copy already on the card');
+  }, { signedIn: true });
+});
+
+test('a failed download carries the detail the reader shows after "Download failed"', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    // The file GET: its status only, since the reader discards its body.
+    const file = (code) => createReader({ manifest: direct('{cfg.api}/test/status/' + code + '/{id}.epub'), sd }).download(ONEGIN);
+    assert.equal((await file('404')).failure, 'HTTP 404');
+    assert.equal((await file('200')).failure, '');
+    assert.equal((await createReader({ manifest: direct('http://127.0.0.1:1/{id}.epub'), sd }).download(ONEGIN)).failure, '');
+
+    // The url_path request: its status, and a JSON answer's error or message string.
+    const answers = {
+      text: [403, { error: 'Downloads used up' }],
+      message: [404, { error: '', message: 'No such file' }],
+      object: [401, { error: { type: 'Unauthorized' } }],
+      long: [400, { error: 'Я'.repeat(70) }],
+    };
+    fake.router.add('GET', '/test/refused/:kind/:id', (ctx) => {
+      const [status, doc] = answers[ctx.params.kind];
+      return raw({ status, headers: { 'content-type': 'application/json' }, body: JSON.stringify(doc) });
+    });
+    const hop = (kind) => createReader({
+      manifest: variant((m) => { m.download.url = '{cfg.api}/test/refused/' + kind + '/{id}'; }),
+      sd,
+    }).download(ONEGIN);
+    assert.equal((await hop('text')).failure, 'HTTP 403: Downloads used up');
+    assert.equal((await hop('message')).failure, 'HTTP 404: No such file');
+    assert.equal((await hop('object')).failure, 'HTTP 401');
+    // Cut to 120 bytes, at a character boundary.
+    assert.equal((await hop('long')).failure, 'HTTP 400: ' + 'Я'.repeat(60));
+    assert.equal(httpFailureDetail(502, 'not json'), 'HTTP 502');
+  }, { signedIn: true });
+});
+
+test('a url_path answer that is a server path is fetched from the request\'s origin with the download headers', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    const path = new URL(fake.baseUrl).pathname;
+    fake.router.add('GET', '/test/path-link/:id', (ctx) => ({ data: { url: path + '/test/files/' + ctx.params.id + '.epub' } }), { session: true });
+    const reader = createReader({ manifest: variant((m) => { m.download.url = '{cfg.api}/test/path-link/{id}'; }), sd });
+    fake.clearRequests();
+    const file = await reader.download(ONEGIN);
+    assert.equal(file.url, fake.baseUrl + '/test/files/b2.epub');
+    assert.deepEqual(file.headers, [['Session-Id', fake.seededSession]]);
+    assert.deepEqual(sd.read(ONEGIN_DEST), fileBytes('b2.epub'));
+    assert.deepEqual(fake.requests.map((r) => r.headers['session-id']), [fake.seededSession, fake.seededSession]);
+    assert.deepEqual(reader.issues, []);
+  }, { signedIn: true });
+});
+
+test('a token file the reader would save over 2 KB fails the sign-in', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    fake.router.add('POST', '/test/device/big-token', () => ({ data: { access_token: 'x'.repeat(2 * 1024) } }));
+    const reader = createReader({ manifest: variant((m) => { m.auth.poll.url = '{cfg.api}/test/device/big-token'; }), sd });
+    await reader.signIn();
+    assert.equal((await reader.poll()).error, 'sign-in failed');
+    assert.equal(sd.exists(TOKEN_FILE), false);
+    assert.deepEqual(reader.issues.map((i) => [i.kind, i.where]), [['size', 'token.file']]);
+  });
+});
+
+test('a catalog with one list opens it without the picker', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    const one = variant((m) => { m.browse.lists = [{ title: 'All books' }]; });
+    assert.equal((await createReader({ manifest: one, sd }).browse()).state, 'signing-in');
+    sd.write(TOKEN_FILE, JSON.stringify({ auth: { token: fake.seededSession } }));
+    const page = await createReader({ manifest: one, sd }).browse();
+    assert.equal(page.state, 'browsing');
+    assert.deepEqual(page.items.map((i) => i.id), ['b1', 'b2']);
+  });
+});
+
+test('a manifest paging with {limit} or {offset} gets the values the firmware gives them', async () => {
+  await withCatalog(async ({ sd }) => {
+    const sized = createReader({ manifest: variant((m) => { m.browse.url = '{cfg.api}/test/books?page={page}&limit={limit}'; }), sd });
+    const page = await sized.browse({ list: 0 });
+    assert.equal(new URL(page.request.url).search, '?page=1&limit=2');
+    assert.equal(page.items.length, 2);
+    assert.equal(page.hasMore, true);
+    const offset = createReader({ manifest: variant((m) => { m.browse.url = '{cfg.api}/test/books?offset={offset}&limit={limit}'; }), sd });
+    assert.equal(new URL((await offset.browse({ list: 0, page: 2 })).request.url).search, '?offset=2&limit=3');
+  }, { signedIn: true });
+});
+
+test('a search typed raw into the URL goes out percent-encoded', async () => {
+  await withCatalog(async ({ fake, sd }) => {
+    const reader = createReader({ manifest: variant((m) => { m.browse.search.url = '{cfg.api}/test/books?q={query_raw}&page={page}&limit=3'; }), sd });
+    fake.clearRequests();
+    const found = await reader.browse({ query: 'to be done' });
+    assert.equal(found.request.url, fake.baseUrl + '/test/books?q=to%20be%20done&page=1&limit=3');
+    assert.deepEqual(found.items.map((i) => i.id), ['b5']);
   }, { signedIn: true });
 });
 
