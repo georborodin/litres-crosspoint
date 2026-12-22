@@ -140,7 +140,7 @@
 
 ### 5. The tracked-paths check
 
-- It lists `git ls-files -z`. A file fails when its first path segment isn't one of `.claude`, `.github`, `dev`, `docs`, `litres`, `openspec`, `test`, `LICENSE`, `README.md` or `package.json`. The list is a constant in `dev/ci/`. It is still the whole of `main`'s top level, and neither the rename nor the move to 2.1.0 adds an entry.
+- It lists `git ls-files -z`. A file fails when its first path segment isn't one of `.claude`, `.github`, `dev`, `docs`, `litres`, `openspec`, `test`, `LICENSE`, `README.md` or `package.json`. The list is a constant in `dev/ci/`. It is still the whole of `main`'s top level. If `rename-to-litres-crosspoint` or `move-to-crosspoint-2-1` lands first with a new top-level entry, this branch's run names its files once rebased, and the entry goes into the list here.
 - A failure names up to 20 files and counts the rest.
 - Why list what belongs rather than what doesn't: a new file fails by default, whatever its name, and adding a top-level entry becomes a deliberate edit in the same pull request.
 - It runs on every trigger, so it also covers the tree a release is built from.
