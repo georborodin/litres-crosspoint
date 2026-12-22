@@ -36,7 +36,7 @@ None.
 
 ## Impact
 
-- Changes `litres/plugin.js`, `litres/README.md`, the fake API, the contract check and the simulator check.
+- Changes `litres.crosspoint-plugin/plugin.js`, `litres.crosspoint-plugin/README.md`, the fake API, the contract check and the simulator check.
 - External dependency: Litres delivering protected books in this form, and their keys. This is a business decision for Litres as much as an API change.
 - The reader on its own still can't download these books, because a `device.json` download can't hand over a key.
 

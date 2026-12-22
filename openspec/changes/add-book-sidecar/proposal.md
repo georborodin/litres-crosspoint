@@ -31,7 +31,7 @@ None.
 
 ## Impact
 
-- Changes `litres/device.json` (the catalog's fields and `download.sidecar`), `litres/plugin.js`, `litres/README.md` and the simulator check. The `device.json` test harness already models sidecars.
+- Changes `litres.crosspoint-plugin/device.json` (the catalog's fields and `download.sidecar`), `litres.crosspoint-plugin/plugin.js`, `litres.crosspoint-plugin/README.md` and the simulator check. The `device.json` test harness already models sidecars.
 - No Litres API change.
 - CrossPoint's option to move finished books to `/read` doesn't move the sidecar, so a moved book loses its ids.
 - `device.json` has only one `download.sidecar`, and nothing else uses it: since `move-library-refresh-upstream`, the firmware itself tells CrossPoint's Library that a downloaded book is new.

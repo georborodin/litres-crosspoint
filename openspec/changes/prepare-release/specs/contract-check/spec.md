@@ -27,10 +27,17 @@ The check SHALL send `POST /oauth/authorize-device` with a `client_id` that neit
 - **WHEN** the check sends the device-code request with the unregistered `client_id` to both servers
 - **THEN** it compares the two error responses
 
+### Requirement: The reader's list requests follow device.json
+The check's requests for the reader's three lists SHALL be the ones `litres.crosspoint-plugin/device.json` sends for pages 1 and 2, and a test SHALL hold them equal.
+
+#### Scenario: device.json changes a list's URL
+- **WHEN** a list's URL in `device.json` changes and the registry doesn't
+- **THEN** the test fails, naming the list
+
 ## ADDED Requirements
 
 ### Requirement: Coverage of the plugin's OAuth client
-The check SHALL send the reader's device-code request, `POST /oauth/authorize-device` with the `client_id` in `litres/config.json` and no session, to both servers and compare the responses. The request SHALL be side-effect-free: it changes nothing on any account, and the code it gets expires unused.
+The check SHALL send the reader's device-code request, `POST /oauth/authorize-device` with the `client_id` in `litres.crosspoint-plugin/config.json` and no session, to both servers and compare the responses. The request SHALL be side-effect-free: it changes nothing on any account, and the code it gets expires unused.
 
 #### Scenario: Default run
 - **WHEN** the check runs without named requests
@@ -38,7 +45,7 @@ The check SHALL send the reader's device-code request, `POST /oauth/authorize-de
 
 #### Scenario: The plugin's client and the check's
 - **WHEN** the tests run
-- **THEN** they fail if the `client_id` the check sends differs from the one in `litres/config.json`
+- **THEN** they fail if the `client_id` the check sends differs from the one in `litres.crosspoint-plugin/config.json`
 
 ### Requirement: Sign-in with the plugin's client
 With `--sign-in`, the check SHALL first sign in to production with the plugin's `client_id` the way the reader does, and compare each step with the fake's. It SHALL then send the run's requests that need a session with the session that sign-in issued, without reading the session file. It SHALL end by signing that session out and checking that the server rejects it, so a run leaves no session behind.

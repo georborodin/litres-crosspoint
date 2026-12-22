@@ -41,8 +41,8 @@ None.
 
 ## Impact
 
-- Changes `litres/device.json` (one field), `litres/README.md`, the fake API and the contract check.
-- No change to `litres/plugin.js`: the web UI already ends sign-in on Litres' error types, which stay as they are.
+- Changes `litres.crosspoint-plugin/device.json` (one field), `litres.crosspoint-plugin/README.md`, the fake API and the contract check.
+- No change to `litres.crosspoint-plugin/plugin.js`: the web UI already ends sign-in on Litres' error types, which stay as they are.
 - External dependency: RFC 8628 error codes in Litres' token endpoint responses, to be contributed to the Litres API.
 
 ## Roadmap position

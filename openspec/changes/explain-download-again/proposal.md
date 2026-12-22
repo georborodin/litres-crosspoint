@@ -27,7 +27,7 @@ None.
 
 ## Impact
 
-- Changes `litres/README.md`, possibly `litres/plugin.js`, and the simulator check.
+- Changes `litres.crosspoint-plugin/README.md`, possibly `litres.crosspoint-plugin/plugin.js`, and the simulator check.
 - No Litres API change.
 
 ## Roadmap position
