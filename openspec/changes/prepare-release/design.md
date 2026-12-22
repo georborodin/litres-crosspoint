@@ -36,6 +36,13 @@ A `--sign-in` run on 2026-10-22 then showed the token answer: `refresh_token` is
   - *On the reader*, the firmware downloads every file and then replaces each, `config.json` too.
   - *From the Hub's card in the web UI*, an existing `config.json` is kept.
 - Removing a plugin, on the reader or on the Hub's card, deletes its folder and nothing else.
+- Its publishing guide, `docs/BUILD_AND_PUBLISH_EXTENSIONS.md`, also asks for a rich description in `DETAILS.md`, an install-only ZIP on each release, plugins that name no firmware, and tests with buttons and touch before publishing. The catalog doesn't check the ZIP.
+
+**The session file.** The firmware reads a plugin's token only from a JSON file on the SD card, as plain text, in 2.0.0, 2.1.0 and `develop` at `8be00a4`. Its own Wi-Fi, OPDS and KOReader passwords are obfuscated with a device key, and the web server refuses to serve those files. A plugin's file gets neither. On 2026-12-22, with File Transfer open in the simulator, `GET /download?path=/.crosspoint/litres-session.json` without any credentials answered with the session. The session is a full Litres session.
+
+The firmware does keep a random secret in its flash, `deviceSecret()`, but a plugin can't protect the session with it. In all three versions it has two uses: wrapping the keys of content-protected books, and the `deviceId` that `GET /api/status?plugin=<name>` derives from it, which the web server gives to anyone who asks. The reader has no way to decrypt a token file.
+
+**Russian on the reader.** All the built-in fonts of 2.0.0 and 2.1.0 have Cyrillic letters, and the firmware has a Russian interface. On 2026-12-22 the simulated reader showed Russian titles in a list without an SD-card font.
 
 **Since October.** This change was written on 2026-10-22 on top of 0.7.0, and rebased on 2026-12-22 onto `main` at 0.13.0, which had moved on:
 - The repository is `georborodin/litres-crosspoint`.
@@ -60,7 +67,9 @@ A `--sign-in` run on 2026-10-22 then showed the token answer: `refresh_token` is
 - Renewing the session from the reader.
 - Making the repository public, setting its topic, or publishing the release. These are the developer's, after this change.
 - The Plugin Store of `itsthisjustin/sd-plugins`, and a catalog of our own.
-- `DETAILS.md`, the page the Hub can show before an install. Without one it shows the description, author, version and repository.
+- Translating the plugin's own words. The card could follow the browser's language, in a change of its own. The reader shows `device.json`'s list titles as they are written, whatever its language.
+- Protecting the session file. The firmware would have to, or Litres could give the client a session that does less. The guide warns instead.
+- Guides in more languages than English and Russian. The developer expects readers of Litres' other sites to manage with English.
 
 ## Decisions
 
@@ -130,16 +139,23 @@ The device-list clause is a draft. The real-reader sign-in (task 8.2) looks at t
     "description": "Download your Litres books to the reader.",
     "author": "georborodin",
     "version": "1.0.0",
-    "compatibility": { "firmware_family": ["crosspoint"], "plugin_api_min": 1 },
-    "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md"]
+    "compatibility": { "plugin_api_min": 1, "requires": ["catalog.lists"] },
+    "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md", "README.ru.md", "DETAILS.md"]
   }
   ```
-  `compatibility` follows the README's CrossPoint 2.0.0, whose firmware reports the family `crosspoint` and plugin API 1. The Hub hides the plugin from firmware that reports neither.
+  `compatibility` names what the plugin uses, the plugin API and its lists, and no firmware, as the publishing guide asks. CrossPoint 2.0.0 and 2.1.0 report both. The Hub hides the plugin from firmware that doesn't.
 - `test/package.test.mjs` replaces `test/catalog.test.mjs`. It holds the repository to the Hub's rules: one folder, its name, the manifest's `name` and version, and `files` equal to the folder's files, `config.json` among them.
 - `PLUGIN_DIR` in `dev/ci/plugin-version.mjs` and `TOP_LEVEL` in `dev/ci/tracked-paths.mjs` take the new name. `dev/simulator/lib.mjs`, `dev/fake-litres/routes/oauth.mjs` and the tests read the folder under its new name.
 - **CI's version check.** It reads the base branch's version from the manifest at the new path, which `main` doesn't have until this change lands. A base without that manifest accepts any version, and the check says so. The check doesn't look at the old path: after this lands, nothing has it.
 
-Alternatives considered:
+- **`DETAILS.md`** is what the Hub shows under **Details** before an install: what the plugin does, how to start, what a download costs and where the sign-in is kept, in English and then in Russian. The Hub allows 16 KB of headings, one-line list items and bold text, and drops links, so the page names the repository's address in words. It is fixed for each version, so a change to it needs a new version, unlike a change to a README.
+- **A ZIP on each release**, `litres-<version>.crosspoint-plugin.zip`, holds the folder as the tag has it. `git archive` makes it from the tag's commit, so it can't hold anything else. It serves people who copy the plugin by hand; the Hub installs from the tag.
+
+Alternatives considered for the session file:
+- Encrypt it on the card. The reader reads the file itself, for its lists and downloads, and couldn't.
+- Give it a name that starts with a dot, which the web server refuses to serve. The card couldn't read it either: it would need a sign-in of its own, and nothing could end the reader's session, since the reader has no sign-out. Whoever has the SD card could still read it.
+
+Alternatives considered for the package:
 - A. A second public repository that holds only the plugin, so this one stays private with its history. It needs a publishing step and splits issues from the code. The developer decided against it.
 - B. Keep `litres/` on `main` and tag a commit with the folder renamed. The tag then isn't on `main`, and what CI checked isn't what users get.
 - C. An entry in the Hub's `whitelist.json`, which can name any address. It needs a pull request, and the Hub's contract says not to use it to avoid the folder.
@@ -147,23 +163,36 @@ Alternatives considered:
 ### 6. Publishing (the developer's, after the gate)
 
 `docs/development.md` gets a "Releasing" section:
-1. The release gate (§7) passes at the commit that sets the version.
+1. The release gate (§8) passes at the commit that sets the version.
 2. Once: make `georborodin/litres-crosspoint` public, and give it the topic `crosspoint-plugin`. Going public shows the whole history: every commit with its author's email address, the pull requests, and this directory's notes. `gitleaks` found no secrets in it on 2026-12-22.
-3. Publish a GitHub release tagged `v<version>` on the commit on `main`, not as a draft or a pre-release.
+3. Make the ZIP with `git archive`, and publish a GitHub release tagged `v<version>` on the commit on `main` with the ZIP attached, not as a draft or a pre-release.
 4. Wait for the Hub's next catalog, up to half a day. Then, on a real reader, install Litres from the Hub, check the installed files against the tag, and sign in once.
 
 Each later release repeats steps 1, 3 and 4.
 
 A later release can't rely on a new default in `config.json`: readers updated from the Hub's card keep the old file. If the `client_id` or the API address ever changes, `plugin.js` has to write it to the installed `config.json`, as it does with the site. "Releasing" says so.
 
-### 7. The release gate
+### 7. The guide in English and Russian
+
+`README.md` stays in English, and `README.ru.md` beside it is the same guide in Russian. Each links to the other at the top, and both ship with the plugin. The repository's own `README.md` links to both.
+
+- The Russian guide names the reader's menus as the firmware's Russian interface does, such as **Настройки → Подключения → Плагины**. The plugin's lists and card are in English, so it gives those names in English, with a translation.
+- `test/readme.test.mjs` holds the two together: the same headings and lists in the same order, the same files, addresses and links, and every name from the card or the reader's lists that the English guide has. It can't tell whether a sentence was translated, so `docs/development.md` says to change both.
+- The version check exempts both READMEs.
+
+Both guides change in three more places:
+- "Russian titles" goes, since the reader shows them with its own fonts.
+- "Signing out" says that the session's file isn't encrypted, who can read it, and when to sign out.
+- Opening Plugin Hub leads straight to its notice about community plugins, the first time only. There is no list to open first.
+
+### 8. The release gate
 
 The gate is listed in "Releasing", each check with who runs it and what it costs:
 - The CI workflow's `checks`, green on the commit once it is on `main`.
 - `npm test`, offline (with `NODE_USE_ENV_PROXY=1` and every proxy at `127.0.0.1:9`).
 - `npm run simulator:check`.
 - `npm run contract-check -- --sign-in`: the developer approves on their phone, and every request must match. Then one run with `--site` for each of the six sites, with the session file. Neither costs a download.
-- A real reader with the release's files copied to its SD card through the web UI's Files page, since the Hub can't install before the release. The developer then:
+- A real reader with the release's files copied to its SD card through the web UI's Files page, since the Hub can't install before the release. A reader with a touch screen, if there is one, does it by touch too. The developer then:
   - scans the QR code and notes where `lit.to/connect` leads;
   - approves, and sees the three lists;
   - downloads one book, which uses one of its downloads;
@@ -182,6 +211,7 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 - [The Hub changes its rules, or leaves the plugin out] → The catalog's workflow log says why it skipped a repository. The plugin can still be copied to the SD card by hand.
 - [Someone else publishes a plugin named `litres` first] → The Hub leaves both out until its maintainers settle it. `name` was free on 2026-12-22; look again before the release.
 - [A user removes the plugin while signed in] → `/.crosspoint/litres-session.json` stays on the SD card, and the session stays active on Litres for up to a year. The README says to sign out first.
+- [Someone else reads the session file, from the SD card or over the network while File Transfer is open] → They can use the whole Litres account until the user signs out. The plugin can't prevent it. The guide and `DETAILS.md` say to sign out before giving the reader or the card away, and the guide says to open File Transfer only on a trusted network.
 - [A user's session lapses unseen] → The README says how sessions end, and the reader asks to sign in again as it already does for a rejected session.
 - [`--sign-in` prints a live user code] → It is the same code the reader shows, useful only to someone signed in to Litres within 15 minutes, and the approver's account is the one signed in. No device code or session is printed.
 - [Each default contract check asks production for a device code] → One short-lived, unused code per run, as a reader opening the plugin gets.

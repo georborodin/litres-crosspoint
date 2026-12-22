@@ -33,7 +33,7 @@ Installing a release of Litres from Plugin Hub, on the reader or from the Hub's 
 - **THEN** the reader stays signed in and keeps using litres.pl, since the Hub's card leaves the installed `config.json` alone
 
 ### Requirement: User README
-The plugin's `README.md` SHALL tell users how to install, update and remove the plugin with Plugin Hub, how to sign in, what the per-book download limit costs, how to sign out, how the reader's session otherwise ends, and what their Litres account can and can't do about that session. It SHALL also cover the font Russian titles need and the known gaps. It SHALL NOT say that sign-in doesn't work with Litres.
+The plugin's `README.md` SHALL tell users how to install, update and remove the plugin with Plugin Hub, how to sign in, what the per-book download limit costs, how to sign out, how the reader's session otherwise ends, and what their Litres account can and can't do about that session. It SHALL also cover the known gaps. It SHALL NOT say that sign-in doesn't work with Litres.
 
 #### Scenario: Installing
 - **WHEN** a user reads the README before installing
@@ -51,9 +51,45 @@ The plugin's `README.md` SHALL tell users how to install, update and remove the 
 - **WHEN** a user reads how long the reader stays signed in
 - **THEN** the README says that Litres keeps 20 sessions per account and ends the least recently used, that it ends a session not renewed for a year, that opening the card renews the session and the reader's own requests don't, and that the reader then asks to sign in again
 
+#### Scenario: Who can read the session
+- **WHEN** a user reads how to sign out
+- **THEN** the README says that the reader keeps the session unencrypted on the SD card, that whoever has the card, and anyone on the same network while File Transfer is open, can use the account with it, and to sign out before giving the reader or the card away
+
 #### Scenario: No placeholder notice
 - **WHEN** the plugin ships the client Litres registered for it
 - **THEN** the README no longer says that sign-in doesn't work with Litres
+
+### Requirement: Guide in English and Russian
+The plugin's folder SHALL hold its user guide in English, `README.md`, and in Russian, `README.ru.md`, each linking to the other. The two SHALL have the same sections and lists in the same order, and the same files, addresses and links. The Russian guide SHALL name the reader's menus as CrossPoint's Russian interface does, and the plugin's lists and card as they appear, in English. The repository's `README.md` SHALL link to both.
+
+#### Scenario: Reading in Russian
+- **WHEN** a user whose reader is set to Russian follows `README.ru.md` to install Litres
+- **THEN** each menu entry it names is on the reader's screen under that name
+
+#### Scenario: One guide changed alone
+- **WHEN** a section, a list item, a link or a name from the card is added to one guide and not to the other
+- **THEN** the tests fail
+
+### Requirement: Details page
+The plugin's folder SHALL hold `DETAILS.md`, which Plugin Hub shows before an install, in English and then in Russian. It SHALL say what the plugin does and needs, that each download uses one of the book's downloads on Litres, and to sign out before giving the reader or its SD card away. It SHALL use only what the Hub shows: at most 16 KB of headings, one-line list items, paragraphs and bold text.
+
+#### Scenario: Reading before an install
+- **WHEN** a user opens the details of Litres in Plugin Hub
+- **THEN** the page reads as written, with no Markdown left in it
+
+### Requirement: Any firmware with the plugin API
+The manifest's `compatibility` SHALL name the plugin API version and the capabilities the plugin uses, and no firmware, so that Plugin Hub offers the plugin on any firmware that has them.
+
+#### Scenario: Oldest supported firmware
+- **WHEN** a reader with CrossPoint 2.0.0 opens Plugin Hub
+- **THEN** the Hub offers Litres
+
+### Requirement: Release ZIP
+Each GitHub release SHALL carry `litres-<version>.crosspoint-plugin.zip`, which holds the plugin's folder as the release's tag has it and nothing else, for users who copy the plugin by hand.
+
+#### Scenario: Installing by hand
+- **WHEN** a user unpacks the release's ZIP
+- **THEN** they get `litres.crosspoint-plugin/` with exactly the files the manifest lists
 
 ### Requirement: Release gate
 A version SHALL be published, as a GitHub release tagged `v<version>`, only after these have passed for it, each recorded in the change that releases it: the CI workflow's `checks`, `npm test` offline, `npm run simulator:check`, the contract check against production, and a sign-in on a real reader. `docs/development.md` SHALL describe each check and the steps that publish a version once they pass.

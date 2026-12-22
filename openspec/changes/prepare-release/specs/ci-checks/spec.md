@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Plugin version raised with every shipped change
-On a pull request, when a file under `litres.crosspoint-plugin/` other than its `README.md` is added, changed, removed or renamed relative to the base branch, the checks SHALL fail unless the version in the folder's `manifest.json` is the next version after the base branch's: one part raised by one, and the parts after it set to 0. Versions SHALL compare part by part, as numbers. A base branch without that manifest SHALL accept any version.
+On a pull request, when a file under `litres.crosspoint-plugin/` other than its `README.md` and `README.ru.md` is added, changed, removed or renamed relative to the base branch, the checks SHALL fail unless the version in the folder's `manifest.json` is the next version after the base branch's: one part raised by one, and the parts after it set to 0. Versions SHALL compare part by part, as numbers. A base branch without that manifest SHALL accept any version.
 
 #### Scenario: Plugin changed without a new version
 - **WHEN** a pull request changes `litres.crosspoint-plugin/plugin.js` and leaves the version at 0.10.0, as it is on the base branch
@@ -50,10 +50,10 @@ On a pull request, when a file under `litres.crosspoint-plugin/` other than its 
 - **THEN** the plugin version check passes, and says that the base branch has no version to compare with
 
 ### Requirement: README changes need no new version
-A pull request whose only change under `litres.crosspoint-plugin/` is to `litres.crosspoint-plugin/README.md` SHALL pass the plugin version check with the version unchanged.
+A pull request whose only changes under `litres.crosspoint-plugin/` are to its `README.md` and `README.ru.md` SHALL pass the plugin version check with the version unchanged.
 
 #### Scenario: README only
-- **WHEN** a pull request changes only `litres.crosspoint-plugin/README.md` under `litres.crosspoint-plugin/`
+- **WHEN** a pull request changes only `README.md`, only `README.ru.md` or only the two of them under `litres.crosspoint-plugin/`
 - **THEN** the plugin version check passes with the version as it is on the base branch
 
 #### Scenario: README and a plugin file
