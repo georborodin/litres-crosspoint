@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createFakeLitres } from '../fake-litres/server.mjs';
-import { DEFAULT_SITE, REQUESTS, SITES, selectRequests } from './registry.mjs';
+import { DEFAULT_SITE, IDENTITY, REQUESTS, SITES, selectRequests } from './registry.mjs';
 import { compareShapes, extractShape } from './shape.mjs';
 import { SidFileError, readSid, sidFilePath } from './sid-file.mjs';
 
@@ -32,14 +32,16 @@ export function resolveRun({ site = DEFAULT_SITE, target } = {}) {
   return { site, target: (target || SITES[site]).replace(/\/+$/, '') };
 }
 
-// One HTTP exchange with a server, for its site: {status, text}, or the
-// transport error's code. Headers and bodies stay inside this module; what
-// leaves it is reduced to shapes, statuses, counts and verdicts first.
+// One API request to a server, for its site and with the plugin's identity:
+// {status, text}, or the transport error's code. Headers and bodies stay
+// inside this module; what leaves it is reduced to shapes, statuses, counts
+// and verdicts first.
 async function call(server, { method, path, headers, body }, sid) {
-  const sent = { 'User-Agent': USER_AGENT, ...headers, 'Client-Host': server.site };
+  const sent = { 'User-Agent': USER_AGENT, ...headers, 'Client-Host': server.site, ...IDENTITY };
   if (sid) sent['Session-Id'] = sid;
+  const content = typeof body === 'function' ? body() : body;
   try {
-    const res = await fetch(server.baseUrl + path, { method, headers: sent, body, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+    const res = await fetch(server.baseUrl + path, { method, headers: sent, body: content, redirect: 'manual', signal: AbortSignal.timeout(20000) });
     return { status: res.status, text: await res.text() };
   } catch (err) {
     return { error: errorCode(err) };
