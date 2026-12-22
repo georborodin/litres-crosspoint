@@ -1135,16 +1135,16 @@ Choosing the Litres site again is the line for settings: an update already reset
 others, and only the site comes back.
 
 Until the first public release, the version stays below 1.0.0, and a change that would
-raise MAJOR raises MINOR instead: the file name change above takes 0.10.0 to 0.11.0. The
+raise MAJOR raises MINOR instead: the file name change above takes 0.11.0 to 0.12.0. The
 first public release ships as 1.0.0.
 
-A version has digits only: three numbers without leading zeros, such as `0.10.0`, with no
+A version has digits only: three numbers without leading zeros, such as `0.11.0`, with no
 `v`, no `-rc.1` and no fourth part. The firmware never offers an update to any other form,
 so there are no pre-release versions. Try an unreleased build from its branch instead, in
 the simulator or on a reader.
 
 The pull request check accepts only the next version after the base branch's: one part
-raised by one, and the parts after it set to 0. From 0.10.0, that's 0.10.1, 0.11.0 or
+raised by one, and the parts after it set to 0. From 0.11.0, that's 0.11.1, 0.12.0 or
 1.0.0. A pull request that changes only `litres/README.md` under `litres/` keeps the
 version.
 
