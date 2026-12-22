@@ -17,7 +17,7 @@ What Litres does, as the plugin relies on it:
 Whether Reading now and Finished hold archived books:
 
 - **The fake's model.** `dev/fake-litres/state.mjs` gives each book one reading state: not started, being read, finished or archived. Its comment says so: "In the fake, an archived book is neither being read nor finished." So in the fake an archived book is in neither in-progress nor finished, as it isn't in "my books". `docs/development.md` describes the four states the same way, and `enrich-web-library` noted the same. The fake was built to answer like production, and production has shown nothing against this.
-- **Production, as far as it has been seen.** `enrich-web-library`'s task 1.1, on 2026-10-12, found the developer's archive empty, so whether Reading now or Finished can hold an archived book "couldn't be seen". On 2026-12-22 the contract check, with the developer's session, sent the card's four list requests to production for litres.ru: `users.me.arts.archive.library` matched with 8 key paths compared and 135 not compared below a list production returned empty, so the archive is still empty. Reading now held books, and Finished none. The account can't confirm the model, and the check compares shapes only, so it couldn't tell even with an archived book. Confirming it takes an account with a book that is both being read and archived (task 7.5).
+- **Production, as far as it has been seen.** `enrich-web-library`'s task 1.1, on 2026-10-12, found the developer's archive empty, so whether Reading now or Finished can hold an archived book "couldn't be seen". On 2026-12-22 the contract check, with the developer's session, sent the card's four list requests to production for litres.ru: `users.me.arts.archive.library` matched with 8 key paths compared and 135 not compared below a list production returned empty, so the archive is still empty. Reading now held books, and Finished none. The account can't confirm the model, and the check compares shapes only, so it couldn't tell even with an archived book. Confirming it takes an account with a book that is both being read and archived (task 8.1).
 - **The firmware.** `device.json` can't drop items from a list. Whatever Litres lists in Reading now and Finished, the reader shows.
 
 So a user who archives a book they are reading sees, by the fake's model, the book leave Reading now on the reader. On the card it leaves the library, and every shelf with it.
@@ -67,7 +67,7 @@ Alternatives considered:
 - A. Put the archived books that Litres lists in Reading now or Finished on the card's shelves of those names. The card would then match the reader even if Litres listed them. But by the fake's model the code would never run, it would bring back an archive-only path this change removes, and the card would show archived books, which the README says it doesn't.
 - B. Put every book of Reading now and Finished on the card, subscription books included. That reverses `enrich-web-library`'s rule for books outside the library, which is a change of its own.
 
-If task 7.5 finds that production lists archived books in Reading now or Finished after all, the reader shows them there and the card doesn't. A follow-up change then chooses between A and the README saying where archived books still show.
+If task 8.1 finds that production lists archived books in Reading now or Finished after all, the reader shows them there and the card doesn't. A follow-up change then chooses between A and the README saying where archived books still show.
 
 ### 4. The README
 
@@ -108,7 +108,7 @@ In `dev/simulator/check.mjs`:
 
 ## Risks / Trade-offs
 
-- [Production lists archived books in Reading now or Finished] → The reader shows them there and the card doesn't, and the README's "archived books don't show" is wrong for those two lists on the reader. Task 7.5 is the check. If it finds them, a follow-up change takes alternative A of decision 3, or says so in the README.
+- [Production lists archived books in Reading now or Finished] → The reader shows them there and the card doesn't, and the README's "archived books don't show" is wrong for those two lists on the reader. Task 8.1 is the check. If it finds them, a follow-up change takes alternative A of decision 3, or says so in the README.
 - [A user relied on the Archive list or shelf] → The README says how to get a book back: take it out of the archive on Litres. A reader with an older plugin keeps its Archive list until the update.
 - [The card's counts drop by the archived books] → All counts "my books" alone, which is what the card now lists.
 - [The generated library changes] → Tests and the simulator check work the fake's books out from its state, not from fixed titles or counts. The docs' counts move with it (§5).
@@ -121,4 +121,4 @@ In `dev/simulator/check.mjs`:
 
 ## Open Questions
 
-- Whether production lists an archived book in Reading now or Finished. The fake says it doesn't, and task 7.5 asks the developer to confirm it.
+- Whether production lists an archived book in Reading now or Finished. The fake says it doesn't, and task 8.1 asks the developer to confirm it.

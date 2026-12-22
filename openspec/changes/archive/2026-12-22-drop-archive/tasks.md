@@ -1,6 +1,6 @@
 # Tasks
 
-Three tasks talk to production. 7.3, and 7.6 after the rebase, run the default contract check for litres.ru, read-only, with the developer's session file. 7.5 is the developer's: it needs a book of theirs moved to the archive and back, and doesn't block the change.
+Three tasks talk to production. 7.3, and 7.6 after the rebase, run the default contract check for litres.ru, read-only, with the developer's session file. 8.1 is the developer's: it needs a book of theirs moved to the archive and back, and doesn't block the change.
 
 ## 1. The fake
 
@@ -77,7 +77,6 @@ Three tasks talk to production. 7.3, and 7.6 after the rebase, run the default c
   - Earlier the same day, before the change, `users.me.arts.archive.library` matched with 8 key paths compared and 135 not compared: the developer's archive is empty, so production couldn't show whether Reading now or Finished lists an archived book (design §3).
 - [x] 7.4 Run `openspec validate --specs --strict` after the sync of the main specs, and record the outcome here.
   - Outcome on 2026-12-22: all 8 main specs passed, and `openspec validate drop-archive --strict` passed before the change moved to the archive.
-- [ ] 7.5 The developer confirms decision 3's model against production, when convenient. On litres.ru, move a book they are reading to the archive, then run `LITRES_CLIENT_ID=<test client id> npm run simulator -- --production`, open Reading now on the reader, and load the library on the card. By the model, the book is in neither. Then take the book out of the archive, open Reading now again, and check that it is back. Select no book, and sign out on the card at the end. Record here what was seen, without titles. If Reading now still showed the archived book, decision 3 says what follows.
 - [x] 7.6 Rebase onto `main` once `rename-to-litres-crosspoint` (#33) and `move-to-crosspoint-2-1` (#34) have merged, take 0.12.0, and run the checks of 7.1 to 7.4 again at the new pins, with the two plugin copies of 6.1. Record the outcome here.
   - Outcome on 2026-12-22, rebased onto `main` at `8a54be2`, with the plugin at 0.11.0 there:
     - Conflicts: `litres/device.json`, where the three lists keep #34's literal `limit=17` and only the Archive entry goes, 131 bytes, leaving 1,979; and "The scripted check" in `docs/development.md`, which keeps #34's text on the Plugins page with three lists. The bump to 0.11.0 became one to 0.12.0. Everything else, `dev/simulator/check.mjs` and the README's 2.0.0 and Plugins sections included, merged as it was. The main specs hold both changes: `simulator-check` has #34's requirements and this change's three lists, and `contract-check` the new session file's path and the three lists.
@@ -87,10 +86,14 @@ Three tasks talk to production. 7.3, and 7.6 after the rebase, run the default c
     - The plugin copy whose `device.json` keeps the Archive list, with #34's URLs, failed "reader lists": "the reader offers a list after Finished, and opening it asked Litres for the archive". The copy whose `plugin.js` is `main`'s, which loads the archive, passed the eight steps before it and failed "web UI library", naming the archive's page among the requests. `--reader-only` passed its six steps with `$CHROME` at a path that doesn't exist.
     - The default contract check against production for litres.ru, `NODE_USE_ENV_PROXY=1 npm run contract-check`, read the developer's session from the new default, `~/.config/litres-crosspoint/sid`: all 25 requests matched, none to the archive. As before, Recent's page 2 was compared, Reading now held books with an empty page 2, and Finished was empty.
 
+## 8. For the developer
+
+- [ ] 8.1 The developer confirms decision 3's model against production, when convenient. On litres.ru, move a book they are reading to the archive, then run `LITRES_CLIENT_ID=<test client id> npm run simulator -- --production`, open Reading now on the reader, and load the library on the card. By the model, the book is in neither. Then take the book out of the archive, open Reading now again, and check that it is back. Select no book, and sign out on the card at the end. Record here what was seen, without titles. If Reading now still showed the archived book, decision 3 says what follows.
+
 ## Workflow follow-up
 
 - Open a PR against `main`, where `exclude-pdf-books` (#32) has merged.
 - On archiving, update the Purpose of `openspec/specs/reader-catalog/spec.md`, which names four lists, Archive among them. Deltas can't change a Purpose. Done with the sync of the main specs.
 - In `openspec/changes/add-not-started-list/proposal.md`, say that the reader offers three lists and that Not started would be a fourth, in a commit of its own, and change nothing else there. `add-reader-search`'s proposal names no list count and needs no change. Done.
-- The change is archived with 7.5 open: it is the developer's, and doesn't block the change. Tick it in the archived `tasks.md` once it has run.
+- The change is archived with 8.1 open: it is the developer's, and doesn't block the change. Tick it in the archived `tasks.md` once it has run.
 - After a rebase onto `main`, check that `main` hasn't already taken 0.11.0 in `litres/manifest.json`. `move-to-crosspoint-2-1` (#34) took 0.11.0 and landed first, so this change takes 0.12.0, and its list URLs keep #34's literal `limit=17`. Done with the rebase (7.6).
