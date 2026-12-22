@@ -1,6 +1,6 @@
 # Tasks
 
-This change sits on #35 (`drop-archive`), which was still open when the work started: its branch comes from `feat/drop-archive` at `7ba3ceb`, and moves to `main` once #35 has merged. Only 5.3 and group 6 talk to production. 5.3 needs no session and has no side effects. Group 6 is the developer's: it uses their session, and 6.2 costs one download.
+This change sits on #35 (`drop-archive`), which was still open when the work started: its branch came from `feat/drop-archive` at `7ba3ceb`, and moved to `main` at `f098651` once #35 had merged. Only 5.3 and group 6 talk to production. 5.3 needs no session and has no side effects. Group 6 is the developer's: it uses their session, and 6.2 costs one download.
 
 ## 1. The reader
 
@@ -59,12 +59,14 @@ This change sits on #35 (`drop-archive`), which was still open when the work sta
 
 ## 6. For the developer
 
-- [ ] 6.1 Run `NODE_USE_ENV_PROXY=1 npm run contract-check` against production with your session, for the default site and with `--site litres.com`. Every request must match. Record the verdicts here, without values.
-- [ ] 6.2 Run `NODE_USE_ENV_PROXY=1 npm run contract-check -- arts.files.link` once. It costs one download of the first suitable book in your Recent list. It must match, with an EPUB from production: this is the request whose rules depend on `App-Id`. Record the verdict here.
+- [x] 6.1 Run `NODE_USE_ENV_PROXY=1 npm run contract-check` against production with your session, for the default site and with `--site litres.com`. Every request must match. Record the verdicts here, without values.
+  - Outcome on 2026-12-22: the developer ran it and reported 0 failed requests.
+- [x] 6.2 Run `NODE_USE_ENV_PROXY=1 npm run contract-check -- arts.files.link` once. It costs one download of the first suitable book in your Recent list. It must match, with an EPUB from production: this is the request whose rules depend on `App-Id`. Record the verdict here.
+  - Outcome on 2026-12-22: the developer ran it and reported 0 failed requests. The check passes this request only when production's link leads to an EPUB.
 
 ## Workflow follow-up
 
 - Open one PR with the plan, the implementation and the recorded checks. It lands after #35 and before `prepare-release`.
-- After a rebase, check that `main` hasn't already taken this change's version in `litres/manifest.json`.
+- After a rebase, check that `main` hasn't already taken this change's version in `litres/manifest.json`. Done on 2026-12-22: `main` at `f098651` has 0.12.0, so this change keeps 0.13.0. The rebase had no conflicts and changed no file the simulator and contract checks ran on, so their outcomes above stand.
 - `prepare-release` waited for this work with its README sentence about the account's list of devices (its task 5.5). That list only shows clients that have refresh tokens, and the plugin's client has none, so these headers don't put the reader on it.
 - `add-reader-search` and `sync-reading-position` add requests to `device.json`. The test in 1.1 fails until theirs carry the pair.
