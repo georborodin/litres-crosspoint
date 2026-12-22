@@ -147,26 +147,41 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
 
 ## 7. Publish through Plugin Hub
 
-- [ ] 7.1 Move `litres/` to `litres.crosspoint-plugin/` (design §5), and use the new path in `dev/`, `test/`, `docs/development.md` and the backlog's proposals. In CI's version check, let a base branch without the plugin's manifest accept any version, and say so. Leave archived changes as they are. Verify:
+- [x] 7.1 Move `litres/` to `litres.crosspoint-plugin/` (design §5), and use the new path in `dev/`, `test/`, `docs/development.md` and the backlog's proposals. In CI's version check, let a base branch without the plugin's manifest accept any version, and say so. Leave archived changes as they are. Verify:
   - `git log --follow` on each of the five files reaches its history under `litres/`;
   - `git grep` finds the old path only in archived changes, this change, and the simulated SD card's `plugins/litres`;
   - tests in `test/ci.test.mjs`: a base without the manifest passes and says why, an unreadable or missing manifest at `HEAD` still fails, and `litres` is no longer a top-level path;
   - `npm test` passes, and `npm run ci` against `origin/main` passes with 1.0.0.
-- [ ] 7.2 Add `name`, `compatibility` and `files` to the plugin's `manifest.json` as design §5 gives them. Delete `catalog.json` and `test/catalog.test.mjs`, and drop `catalog.json` from `TOP_LEVEL`. Add `test/package.test.mjs`. Verify with tests:
+  - Outcome on 2026-12-22: `git log --follow` reaches the history of all five files, and 549 tests passed at that commit. `npm run ci` passed, saying that `origin/main` has no manifest to come after.
+- [x] 7.2 Add `name`, `compatibility` and `files` to the plugin's `manifest.json` as design §5 gives them. Delete `catalog.json` and `test/catalog.test.mjs`, and drop `catalog.json` from `TOP_LEVEL`. Add `test/package.test.mjs`. Verify with tests:
   - exactly one top-level folder ends in `.crosspoint-plugin`, and the part before that is the manifest's `name`, `litres`;
   - `files` lists exactly the folder's files, and adding a scratch file to a copy fails that test;
   - `files` holds `config.json`;
   - the manifest has a title, a description and an author.
-- [ ] 7.3 Rewrite "Installing" in the plugin's README for Plugin Hub (design, "Plugin Hub"): getting the Hub, installing on the reader and in the web UI, what an update keeps and resets each way, and removing the plugin, with sign-out first. Correct "Your Litres site" where it says every update resets the site. Verify with tests in `test/manifest.test.mjs` that the section names **Plugin Hub**, both ways to install, both kinds of update and signing out before removing, and that the README names neither the Plugin Store nor `catalog.json`.
-- [ ] 7.4 Rewrite "Releasing" in `docs/development.md` as design §6 and §7 give it, and "Plugin versions" where it names the Plugin Store and says what an update resets. Verify that `git grep` finds the Plugin Store only in archived changes, this change and the vendored `create-plugin` skill, and that the documented commands run as written, short of publishing.
-- [ ] 7.5 Check the package against the Hub itself. Record the outcomes here:
+  - Outcome on 2026-12-22: 553 tests passed. 7.9 then changed `compatibility` and `files`.
+- [x] 7.3 Rewrite "Installing" in the plugin's README for Plugin Hub (design, "Plugin Hub"): getting the Hub, installing on the reader and in the web UI, what an update keeps and resets each way, and removing the plugin, with sign-out first. Correct "Your Litres site" where it says every update resets the site. Verify with tests in `test/manifest.test.mjs` that the section names **Plugin Hub**, both ways to install, both kinds of update and signing out before removing, and that the README names neither the Plugin Store nor `catalog.json`.
+  - Outcome on 2026-12-22: done, and 7.7 corrected its **Community Plugins** step after 7.5 showed the Hub's screens.
+- [x] 7.4 Rewrite "Releasing" in `docs/development.md` as design §6 and §7 give it, and "Plugin versions" where it names the Plugin Store and says what an update resets. Verify that `git grep` finds the Plugin Store only in archived changes, this change and the vendored `create-plugin` skill, and that the documented commands run as written, short of publishing.
+  - Outcome on 2026-12-22: done. 7.9 added the ZIP.
+- [x] 7.5 Check the package against the Hub itself. Record the outcomes here:
   - run `build_entry` from the Hub's `tools/build_catalog.py` over this branch's commit, tagged `v1.0.0` in a scratch clone, and compare the entry with the folder;
   - in the simulator, install Litres on the reader from Plugin Hub, pointed at a local copy of that entry, and compare the installed files with the folder.
-- [ ] 7.6 Take the wording that the plugin is unofficial, which 4.1 added, out of the manifest, the READMEs, `package.json` and this change (design §5). Verify that `git grep -i unofficial` finds it only in archived changes and where this change records dropping it.
-- [ ] 7.7 Correct the plugin's `README.md` (design §7): drop "Russian titles", say in "Signing out" who can read the session's file, and take the **Community Plugins** step out of "Installing". Before dropping the font section, see Russian titles in the simulator without an SD-card font. Before the warning, fetch the session's file from the simulated reader's web server without credentials. Verify with tests in `test/manifest.test.mjs` that the README asks for no font, and gives the warning.
-- [ ] 7.8 Write `README.ru.md`, the same guide in Russian, with menu names from the firmware's `russian.yaml` (design §7). Link the guides to each other, and to both from the repository's `README.md`. Exempt both from the version check, and say in `docs/development.md` that a change to one goes into the other. Verify with `test/readme.test.mjs`, which also fails on a copy with a section, a list item, a link or a card's name left out, and with `test/ci.test.mjs`.
-- [ ] 7.9 Follow the rest of the Hub's publishing guide (design §5): `DETAILS.md` in English and Russian, `compatibility` without a firmware, all seven files in `files`, and in "Releasing" the ZIP and a check by touch. Verify with tests in `test/package.test.mjs` that `DETAILS.md` keeps to the Hub's size and Markdown, and that `compatibility` is as design §5 gives it.
-- [ ] 7.10 Check the finished package as in 7.5 again, on CrossPoint 2.0.0 and 2.1.0. Check `DETAILS.md` with the Hub's `markdown_details_to_html`, and the ZIP, made by the documented command, with its `inspect_release_asset`. Record the outcomes here.
+  - Outcome on 2026-12-22, with the Hub's tools at `d550060`:
+    - `build_entry` accepted the branch tagged `v1.0.0`, with exactly the folder's files. It skipped a tag that differs from the manifest's version, and `main` as it was, without the folder.
+    - The simulated reader installed Litres from the Hub on CrossPoint 2.0.0 and 2.1.0. The installed files equalled the folder's both times. Opening the Hub led straight to its notice, not to a list named Community Plugins.
+- [x] 7.6 Take the wording that the plugin is unofficial, which 4.1 added, out of the manifest, the READMEs, `package.json` and this change (design §5). Verify that `git grep -i unofficial` finds it only in archived changes and where this change records dropping it.
+  - Outcome on 2026-12-22: 553 tests passed, and the word is left only where the task allows it.
+- [x] 7.7 Correct the plugin's `README.md` (design §7): drop "Russian titles", say in "Signing out" who can read the session's file, and take the **Community Plugins** step out of "Installing". Before dropping the font section, see Russian titles in the simulator without an SD-card font. Before the warning, fetch the session's file from the simulated reader's web server without credentials. Verify with tests in `test/manifest.test.mjs` that the README asks for no font, and gives the warning.
+  - Outcome on 2026-12-22, on CrossPoint 2.1.0 in the simulator: a list showed Russian titles without an SD-card font, with the reader's language set to Russian. `GET /download?path=/.crosspoint/litres-session.json` without credentials answered 200 with the session while File Transfer was open.
+- [x] 7.8 Write `README.ru.md`, the same guide in Russian, with menu names from the firmware's `russian.yaml` (design §7). Link the guides to each other, and to both from the repository's `README.md`. Exempt both from the version check, and say in `docs/development.md` that a change to one goes into the other. Verify with `test/readme.test.mjs`, which also fails on a copy with a section, a list item, a link or a card's name left out, and with `test/ci.test.mjs`.
+  - Outcome on 2026-12-22: 560 tests passed. The menu names are the same in `russian.yaml` at 2.0.0 and 2.1.0.
+- [x] 7.9 Follow the rest of the Hub's publishing guide (design §5): `DETAILS.md` in English and Russian, `compatibility` without a firmware, all seven files in `files`, and in "Releasing" the ZIP and a check by touch. Verify with tests in `test/package.test.mjs` that `DETAILS.md` keeps to the Hub's size and Markdown, and that `compatibility` is as design §5 gives it.
+  - Outcome on 2026-12-22: 560 tests passed.
+- [x] 7.10 Check the finished package as in 7.5 again, on CrossPoint 2.0.0 and 2.1.0. Check `DETAILS.md` with the Hub's `markdown_details_to_html`, and the ZIP, made by the documented command, with its `inspect_release_asset`. Record the outcomes here.
+  - Outcome on 2026-12-22, at `bd0c92c`:
+    - `build_entry` accepted the package with all seven files, and the simulated reader installed it from the Hub on 2.0.0 and 2.1.0, equal to the folder both times.
+    - `inspect_release_asset` accepted the ZIP, whose seven files equal the commit's.
+    - `markdown_details_to_html` left no Markdown in `DETAILS.md`.
 - [ ] 7.11 Run the parts of the release gate that need neither production nor a real reader again: `npm test` offline, `npm run ci`, and `npm run simulator:check` three times. Record the outcomes here.
 
 ## 8. For the developer
@@ -175,7 +190,7 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
 
 - [ ] 8.1 Run 5.3 again: the contract check against production with `--sign-in`, then once with `--site` for each of the six sites, with your session file. Every request must match. Record the verdicts here, without values.
 - [ ] 8.2 Run 5.4 again on a real reader with CrossPoint 2.0.0 or later, following "Releasing". Record here what your account's list of devices showed before and after signing out.
-- [ ] 8.3 Replace the README's draft device-list clause with what 8.2 saw (design §4), and adjust its test. Run `npm test`. Refresh tokens are off (5.3), so no line about refresh families is needed, and Litres' list most likely doesn't show the reader. This was 5.5.
+- [ ] 8.3 Replace the draft device-list clause in both READMEs with what 8.2 saw (design §4), and adjust its test. Run `npm test`. Refresh tokens are off (5.3), so no line about refresh families is needed, and Litres' list most likely doesn't show the reader. This was 5.5.
 - [ ] 8.4 Once the repository is public with its topic, the `v1.0.0` release is published and the Hub lists Litres, install it from Plugin Hub on a real reader. The installed files must equal the tag's, and one sign-in must succeed. Record the outcome here. This was 5.6.
 
 ## Workflow follow-up
