@@ -235,7 +235,7 @@ The seeded user SHALL own a deterministic library of invented book records with 
 - **THEN** the list holds more than 16 text books and at least one audiobook, each with a public-domain title and author
 
 ### Requirement: Reading states in the seeded library
-The seeded user's books SHALL have deterministic reading states: some started and not finished, some finished, each with the time it was last read, and some moved to the archive, each with the time it was archived. Each state SHALL include at least one audiobook, and more than 16 text books SHALL stay out of the archive.
+The seeded user's books SHALL have deterministic reading states: some started and not finished, some finished, each with the time it was last read, and some moved to the archive, each with the time it was archived. Each state SHALL include at least one audiobook, and more than 16 text books SHALL stay out of the archive. Each book SHALL be in one state at a time, as the fake models production: an archived book is neither being read nor finished, so Reading now and Finished never list it, as "my books" doesn't.
 
 #### Scenario: Seeded states
 - **WHEN** the seeded user's books are listed
@@ -244,6 +244,10 @@ The seeded user's books SHALL have deterministic reading states: some started an
 #### Scenario: Same seed
 - **WHEN** two fakes start with the same seed
 - **THEN** their books have the same reading states and times
+
+#### Scenario: Archived books in no other list
+- **WHEN** a client pages through "my books", Reading now, Finished and the archive, with generated books in the library
+- **THEN** no book the archive list holds is in any of the other three
 
 ### Requirement: Reading now endpoint
 `GET /users/me/arts/in-progress` SHALL return the session user's started, unfinished books, most recently read first, with the same envelope, item shape, `art_groups` filter, `limit` and cursors as `GET /users/me/arts`.
@@ -409,7 +413,7 @@ Tests and the fake's LAN mode SHALL be able to add a given number of generated b
 - **THEN** it serves the seeded library alone
 
 ### Requirement: Kinds of books in the generated library
-The generated library SHALL include text books in Litres' own format, EPUB books, audiobooks and archived books, and at least one of each kind of book the web UI card can't send: a PDF book, a DRM-protected book, a book without a file, and a book Litres doesn't mark as the user's own. It SHALL also include a book without a cover, a book whose cover the fake doesn't serve, and a book in a series without numbers. Each SHALL carry the item fields production gives such a book.
+The generated library SHALL include text books in Litres' own format, EPUB books, audiobooks and archived books, and at least one of each kind of book the web UI card can't send: a PDF book, a DRM-protected book, a book without a file, and a book Litres doesn't mark as the user's own. Each kind the card can't send SHALL be in "my books", out of the archive, since "my books" is the card's library. It SHALL also include a book without a cover, a book whose cover the fake doesn't serve, and a book in a series without numbers. Each SHALL carry the item fields production gives such a book.
 
 #### Scenario: Each kind
 - **WHEN** the generated books are listed
@@ -418,6 +422,10 @@ The generated library SHALL include text books in Litres' own format, EPUB books
 #### Scenario: Covers and series
 - **WHEN** the generated books are listed
 - **THEN** one has no cover address, one has a cover address the fake answers with 404, and one is in a series that gives it no number
+
+#### Scenario: Unsendable books in my books
+- **WHEN** a client pages through "my books" filtered to text books, with generated books in the library
+- **THEN** it finds a PDF book, a DRM-protected book, a book without a file and a book not marked as the user's own, and the archive holds none of these four
 
 ### Requirement: PDF and EPUB books in the text-books filter
 The `art_groups` filter SHALL count PDF books and EPUB books as text books, as production does.
