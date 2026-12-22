@@ -17,28 +17,34 @@ A `--sign-in` run on 2026-10-22 then showed the token answer: `refresh_token` is
 - A user can't end the reader's session from their account. It ends through the plugin's sign-out, eviction, a year without renewal, or Litres support ending all of the user's sessions.
 
 **What the plugin does now.**
-- `litres/config.json` and `DEFAULTS` in `litres/plugin.js` hold the placeholder `client_id` `"0"`. The fake registers it (`PLACEHOLDER_CLIENT_ID` in `dev/fake-litres/routes/oauth.mjs`), and about 35 test lines in 7 files use it.
+- `config.json` and `DEFAULTS` in `litres/plugin.js` hold the placeholder `client_id` `"0"`. The fake registers it (`PLACEHOLDER_CLIENT_ID` in `dev/fake-litres/routes/oauth.mjs`), and about 35 test lines in 7 files use it.
 - `device.json` reads the id as `{cfg.client_id}`, so the reader needs no change.
 - The card says "The session may stay active on Litres until you revoke it from your Litres account" when sign-out can't reach Litres (`MAY_STAY_ACTIVE`). The README's "Signing out" tells users to revoke the device in their account. Both are untrue today.
 - The README opens with "Sign-in doesn't work with Litres yet".
 - `--production` in the simulator refuses to start without `--client-id` or `LITRES_CLIENT_ID`.
 
-**The Plugin Store.** `itsthisjustin/sd-plugins`, read at `389a89f`, is the store:
-- Its `catalog.json` lists entries `{name, title, description, author, version, base, files}`. `CATALOG.md` specifies the format.
-- The store installs each file from `base + file` into `/.crosspoint/plugins/<name>/`, overwriting.
-- It offers an update when the catalog's version is newer than the installed `manifest.json`'s.
-- `base` may be any `http(s)` address. `monthwallpaper` already points at another repository.
-- Users can add catalogs of their own as more stores.
-- `georborodin/litres-crosspoint` is private, so its raw files answer 404 to anonymous requests and can't be fetched yet.
+**Plugin Hub.** CrossPoint's installer for plugins, read on 2026-12-22 at `crosspoint-reader/crosspoint-plugin-hub` `d550060` and in the firmware at 2.1.0:
+- Since 2.0.0 the reader offers to install the Hub under **Plugins**. Nothing has to be copied to the SD card by hand.
+- It started as a pull request to `itsthisjustin/sd-plugins`, the older Plugin Store. The store's own plugins are in the Hub now, from repositories of their own, and the store's last new entry is from September.
+- A workflow builds its catalog, with no pull request and no review. It is scheduled every four hours, and its runs on 2026-12-20 to 22 came 3 to 12 hours apart. `tools/build_catalog.py` takes a repository that:
+  - is public, isn't archived, and has the topic `crosspoint-plugin`, or `crosspoint-plugin` in its name;
+  - has a latest GitHub release that is neither a draft nor a pre-release, tagged `MAJOR.MINOR.PATCH` with an optional `v`;
+  - at that tag, has exactly one top-level folder named `<name>.crosspoint-plugin`, whose `manifest.json` has that `name` and the tag's version.
+- The entry's files come from the tag. They are the manifest's `files`, or, without one, only `manifest.json`, `device.json`, `plugin.js` and `README.md`. So `config.json` is left out unless `files` names it.
+- Two repositories claiming one `name` are both left out. No plugin in its catalog of 59 was named `litres`. `ybx` (`jhdvp/ybx-crosspoint-plugin`) lists Litres books too, through its own server.
+- The Hub installs to a folder named after `name`, and updates a plugin where it already is. The two ways to install differ on an update:
+  - *On the reader*, the firmware downloads every file and then replaces each, `config.json` too.
+  - *From the Hub's card in the web UI*, an existing `config.json` is kept.
+- Removing a plugin, on the reader or on the Hub's card, deletes its folder and nothing else.
 
 **Since October.** This change was written on 2026-10-22 on top of 0.7.0, and rebased on 2026-12-22 onto `main` at 0.13.0, which had moved on:
 - The repository is `georborodin/litres-crosspoint`.
-- The plugin needs CrossPoint 2.0.0, where the web UI shows plugins' cards on its **Plugins** page instead of Settings, and plugins can be turned off. The Plugin Store's card mounts on `settings`, as Litres' does, so it is on that page too.
+- The plugin needs CrossPoint 2.0.0, where the web UI shows plugins' cards on its **Plugins** page instead of Settings, and plugins can be turned off. Plugin Hub's card mounts on `settings`, as Litres' does, so it is on that page too.
 - The reader offers three lists, without the archive.
 - Every Litres request identifies the plugin. `--sign-in` sends its requests the way the check sends the others, so they do too.
 - `plugin-versioning` numbers the versions, so this change's own "Release version" requirement is gone.
-- CI checks each pull request and `main`, so its `checks` job joins the release gate, and `catalog.json` joins the tracked paths.
-- The firmware has an installer of its own, the Plugin Hub (Open Questions).
+- CI checks each pull request and `main`, so its `checks` job joins the release gate.
+- The firmware has an installer of its own, Plugin Hub. On 2026-12-22 the developer chose it over the Plugin Store, and dropped the `catalog.json` and the sd-plugins pull request this change had planned.
 
 ## Goals / Non-Goals
 
@@ -46,21 +52,23 @@ A `--sign-in` run on 2026-10-22 then showed the token answer: `refresh_token` is
 - The plugin signs in with Litres out of the box, with no secret anywhere.
 - Every user-facing word about ending the session is true, and the parts not yet seen in production are checked before release.
 - The fake keeps answering like production, now including the token answer, which nothing has compared so far.
-- One file holds the plugin's catalog entry, kept equal to the manifest by tests, so publishing is a tag and a catalog change.
+- The repository is a package Plugin Hub accepts as it is, and tests keep it one, so publishing a version is one GitHub release.
 
 **Non-Goals:**
 - Any change on Litres' side. This includes letting the account end the reader's session, the RFC 8628 codes (`end-sign-in-on-denial`), and single-use device codes.
 - Making the fake send `code: SESSION_INVALID`, or production's exact `detail` strings. The check lists production-only keys for information.
 - Renewing the session from the reader.
-- Opening the sd-plugins pull request, making the repository public, or pushing a tag. These are the developer's, after this change.
+- Making the repository public, setting its topic, or publishing the release. These are the developer's, after this change.
+- The Plugin Store of `itsthisjustin/sd-plugins`, and a catalog of our own.
+- `DETAILS.md`, the page the Hub can show before an install. Without one it shows the description, author, version and repository.
 
 ## Decisions
 
 ### 1. The client id in one place
 
-`litres/config.json` gets `"client_id": "1334724024"` and `DEFAULTS.client_id` in `plugin.js` follows. It stays a string, because the firmware's config values are strings.
+`config.json` gets `"client_id": "1334724024"` and `DEFAULTS.client_id` in `plugin.js` follows. It stays a string, because the firmware's config values are strings.
 
-The fake reads the shipped id from `litres/config.json` when it loads, as `PLUGIN_CLIENT_ID` in `routes/oauth.mjs`. `DEFAULT_CLIENTS` registers that id with the device-code grant, and `PLACEHOLDER_CLIENT_ID` goes. Tests import `PLUGIN_CLIENT_ID` wherever they meant "the plugin's client", so a later client change touches one file. Tests that need a refused client keep `clients: {}`. Tests that write `'7'` or `'12345'` to check that settings round-trip keep them.
+The fake reads the shipped id from `config.json` when it loads, as `PLUGIN_CLIENT_ID` in `routes/oauth.mjs`. `DEFAULT_CLIENTS` registers that id with the device-code grant, and `PLACEHOLDER_CLIENT_ID` goes. Tests import `PLUGIN_CLIENT_ID` wherever they meant "the plugin's client", so a later client change touches one file. Tests that need a refused client keep `clients: {}`. Tests that write `'7'` or `'12345'` to check that settings round-trip keep them.
 
 Alternative considered: keep `'0'` registered in the fake beside the real id. Fixtures would then sign in with a client production refuses, and nothing would show it.
 
@@ -105,43 +113,48 @@ Alternative considered: leave the check alone and let the real-reader sign-in st
 - Litres ends a session no one has renewed for a year. Opening the Litres card renews the reader's session; the reader's own requests don't. So open the card now and then.
 - When the session has ended, the reader shows the sign-in screen at the next list, and the card offers **Sign in**.
 
-The device-list clause is a draft. The real-reader sign-in (task 7.2) looks at the account's devices before and after, and task 7.3 replaces "may show the reader as an unknown device" with what was seen. With refresh tokens off, that is most likely "doesn't list the reader". The clause that removing it doesn't sign the reader out stays either way.
+The device-list clause is a draft. The real-reader sign-in (task 8.2) looks at the account's devices before and after, and task 8.3 replaces "may show the reader as an unknown device" with what was seen. With refresh tokens off, that is most likely "doesn't list the reader". The clause that removing it doesn't sign the reader out stays either way.
 
-### 5. Version and catalog
+### 5. Version and package
 
-- `litres/manifest.json` goes to `1.0.0` in the release group. Group 1 takes the next minor version, as every change does, so the client swap can ship alone.
+- `manifest.json` goes to `1.0.0` in the release group. Group 1 takes the next minor version, as every change does, so the client swap can ship alone.
 - The manifest's description becomes "Unofficial: download your Litres books to the reader." The README already opens with "An unofficial plugin… It isn't an official Litres product."
-- `catalog.json` at the repository root is a complete catalog, `{"name": "Litres plugin (unofficial)", "plugins": [entry]}`, so users can add it as a store before sd-plugins lists the entry. The entry:
+- `litres/` moves to `litres.crosspoint-plugin/`, the folder the Hub looks for. The developer chose this over publishing from a second repository, knowing that this one goes public with its history. The reader's folder stays `litres`, so nothing the plugin reads or writes there moves.
+- The manifest gains what the Hub reads:
 
   ```json
   {
     "name": "litres",
     "title": "Litres",
+    "mount": "settings",
     "description": "Unofficial: download your Litres books to the reader.",
     "author": "georborodin",
     "version": "1.0.0",
-    "base": "https://raw.githubusercontent.com/georborodin/litres-crosspoint/refs/tags/v1.0.0/litres/",
+    "compatibility": { "firmware_family": ["crosspoint"], "plugin_api_min": 1 },
     "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md"]
   }
   ```
-- `test/catalog.test.mjs` holds the entry to the manifest (title, description, author, version), `files` to the files in `litres/`, `base` to the tag of the version, and `name` to `CATALOG.md`'s rules.
-
-`base` points at a tag, not `main`. Work in progress on `main` never reaches users, and the store's update check compares the catalog's version with the manifest at that same tag.
+  `compatibility` follows the README's CrossPoint 2.0.0, whose firmware reports the family `crosspoint` and plugin API 1. The Hub hides the plugin from firmware that reports neither.
+- `test/package.test.mjs` replaces `test/catalog.test.mjs`. It holds the repository to the Hub's rules: one folder, its name, the manifest's `name` and version, and `files` equal to the folder's files, `config.json` among them.
+- `PLUGIN_DIR` in `dev/ci/plugin-version.mjs` and `TOP_LEVEL` in `dev/ci/tracked-paths.mjs` take the new name. `dev/simulator/lib.mjs`, `dev/fake-litres/routes/oauth.mjs` and the tests read the folder under its new name.
+- **CI's version check.** It reads the base branch's version from the manifest at the new path, which `main` doesn't have until this change lands. A base without that manifest accepts any version, and the check says so. The check doesn't look at the old path: after this lands, nothing has it.
 
 Alternatives considered:
-- A. `base` on `main`, as `monthwallpaper` does. Users would get whatever `main` holds when they install, under a version that may not match.
-- B. Copy the files into sd-plugins. That makes two copies, and every release needs a pull request with the plugin's code.
+- A. A second public repository that holds only the plugin, so this one stays private with its history. It needs a publishing step and splits issues from the code. The developer decided against it.
+- B. Keep `litres/` on `main` and tag a commit with the folder renamed. The tag then isn't on `main`, and what CI checked isn't what users get.
+- C. An entry in the Hub's `whitelist.json`, which can name any address. It needs a pull request, and the Hub's contract says not to use it to avoid the folder.
 
 ### 6. Publishing (the developer's, after the gate)
 
 `docs/development.md` gets a "Releasing" section:
 1. The release gate (§7) passes at the commit that sets the version.
-2. Once: make `georborodin/litres-crosspoint` public, so the raw URLs answer.
-3. Tag `v<version>` and push the tag.
-4. On a real reader, add `https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json` as a store and install Litres. Then check the installed files against the tag and sign in once.
-5. Add the entry to sd-plugins' `catalog.json`, in alphabetical order, run its `npm test`, and open the pull request. For 1.0.0 this step is held until the developer decides.
+2. Once: make `georborodin/litres-crosspoint` public, and give it the topic `crosspoint-plugin`. Going public shows the whole history: every commit with its author's email address, the pull requests, and this directory's notes. `gitleaks` found no secrets in it on 2026-12-22.
+3. Publish a GitHub release tagged `v<version>` on the commit on `main`, not as a draft or a pre-release.
+4. Wait for the Hub's next catalog, up to half a day. Then, on a real reader, install Litres from the Hub, check the installed files against the tag, and sign in once.
 
-Each later release repeats steps 1 and 3 to 5, with a version bump in `catalog.json`.
+Each later release repeats steps 1, 3 and 4.
+
+A later release can't rely on a new default in `config.json`: readers updated from the Hub's card keep the old file. If the `client_id` or the API address ever changes, `plugin.js` has to write it to the installed `config.json`, as it does with the site. "Releasing" says so.
 
 ### 7. The release gate
 
@@ -150,7 +163,7 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 - `npm test`, offline (with `NODE_USE_ENV_PROXY=1` and every proxy at `127.0.0.1:9`).
 - `npm run simulator:check`.
 - `npm run contract-check -- --sign-in`: the developer approves on their phone, and every request must match. Then one run with `--site` for each of the six sites, with the session file. Neither costs a download.
-- A real reader with the release's files copied to its SD card through the web UI's Files page, since the store can't install before the tag. The developer then:
+- A real reader with the release's files copied to its SD card through the web UI's Files page, since the Hub can't install before the release. The developer then:
   - scans the QR code and notes where `lit.to/connect` leads;
   - approves, and sees the three lists;
   - downloads one book, which uses one of its downloads;
@@ -163,10 +176,13 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 ## Risks / Trade-offs
 
 - [The client might have had refresh on] → Settled on 2026-10-22: `--sign-in` showed `refresh_token` `null`. A reader sign-in uses up none of the account's refresh tokens, and the account's list of devices gets no entry for it. The fake now sends `null` too.
-- [`realm` null, as `GET /oauth/clients` reports] → With refresh off it changes nothing the plugin relies on. Only the README's draft clause touches the device list, and task 7.3 settles that clause against what 7.2 sees.
+- [`realm` null, as `GET /oauth/clients` reports] → With refresh off it changes nothing the plugin relies on. Only the README's draft clause touches the device list, and task 8.3 settles that clause against what 8.2 sees.
 - [The client's title, "Crosspoint App", doesn't say unofficial] → Only `GET /oauth/clients` shows it today: the approval page can't name the app. Ask Litres to rename it "CrossPoint e-reader (unofficial plugin)". Release doesn't wait on it.
 - [Litres disables the client] → Sign-in fails on both sides with "Sign-in failed", and sessions already issued keep working. The default `oauth.authorize-device` request catches it at the next contract check.
-- [The repository stays private] → `catalog.json`'s URLs answer 404, and nothing can be installed from the store. Step 2 of publishing is a precondition, and the gate's real-reader check installs by hand.
+- [The repository stays private] → The Hub doesn't find it. Step 2 of publishing is a precondition, and the gate's real-reader check installs by hand.
+- [The Hub changes its rules, or leaves the plugin out] → The catalog's workflow log says why it skipped a repository. The plugin can still be copied to the SD card by hand.
+- [Someone else publishes a plugin named `litres` first] → The Hub leaves both out until its maintainers settle it. `name` was free on 2026-12-22; look again before the release.
+- [A user removes the plugin while signed in] → `/.crosspoint/litres-session.json` stays on the SD card, and the session stays active on Litres for up to a year. The README says to sign out first.
 - [A user's session lapses unseen] → The README says how sessions end, and the reader asks to sign in again as it already does for a rejected session.
 - [`--sign-in` prints a live user code] → It is the same code the reader shows, useful only to someone signed in to Litres within 15 minutes, and the approver's account is the one signed in. No device code or session is printed.
 - [Each default contract check asks production for a device code] → One short-lived, unused code per run, as a reader opening the plugin gets.
@@ -174,17 +190,11 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 ## Migration Plan
 
 - **An update** installs `config.json` with the new id, the same as any update. Sessions on the card survive it: they live outside the plugin folder and aren't tied to a client. Before this change no one could sign in to production with the shipped plugin, so no production users exist to migrate.
-- **Rollback:** revert `config.json`, or point `catalog.json` back at the previous tag. On Litres' side, disabling the client stops new sign-ins, and sessions already issued keep working.
+- **Rollback:** revert `config.json`, or publish a release with the next version and the old code: the Hub offers only the latest release, and the firmware only newer versions. On Litres' side, disabling the client stops new sign-ins, and sessions already issued keep working.
 - **Landing order:** group 1 can merge alone. `move-library-refresh-upstream` and the other open changes also bump the minor version and edit `plugin.js`, the README and `docs/development.md`. Whichever lands later rebases. The release group lands last and sets `1.0.0`.
 
 ## Open Questions
 
 - Does `1334724024` have refresh on? No: task 5.3's `--sign-in` run showed `refresh_token` `null`.
 - Will Litres rename the client? That is a request to Litres, and it doesn't block the release. With refresh off, `realm` changes nothing the plugin relies on.
-- Should Litres also be in CrossPoint's **Plugin Hub**, and before 1.0.0? Since 2.0.0 the reader offers to install the Hub under **Plugins**, so it is the first store a user meets, while the Plugin Store has to be put on the SD card by hand. As its documentation stood on 2026-12-22, the Hub finds plugins by itself, with no pull request:
-  - a public GitHub repository with the topic `crosspoint-plugin`;
-  - one top-level folder named `<name>.crosspoint-plugin/` that holds the plugin, with `name` in its manifest;
-  - a GitHub release whose tag is the manifest's version.
-
-  The release and tag fit this plan. The folder doesn't: it means renaming `litres/`, or publishing from a second repository. It is the developer's decision, and nothing here depends on it.
-- When to make the repository public, and when to open the sd-plugins pull request: the developer's call, after this change.
+- When to make the repository public: the developer's call, after this change. Whether to rewrite the history's author addresses first is too. It changes every commit's id, including the ones these documents name, so it's only worth doing before going public.

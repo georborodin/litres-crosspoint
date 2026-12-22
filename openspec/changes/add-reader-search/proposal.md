@@ -33,7 +33,7 @@ None.
 
 ## Impact
 
-- Changes `litres/device.json` (a `browse.search` block), `litres/README.md`, the fake API, the contract check and the simulator check.
+- Changes `litres.crosspoint-plugin/device.json` (a `browse.search` block), `litres.crosspoint-plugin/README.md`, the fake API, the contract check and the simulator check.
 - External dependency: the search parameter, to be contributed to the Litres API.
 
 ## Roadmap position

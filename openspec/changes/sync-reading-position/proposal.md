@@ -60,7 +60,7 @@ What the firmware would need for an exact position (optional): reader events tha
 
 ## Impact
 
-- Changes `litres/device.json` (an `events` section), `litres/README.md`, the fake API, the contract check and the simulator check.
+- Changes `litres.crosspoint-plugin/device.json` (an `events` section), `litres.crosspoint-plugin/README.md`, the fake API, the contract check and the simulator check.
 - External dependency: the endpoint above, to be contributed to the Litres API.
 - Optional external dependency: layout-independent positions in CrossPoint's reader events, to be contributed to the firmware.
 - After a reading session the reader brings Wi-Fi up for a few seconds at sleep, which uses some battery. The firmware skips this below 20% battery and without a saved network.
