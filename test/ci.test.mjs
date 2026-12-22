@@ -211,8 +211,8 @@ test('a manifest the check can\'t read fails, naming where', () => {
 // The tracked-paths rule.
 
 test('every top-level entry of the project is listed, and only those pass', () => {
-  assert.deepEqual(TOP_LEVEL, ['.claude', '.github', 'dev', 'docs', 'litres', 'openspec', 'test', 'LICENSE', 'README.md', 'package.json']);
-  const listed = ['LICENSE', 'README.md', 'package.json', '.claude/skills/x/SKILL.md', '.github/workflows/ci.yml', 'dev/ci/cli.mjs',
+  assert.deepEqual(TOP_LEVEL, ['.claude', '.github', 'dev', 'docs', 'litres', 'openspec', 'test', 'LICENSE', 'README.md', 'catalog.json', 'package.json']);
+  const listed = ['LICENSE', 'README.md', 'catalog.json', 'package.json', '.claude/skills/x/SKILL.md', '.github/workflows/ci.yml', 'dev/ci/cli.mjs',
     'docs/development.md', 'litres/device.json', 'openspec/config.yaml', 'test/ci.test.mjs'];
   assert.deepEqual(strayFiles(listed), []);
   assert.equal(trackedPathsVerdict(listed).ok, true);
