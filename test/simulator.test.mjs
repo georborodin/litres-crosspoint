@@ -12,9 +12,11 @@ import {
   SIMULATOR_COMMIT,
   PLUGIN_DIR,
   PRODUCTION_API,
+  READER_SETTINGS_FILE,
   SESSION_FILE,
   SITE_FILE,
   cacheDir,
+  enablePlugins,
   installPlugin,
   layout,
   missingPrerequisites,
@@ -108,6 +110,24 @@ test('docs/updating-dev-dependencies.md names the pinned firmware and simulator 
   const docs = readFileSync(new URL('../docs/updating-dev-dependencies.md', import.meta.url), 'utf8');
   assert.ok(docs.includes(FIRMWARE_COMMIT), 'it should name ' + FIRMWARE_COMMIT);
   assert.ok(docs.includes(SIMULATOR_COMMIT), 'it should name ' + SIMULATOR_COMMIT);
+});
+
+test('plugins are turned on in the simulated reader\'s settings, without Plugin Hub\'s entry, and the rest is kept', () => {
+  const on = { pluginsEnabled: 1, pluginHubPromptHidden: 1 };
+  const sd = tempDir();
+  const file = enablePlugins(sd);
+  assert.equal(file, path.join(sd, READER_SETTINGS_FILE));
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), on);
+
+  writeFileSync(file, JSON.stringify({ pluginsEnabled: 0, pluginHubPromptHidden: 0, uiTheme: 2, showHiddenFiles: 1 }));
+  enablePlugins(sd);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { ...on, uiTheme: 2, showHiddenFiles: 1 });
+
+  for (const broken of ['not json', '[1]', 'null']) {
+    writeFileSync(file, broken);
+    enablePlugins(sd);
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), on, broken);
+  }
 });
 
 // litres/config.json as the plugin ships it.
