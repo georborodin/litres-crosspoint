@@ -4,11 +4,11 @@ Two tasks talk to production. 7.3 is the default contract check for litres.ru, r
 
 ## 1. The fake
 
-- [ ] 1.1 In `dev/fake-litres/state.mjs`, move the generated book not marked as the user's own out of the archive, into "my books", and say in the comment why archived generated books keep their English titles (design §5). Update the generated books' table and counts in "The seeded library" in `docs/development.md`. Verify with tests in `test/fake-litres-books.test.mjs`:
+- [x] 1.1 In `dev/fake-litres/state.mjs`, move the generated book not marked as the user's own out of the archive, into "my books", and say in the comment why archived generated books keep their English titles (design §5). Update the generated books' table and counts in "The seeded library" in `docs/development.md`. Verify with tests in `test/fake-litres-books.test.mjs`:
   - the generated books still hold one of each kind the card can't send, and each of the four is in "my books", by paging it at `art_groups=1&limit=100`, and in no page of the archive;
   - the archive still holds generated archived books;
   - every other fake test passes unchanged.
-- [ ] 1.2 Add a test to `test/fake-litres-books.test.mjs` for the model the README relies on (design §3): with 250 generated books, paging "my books", Reading now, Finished and the archive at `limit=100` finds no book of the archive in the other three.
+- [x] 1.2 Add a test to `test/fake-litres-books.test.mjs` for the model the README relies on (design §3): with 250 generated books, paging "my books", Reading now, Finished and the archive at `limit=100` finds no book of the archive in the other three.
 
 ## 2. The reader
 

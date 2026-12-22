@@ -385,14 +385,14 @@ const CYRILLIC_TITLES = ['Собрание сочинений. Том %d', 'Из
   'Полное собрание сочинений в двадцати томах. Том %d'];
 
 // The first generated books: one of each kind the web UI card can't send,
-// then an EPUB book, which it can. Then three more it can send: a book
-// without a cover, a book whose cover the fake doesn't serve, and a book in a
-// series that gives it no number.
+// all in "my books", the card's library, then an EPUB book, which it can.
+// Then three more it can send: a book without a cover, a book whose cover the
+// fake doesn't serve, and a book in a series that gives it no number.
 const FIRST_KINDS = [
   { artType: PDF_BOOK },
   { artType: TEXT_BOOK, drm: true },
   { artType: TEXT_BOOK, noFile: true },
-  { artType: TEXT_BOOK, notOwn: true, archived: true },
+  { artType: TEXT_BOOK, notOwn: true },
   { artType: EPUB_BOOK },
   { artType: TEXT_BOOK, noCover: true },
   { artType: TEXT_BOOK, unservedCover: true },
@@ -441,8 +441,9 @@ function generateBooks(prng, library, readingStates, unservedCovers, count) {
       archived: prng.int(0, 9) === 0,
     };
     const author = prng.pick(authors);
-    // Archived ones stay in English: they follow the seeded books in the
-    // reader's Archive list, whose menus have no Cyrillic letters.
+    // Archived ones stay in English. They did so for the reader's Archive
+    // list, whose menus have no Cyrillic letters; the reader has no such list
+    // any more, but drawing a script for them would change every later book.
     const cyrillic = !kind.archived && prng.int(0, 1) === 1;
     const book = structuredClone(kind.artType === AUDIOBOOK ? audioTemplate : textTemplate);
     const id = unique(ids, 10000000, 99999999);
