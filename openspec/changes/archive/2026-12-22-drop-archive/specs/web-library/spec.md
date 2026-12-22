@@ -89,7 +89,7 @@ The card SHALL sort the shown books by Recently acquired, Recently read, Title o
 - **THEN** the card shows the same books in the new order, and no request is sent
 
 ### Requirement: Library explained in the README
-The plugin's README SHALL describe the library on the card: how to open it, that it lists every text book except those the user moved to the archive on Litres, and that taking a book out of the archive brings it back, the search, the shelves and what each holds, the sort orders, the covers, progress and series on each row, the details and that they use no download, which books can't be sent and why, the mark for books on the reader, where sent books go, and that each send uses one of the book's downloads.
+The plugin's README SHALL describe the library on the card: how to open it, that it lists every text book except archived ones, and how to bring those back, the search, the shelves and what each holds, the sort orders, the covers, progress and series on each row, the details and that they use no download, which books can't be sent and why, the mark for books on the reader, where sent books go, and that each send uses one of the book's downloads.
 
 #### Scenario: Reading the README
 - **WHEN** a user reads the plugin's README
