@@ -17,7 +17,7 @@ Moving a book to the archive on Litres is how a user takes it out of their books
 - The fake API keeps its archive list, which models production. Its generated book that isn't the user's own moves from the archive to "my books", so the card still meets each kind of book it can't send.
 - The contract check stops sending the four archive requests the plugin no longer sends: the reader's Archive pages, with and without a session, and the card's archive page.
 - The scripted simulator check opens three lists in "reader lists". In "web UI library", the card loads "my books", Reading now and Finished, shows four shelves, and lists no archived book.
-- The plugin goes to 0.11.0, after `exclude-pdf-books`' 0.10.0.
+- The plugin goes to 0.12.0, after `move-to-crosspoint-2-1`'s 0.11.0.
 
 ## Capabilities
 
@@ -38,8 +38,8 @@ None.
 - Changes `litres/device.json`, `litres/plugin.js`, `litres/README.md` and `litres/manifest.json`, with their tests. Also changes `dev/fake-litres/state.mjs`, `dev/contract-check/registry.mjs`, `dev/simulator/check.mjs` and `docs/development.md`.
 - No Litres API change, and nothing new sent to Litres. The card sends one list fewer each time it loads the library.
 - A reader with an older version of the plugin keeps its Archive list until the plugin is updated. Nothing on the SD card changes, and the session is kept.
-- `device.json` gets 136 bytes smaller, 1,994 bytes of the firmware's 8 KB.
-- Builds on `exclude-pdf-books` (#32, merged), which rewrote the four list URLs and took the plugin to 0.10.0. `add-not-started-list` planned a fifth list; its proposal now says three lists and a fourth.
+- `device.json` gets 131 bytes smaller, 1,979 bytes of the firmware's 8 KB.
+- Builds on `exclude-pdf-books` (#32), which rewrote the four list URLs, and on `move-to-crosspoint-2-1` (#34), which moved them to a literal `limit=17`, put the card on the web UI's Plugins page and took the plugin to 0.11.0. Both have merged. `add-not-started-list` planned a fifth list; its proposal now says three lists and a fourth.
 
 ## Roadmap position
 
