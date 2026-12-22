@@ -145,7 +145,7 @@ function rows(card) {
   const html = card.el('litres-books-list').innerHTML;
   return html.split('<div data-book="').slice(1).map((row) => {
     const image = /<img ([^>]*)>/.exec(row);
-    const [, title, author, archived] = /<strong>(.*?)<\/strong>(?: — (.*?))?( <em>\(archived\)<\/em>)?<br>/.exec(row);
+    const [, title, author] = /<strong>(.*?)<\/strong>(?: — (.*?))?<br>/.exec(row);
     const line = /<span data-status>(.*?)<\/span>/.exec(row)[1];
     const details = / ?<button data-action="details" data-id="[^"]*">(.*?)<\/button>/.exec(line);
     const status = details ? line.replace(details[0], '') : line;
@@ -156,7 +156,6 @@ function rows(card) {
       cover: image ? attributes(image[1]) : null,
       title: decode(title),
       author: author === undefined ? '' : decode(author),
-      archived: !!archived,
       about: about ? decode(about[1]) : null,
       onReader: status.includes('<strong>On the reader.</strong>'),
       reason: decode(/<em>(.*?)<\/em>/.exec(status)?.[1] ?? ''),
@@ -196,14 +195,13 @@ const isText = (book) => TEXT_BOOK_TYPES.includes(book.art_type);
 const authorOf = (book) => (book.persons[0] ? book.persons[0].full_name : '');
 
 // The seeded user's text books as the card should list them: "my books" in
-// its order, then the archive, the most recently archived first.
+// its order, which leaves the archived ones out.
 function expectedBooks(state) {
-  const at = (book) => readingState(state, book).at;
-  const archived = (book) => readingState(state, book).state === ARCHIVED;
-  const mine = state.library.filter((b) => isText(b) && !archived(b));
-  const archive = state.library.filter((b) => isText(b) && archived(b)).sort((a, b) => at(b).localeCompare(at(a)));
-  return [...mine, ...archive];
+  return state.library.filter((b) => isText(b) && readingState(state, b).state !== ARCHIVED);
 }
+
+// The seeded user's archived text books, which the card doesn't list.
+const archivedBooks = (state) => state.library.filter((b) => isText(b) && readingState(state, b).state === ARCHIVED);
 
 // The file name the device.json checker gives a book's download, and where.
 function readerName(book) {
@@ -236,8 +234,8 @@ function proxy(fake, answer = () => null) {
     });
     return raw({ status: res.status, headers: { 'content-type': 'application/json' }, body: Buffer.from(await res.arrayBuffer()) });
   };
-  for (const path of ['/users/me', '/users/me/arts', '/users/me/arts/archive', '/users/me/arts/in-progress',
-    '/users/me/arts/finished', '/arts/files/:fileId/link', '/arts/:artId', '/arts/:artId/files/grouped']) {
+  for (const path of ['/users/me', '/users/me/arts', '/users/me/arts/in-progress', '/users/me/arts/finished',
+    '/arts/files/:fileId/link', '/arts/:artId', '/arts/:artId/files/grouped']) {
     fake.router.add('GET', '/proxy' + path, pass);
   }
 }
@@ -292,20 +290,21 @@ async function pagesOf(fake, paths) {
   return expected;
 }
 
-const ALL_LISTS = ['/users/me/arts', '/users/me/arts/archive', '/users/me/arts/in-progress', '/users/me/arts/finished'];
+const ALL_LISTS = ['/users/me/arts', '/users/me/arts/in-progress', '/users/me/arts/finished'];
 
-test('Show my books requests my books, the archive, Reading now and Finished at 100 per page with the session', async () => {
+test('Show my books requests my books, Reading now and Finished at 100 per page with the session, and not the archive', async () => {
   await withLibrary(async (card) => {
     const { fake } = card;
     fake.clearRequests();
     await showBooks(card);
     const sent = card.lists().map((r) => [r.path.slice('/foundation/api'.length), r.query, r.headers['session-id']]);
     const expected = await pagesOf(fake, ALL_LISTS);
-    assert.equal(expected.length, 6, '"my books" spans three pages, and each other list one');
+    assert.equal(expected.length, 5, '"my books" spans three pages, and each other list one');
     assert.deepEqual(sent, expected);
+    assert.ok(!card.lists().some((r) => r.path.endsWith('/archive')));
     // The device fetched each page into the page file with the session.
     const pages = card.calls.filter((c) => c.fetch);
-    assert.equal(pages.length, 6);
+    assert.equal(pages.length, 5);
     assert.ok(pages.every((c) => c.dest === PAGE_FILE && c.headers['Session-Id'] === fake.seededSession));
     assert.deepEqual(card.links(), []);
   });
@@ -369,7 +368,7 @@ test('a book only in Litres\' Reading now or Finished list, outside the library,
     api: (fake) => fake.baseUrl + '/proxy',
     prepare: (fake) => {
       // A book read through a subscription: in Reading now and Finished, and
-      // in neither "my books" nor the archive.
+      // not in "my books".
       outside = { ...structuredClone(fake.state.library.find((b) => b.art_type === TEXT_BOOK)), id: 4242, title: 'Read Elsewhere' };
       proxy(fake, async (ctx) => {
         if (ctx.path !== '/proxy/users/me/arts/in-progress' && ctx.path !== '/proxy/users/me/arts/finished') return null;
@@ -381,13 +380,16 @@ test('a book only in Litres\' Reading now or Finished list, outside the library,
   });
 });
 
-test('the card lists every text book once: my books in order, then the archive marked as archived', async () => {
+test('the card lists every text book of my books once, in its order, and no archived book', async () => {
   await withLibrary(async (card) => {
     await showBooks(card);
     const expected = expectedBooks(card.fake.state);
     const shown = allRows(card);
     assert.deepEqual(shown.map((r) => r.id), expected.map((b) => String(b.id)));
-    assert.deepEqual(shown.map((r) => r.archived), expected.map((b) => readingState(card.fake.state, b).state === ARCHIVED));
+    const archived = archivedBooks(card.fake.state);
+    assert.ok(archived.length > 20, archived.length + ' archived text books');
+    assert.ok(!shown.some((r) => archived.some((b) => String(b.id) === r.id)));
+    assert.doesNotMatch(card.el('litres-books-list').innerHTML, /archived/i);
     assert.ok(expected.some((b) => b.art_type === PDF_BOOK) && expected.some((b) => b.art_type === EPUB_BOOK));
     const audiobooks = new Set(card.fake.state.library.filter((b) => b.art_type === AUDIOBOOK).map((b) => String(b.id)));
     assert.ok(audiobooks.size > 0 && shown.every((r) => !audiobooks.has(r.id)));
@@ -428,9 +430,9 @@ test('a page file that fails to read once is read again, and the library loads',
     card.failures[PAGE_FILE] = 1;
     await showBooks(card);
     assert.equal(allRows(card).length, expectedBooks(card.fake.state).length);
-    // Six pages, one of them read twice, and no page fetched twice.
-    assert.equal(card.calls.filter((c) => c.device === 'GET /download?path=' + encodeURIComponent(PAGE_FILE)).length, 7);
-    assert.equal(card.lists().length, 6);
+    // Five pages, one of them read twice, and no page fetched twice.
+    assert.equal(card.calls.filter((c) => c.device === 'GET /download?path=' + encodeURIComponent(PAGE_FILE)).length, 6);
+    assert.equal(card.lists().length, 5);
     assert.equal(card.sd.exists(PAGE_FILE), false);
   });
 });
@@ -496,8 +498,8 @@ test('a list stops at a repeated cursor, at a page without books, and after 100 
       await showBooks(card);
       const sent = (path) => card.fake.requests.filter((r) => r.path === '/foundation/api/proxy' + path);
       assert.equal(sent('/users/me/arts').length, pages, server);
-      // The archive loads after it, as usual.
-      assert.equal(sent('/users/me/arts/archive').length, 1, server);
+      // Reading now loads after it, as usual.
+      assert.equal(sent('/users/me/arts/in-progress').length, 1, server);
       assert.ok(allRows(card).length > 0, server);
     }, {
       api: (fake) => fake.baseUrl + '/proxy',
@@ -790,7 +792,7 @@ const countOf = (n) => n + (n === 1 ? ' book' : ' books');
 function shelvesOf(state) {
   const books = expectedBooks(state);
   const on = (wanted) => books.filter((book) => readingState(state, book).state === wanted);
-  return { all: books, reading: on(READING), unread: on(NOT_STARTED), finished: on(FINISHED), archive: on(ARCHIVED) };
+  return { all: books, reading: on(READING), unread: on(NOT_STARTED), finished: on(FINISHED) };
 }
 
 test('when the library loads, All is chosen, and each shelf shows how many books it holds', async () => {
@@ -802,16 +804,14 @@ test('when the library loads, All is chosen, and each shelf shows how many books
       ['reading', `Reading now (${expected.reading.length})`],
       ['unread', `Not started (${expected.unread.length})`],
       ['finished', `Finished (${expected.finished.length})`],
-      ['archive', `Archive (${expected.archive.length})`],
     ]);
     assert.equal(card.el('litres-books-shelf').value, 'all');
-    assert.equal(expected.reading.length + expected.unread.length + expected.finished.length + expected.archive.length,
-      expected.all.length);
-    assert.ok(expected.reading.length > 0 && expected.finished.length > 0 && expected.archive.length > 0);
+    assert.equal(expected.reading.length + expected.unread.length + expected.finished.length, expected.all.length);
+    assert.ok(expected.reading.length > 0 && expected.finished.length > 0);
   });
 });
 
-test('each shelf shows the books of Litres\' list of that name, less archived ones, and Archive the archived ones', async () => {
+test('each shelf shows the books of Litres\' list of that name, and Not started the rest', async () => {
   await withLibrary(async (card) => {
     await showBooks(card);
     const requests = card.fake.requests.length;
@@ -827,7 +827,7 @@ test('each shelf shows the books of Litres\' list of that name, less archived on
   });
 });
 
-test('an archived book in Litres\' Reading now or Finished list is on Archive alone', async () => {
+test('an archived book in Litres\' Reading now or Finished list, should Litres list it, is on no shelf', async () => {
   let reading;
   let finished;
   await withLibrary(async (card) => {
@@ -837,12 +837,10 @@ test('an archived book in Litres\' Reading now or Finished list is on Archive al
       return allRows(card).map((r) => r.id);
     };
     for (const book of [reading, finished]) {
-      assert.ok(on('archive').includes(String(book.id)), book.title);
-      for (const other of ['reading', 'unread', 'finished']) assert.ok(!on(other).includes(String(book.id)), other);
-      assert.equal(on('all').filter((id) => id === String(book.id)).length, 1);
+      for (const shelf of ['reading', 'unread', 'finished', 'all']) assert.ok(!on(shelf).includes(String(book.id)), shelf);
     }
-    // The archived book Litres counts as finished still says so.
-    assert.equal(rowOf(card, finished).about, 'Finished');
+    assert.equal(allRows(card).length, expectedBooks(card.fake.state).length);
+    assert.deepEqual(card.links(), []);
   }, {
     api: (fake) => fake.baseUrl + '/proxy',
     prepare: (fake) => {
@@ -1728,7 +1726,7 @@ for (const site of ['www.litres.ru', 'litres.pl']) {
       const api = fake.requests.filter((r) => !r.path.startsWith('/files/'));
       assert.equal(api.length + files.length, fake.requests.length);
       // Each kind of request the card sends to Litres.
-      for (const path of ['/oauth/authorize-device', '/oauth/token', '/users/me', '/users/me/arts', '/users/me/arts/archive',
+      for (const path of ['/oauth/authorize-device', '/oauth/token', '/users/me', '/users/me/arts',
         '/users/me/arts/in-progress', '/users/me/arts/finished', `/arts/${book.id}`, `/arts/${book.id}/files/grouped`,
         `/arts/files/${book.release_file_id}/link`, '/auth/logout']) {
         assert.ok(api.some((r) => r.path === '/foundation/api' + path), path);
@@ -1760,8 +1758,9 @@ test('choosing another site drops the library and offers it again, and loading i
     assert.deepEqual(fake.requests, []);
 
     await showBooks(card);
+    // "My books", Reading now and Finished, a page each.
     const lists = card.lists();
-    assert.ok(lists.length >= 4);
+    assert.equal(lists.length, 3);
     assert.deepEqual(lists.filter((r) => r.headers['client-host'] !== 'litres.pl').map((r) => r.path), []);
     assert.equal(rowOf(card, war).author, 'Lew Tołstoj');
     assert.equal(rowOf(card, war).title, 'War and Peace');

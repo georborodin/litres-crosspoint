@@ -34,13 +34,10 @@
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
   const MAY_STAY_ACTIVE = 'The session may stay active on Litres until you revoke it from your Litres account.';
 
-  // The library: "my books", then the archive, which "my books" leaves out.
-  // 100 is the largest page Litres serves; a list stops after MAX_PAGES pages
-  // even if its server never ends it.
-  const LISTS = [
-    { path: '/users/me/arts', archived: false },
-    { path: '/users/me/arts/archive', archived: true },
-  ];
+  // The library: Litres' "my books", which leaves out the books the user
+  // moved to the archive. 100 is the largest page Litres serves; a list stops
+  // after MAX_PAGES pages even if its server never ends it.
+  const MY_BOOKS = '/users/me/arts';
   // Then Litres' Reading now and Finished lists, each the most recently read
   // first. They only mark books already in the library, by id: the list
   // items don't say which books are finished.
@@ -301,7 +298,7 @@
   // lists for the book, with its number there when it has one, or is ''.
   // `details` holds what Litres said about the book once asked, and `open`
   // whether they are shown.
-  function toBook(item, archived, api) {
+  function toBook(item, api) {
     const person = Array.isArray(item.persons) ? item.persons[0] : null;
     const entry = Array.isArray(item.series) ? item.series[0] : null;
     const name = entry && typeof entry.name === 'string' ? entry.name.trim() : '';
@@ -313,7 +310,6 @@
       id: String(item.id),
       title,
       author,
-      archived,
       fileId,
       reason: cantSend(item),
       file: bookFile({ id: fileId, title, author }),
@@ -354,7 +350,6 @@
     ['reading', 'Reading now'],
     ['unread', 'Not started'],
     ['finished', 'Finished'],
-    ['archive', 'Archive'],
   ];
 
   // The sort orders the card offers, Recently acquired first.
@@ -366,7 +361,7 @@
   ];
 
   // The library in each sort order, worked out once per load:
-  // - acquired: the library's order, "my books" then the archive;
+  // - acquired: the library's order, "my books" as Litres lists it;
   // - read: Reading now, then Finished, each in Litres' order, the most
   //   recently read first, then the rest;
   // - title, and author then title: folded, with numbers by value, and books
@@ -393,11 +388,9 @@
     };
   }
 
-  // A book's shelf: an archived book stays with the archive, as on the
-  // reader, whatever its reading state. Otherwise Litres' Finished list puts
-  // it on Finished, and its Reading now list on Reading now.
+  // A book's shelf: Litres' Finished list puts it on Finished, its Reading
+  // now list on Reading now, and neither on Not started.
   function shelfOf(book) {
-    if (book.archived) return 'archive';
     if (book.finishedRank >= 0) return 'finished';
     return book.readingRank >= 0 ? 'reading' : 'unread';
   }
@@ -707,7 +700,7 @@
     function offerLibrary(sid) {
       session = sid;
       showLibraryHtml('<h3>Your books</h3>' +
-        '<p>Every text book in your Litres library, to search and to send to this reader.</p>' +
+        '<p>Every text book in your Litres library but the archived ones, to search and to send to this reader.</p>' +
         '<p><button id="litres-books-load">Show my books</button></p>');
       el('litres-books-load').onclick = loadLibrary;
     }
@@ -762,12 +755,12 @@
 
     const hasId = (item) => item && (typeof item.id === 'number' || typeof item.id === 'string');
 
-    // A list of the library into `books`, each book once.
-    function loadList(list, run, books, byId) {
-      return loadPages(list.path, run, (items) => {
+    // "My books" into `books`, each book once.
+    function loadMyBooks(run, books, byId) {
+      return loadPages(MY_BOOKS, run, (items) => {
         for (const item of items) {
           if (!hasId(item) || byId.has(String(item.id))) continue;
-          const book = toBook(item, list.archived, settings.api);
+          const book = toBook(item, settings.api);
           byId.set(book.id, book);
           books.push(book);
         }
@@ -776,7 +769,9 @@
     }
 
     // One of Litres' reading lists, which marks each book of the library in it
-    // with its place there. A book outside the library is skipped.
+    // with its place there. A book outside "my books" is skipped, such as one
+    // read through a subscription, or one the user archived, should Litres
+    // list it.
     function loadReadingList(list, run, byId) {
       let place = 0;
       return loadPages(list.path, run, (items) => {
@@ -808,12 +803,9 @@
       showLibraryHtml('<h3>Your books</h3><p id="litres-books-status">Loading your books...</p>');
       const books = [];
       const byId = new Map();
-      let loaded = true;
+      let loaded;
       try {
-        for (const list of LISTS) {
-          loaded = await loadList(list, run, books, byId);
-          if (!loaded || run !== libraryRun) break;
-        }
+        loaded = await loadMyBooks(run, books, byId);
         if (loaded && run === libraryRun) el('litres-books-status').textContent = 'Loading what you\'ve read...';
         for (const list of READING_LISTS) {
           if (!loaded || run !== libraryRun) break;
@@ -929,8 +921,7 @@
       const about = [book.series, progressText(book)].filter(Boolean).join(' \u00b7 ');
       return '<div data-book="' + id + '" style="' + ROW_STYLE + '">' + cover + '<div style="' + TEXT_STYLE + '">' +
         '<strong>' + escapeHtml(book.title || 'Untitled') + '</strong>' +
-        (book.author ? ' \u2014 ' + escapeHtml(book.author) : '') +
-        (book.archived ? ' <em>(archived)</em>' : '') + '<br>' +
+        (book.author ? ' \u2014 ' + escapeHtml(book.author) : '') + '<br>' +
         (about ? '<span data-about>' + escapeHtml(about) + '</span><br>' : '') +
         '<span data-status>' + status + '</span>' + (book.open ? detailsHtml(book) : '') + '</div></div>';
     }
