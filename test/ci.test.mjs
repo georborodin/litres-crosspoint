@@ -9,6 +9,7 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 
 import { checkPluginVersion, countedFiles, nextVersions, parseVersion, pluginVersionVerdict } from '../dev/ci/plugin-version.mjs';
+import { MAX_NAMED, TOP_LEVEL, strayFiles, trackedPathsVerdict } from '../dev/ci/tracked-paths.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), 'utf8');
@@ -191,5 +192,36 @@ test('a manifest the check can\'t read fails, naming where', () => {
   rmSync(path.join(dir, 'litres/manifest.json'));
   commit(dir, 'drop the manifest');
   assert.throws(() => checkPluginVersion({ base: 'main', cwd: dir }), /Can't read litres\/manifest\.json at HEAD/);
+});
+
+// ---------------------------------------------------------------------------
+// The tracked-paths rule.
+
+test('every top-level entry of the project is listed, and only those pass', () => {
+  assert.deepEqual(TOP_LEVEL, ['.claude', '.github', 'dev', 'docs', 'litres', 'openspec', 'test', 'LICENSE', 'README.md', 'package.json']);
+  const listed = ['LICENSE', 'README.md', 'package.json', '.claude/skills/x/SKILL.md', '.github/workflows/ci.yml', 'dev/ci/cli.mjs',
+    'docs/development.md', 'litres/device.json', 'openspec/config.yaml', 'test/ci.test.mjs'];
+  assert.deepEqual(strayFiles(listed), []);
+  assert.equal(trackedPathsVerdict(listed).ok, true);
+});
+
+test('a stray file at the root fails and is named', () => {
+  const result = trackedPathsVerdict(['README.md', 'notes.md']);
+  assert.equal(result.ok, false);
+  assert.match(text(result), /^ {2}notes\.md$/m);
+  assert.match(text(result), /TOP_LEVEL in dev\/ci\/tracked-paths\.mjs/);
+});
+
+test('files under a stray folder fail and are named', () => {
+  const result = trackedPathsVerdict(['dev/a.mjs', 'scratch/a.txt', 'scratch/b/c.txt', 'litresX/x']);
+  assert.equal(result.ok, false);
+  for (const file of ['scratch/a.txt', 'scratch/b/c.txt', 'litresX/x']) assert.ok(result.lines.includes('  ' + file), file);
+});
+
+test('past 20 stray files, the failure names 20 and counts the rest', () => {
+  const stray = Array.from({ length: 23 }, (_, i) => `stray-${i}.txt`);
+  const result = trackedPathsVerdict(stray);
+  assert.equal(result.lines.filter((line) => /^ {2}stray-/.test(line)).length, MAX_NAMED);
+  assert.match(text(result), /and 3 more/);
 });
 
