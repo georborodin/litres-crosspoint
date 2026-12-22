@@ -6,6 +6,10 @@ import { LIBRARY_MARKER } from './harness/firmware.mjs';
 
 const root = new URL('../', import.meta.url);
 
+// MAJOR.MINOR.PATCH, digits only, without leading zeros: 0.010.0 is the same
+// version as 0.10.0 to the firmware, and it never offers one with a suffix.
+const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
 // A README section, from its heading to the next of its level, on one line.
 function section(readme, heading) {
   const start = readme.indexOf(heading + '\n');
@@ -20,7 +24,40 @@ test('litres/manifest.json satisfies the sd-plugins manifest contract', async ()
   assert.ok(manifest.title.trim(), 'needs a non-empty title');
   assert.ok(['files', 'settings'].includes(manifest.mount), 'has an invalid mount');
   // The firmware only offers an update for a newer MAJOR.MINOR.PATCH.
-  assert.match(String(manifest.version), /^\d+\.\d+\.\d+$/);
+  assert.match(String(manifest.version), VERSION);
+});
+
+test('a plugin version has three numbers without leading zeros, and nothing else', () => {
+  for (const good of ['0.10.0', '1.0.0', '10.20.30']) assert.match(good, VERSION);
+  for (const bad of ['0.010.0', '01.0.0', '1.1.0-rc.1', 'v1.0.0', '1.0', '1.0.0.0']) assert.doesNotMatch(bad, VERSION, bad);
+});
+
+// What "Plugin versions" in docs/development.md has to say, as a list of what
+// a copy of the docs leaves out.
+function pluginVersionsGaps(docs) {
+  const start = docs.indexOf('\n## Plugin versions\n');
+  if (start < 0) return ['the section'];
+  const end = docs.indexOf('\n## ', start + 1);
+  const section = docs.slice(start, end < 0 ? undefined : end).replace(/\s+/g, ' ');
+  const wanted = {
+    MAJOR: /\*\*MAJOR\*\* when a reader has to act/,
+    MINOR: /\*\*MINOR\*\* when it adds something a reader can do/,
+    PATCH: /\*\*PATCH\*\* for everything else/,
+    'examples of each part': /takes 1\.4\.2 to 2\.0\.0.*takes 1\.4\.2 to 1\.5\.0.*takes 1\.4\.2 to 1\.4\.3/,
+    '1.0.0 as the first public release': /first public release ships as 1\.0\.0/,
+    'MINOR in place of MAJOR below 1.0.0': /below 1\.0\.0, and a change that would raise MAJOR raises MINOR instead/,
+    'digits only': /A version has digits only/,
+    'the one-step rule': /accepts only the next version after the base branch's: one part raised by one/,
+    'the README exception': /changes only `litres\/README\.md` under `litres\/` keeps the version/,
+  };
+  return Object.keys(wanted).filter((name) => !wanted[name].test(section));
+}
+
+test('docs/development.md explains the plugin\'s versions: each part, 1.0.0, digits only and the one-step rule', async () => {
+  const docs = await readFile(new URL('docs/development.md', root), 'utf8');
+  assert.deepEqual(pluginVersionsGaps(docs), []);
+  assert.deepEqual(pluginVersionsGaps(docs.replace('first public release ships as 1.0.0', 'first public release ships')),
+    ['1.0.0 as the first public release']);
 });
 
 // Every file the user-facing README names ships in litres/.
