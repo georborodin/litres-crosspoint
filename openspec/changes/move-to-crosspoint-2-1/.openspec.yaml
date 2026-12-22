@@ -1,0 +1,6 @@
+schema: spec-driven
+created: 2026-12-22
+goal: "Depends on: move-library-refresh-upstream and exclude-pdf-books.
+  Replaces fix-simulator-request-race. The checks model CrossPoint 2.1.0,
+  the simulator builds it, and the README names 2.0.0 as the oldest firmware
+  the plugin supports."
