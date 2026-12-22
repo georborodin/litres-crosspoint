@@ -30,6 +30,16 @@ details, and sends any book you choose to the reader.
 
 The reader needs Wi-Fi for all of this.
 
+## What you need
+
+- **CrossPoint 2.0.0 or later** on the reader. To see which version it runs, open
+  **Settings → System → About** on the reader, or the home page of the CrossPoint web UI.
+  Releases before 2.0.0 have no plugins at all: the reader shows no **Plugins** on the home
+  screen, and the web UI no Litres card. Update the reader's firmware first.
+- **Plugins turned on.** If the home screen has no **Plugins**, set **Settings →
+  Connectivity → Plugins** to **Enabled**. A reader set up from scratch has plugins off. One
+  updated from an earlier firmware with a plugin on the SD card keeps them on.
+
 ## Signing in
 
 The reader and the web UI share one sign-in: signing in or out on either one applies to
@@ -51,7 +61,7 @@ that says you're not signed in, where **Sign in** gets you a new code.
 
 ### In the web UI
 
-Open the Litres card on the Settings page of the CrossPoint web UI and press **Sign in**.
+Open the Litres card on the **Plugins** page of the CrossPoint web UI and press **Sign in**.
 The card shows a code and a link. Open the link, approve the code on Litres, and the card
 shows who is signed in.
 
@@ -128,8 +138,8 @@ cancel, and one that fails halfway. The reader doesn't check whether a book is a
 the SD card: selecting it again downloads it again and replaces the file.
 
 If Litres refuses a download, for example because the book's downloads are used up, the
-reader says "Download failed". A copy already on the SD card stays as it was, and you stay
-signed in.
+reader says "Download failed", and from CrossPoint 2.1.0 on also the HTTP status Litres
+answered with. A copy already on the SD card stays as it was, and you stay signed in.
 
 ## Your whole library in the web UI
 
@@ -138,7 +148,7 @@ CrossPoint web UI lists all your text books on one page instead, PDF books and a
 included, searches them, and sends the ones it can to the reader.
 
 1. On the reader, open **File Transfer**, then open the CrossPoint web UI in your browser at
-   the address the reader shows. The Litres card is on the **Settings** page.
+   the address the reader shows. The Litres card is on the **Plugins** page.
 2. Once the card shows who is signed in, press **Show my books**. The card loads your books
    from Litres, 100 at a time, and says how many it has so far. Then it loads your Reading
    now and Finished lists from Litres, to tell what you've read. A large library takes a
