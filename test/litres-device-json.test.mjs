@@ -1,5 +1,5 @@
-// litres/device.json and litres/config.json, run through the device.json
-// checker against the fake API the way the reader runs them.
+// The plugin's device.json and config.json, run through the device.json checker
+// against the fake API the way the reader runs them.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -12,8 +12,8 @@ import { createReader, parseManifest } from './harness/device-json.mjs';
 import { LIBRARY_MARKER, MAX_MANIFEST_SIZE, MAX_PAGE_SIZE, MAX_TOKEN_FILE_SIZE, pagingOf } from './harness/firmware.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
-const CONFIG = readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8');
-const MANIFEST = readFileSync(new URL('../litres/device.json', import.meta.url), 'utf8');
+const CONFIG = readFileSync(new URL('../litres.crosspoint-plugin/config.json', import.meta.url), 'utf8');
+const MANIFEST = readFileSync(new URL('../litres.crosspoint-plugin/device.json', import.meta.url), 'utf8');
 const PLUGIN_DIR = '/.crosspoint/plugins/litres';
 const SESSION_FILE = '/.crosspoint/litres-session.json';
 
@@ -59,7 +59,7 @@ const LISTS = [
 
 // --- Settings ----------------------------------------------------------------
 
-test('litres/config.json holds production\'s API, the client Litres registered for the plugin and litres.ru', () => {
+test('the plugin\'s config.json holds production\'s API, the client Litres registered for the plugin and litres.ru', () => {
   const config = JSON.parse(CONFIG);
   assert.deepEqual(Object.keys(config).sort(), ['api', 'client_id', 'site']);
   const api = new URL(config.api);
@@ -339,8 +339,8 @@ test('every list asks for as many books a page as the reader shows, and one more
 });
 
 test('every list asks for the book types the web UI card can send, and no art group', () => {
-  // EPUB_TYPES, as litres/plugin.js declares it.
-  const declared = /const EPUB_TYPES = (\[[^\]]*\]);/.exec(readFileSync(new URL('../litres/plugin.js', import.meta.url), 'utf8'))[1];
+  // EPUB_TYPES, as plugin.js declares it.
+  const declared = /const EPUB_TYPES = (\[[^\]]*\]);/.exec(readFileSync(new URL('../litres.crosspoint-plugin/plugin.js', import.meta.url), 'utf8'))[1];
   const epubTypes = new Function('return ' + declared)();
   assert.deepEqual(epubTypes, READER_TYPES);
   const device = JSON.parse(MANIFEST);
@@ -716,8 +716,8 @@ test('every request to the Litres API in device.json carries the plugin\'s ident
 });
 
 test('the reader\'s identity is the card\'s', () => {
-  // IDENTITY, as litres/plugin.js declares it.
-  const declared = /const IDENTITY = (\{[^}]*\});/.exec(readFileSync(new URL('../litres/plugin.js', import.meta.url), 'utf8'))[1];
+  // IDENTITY, as plugin.js declares it.
+  const declared = /const IDENTITY = (\{[^}]*\});/.exec(readFileSync(new URL('../litres.crosspoint-plugin/plugin.js', import.meta.url), 'utf8'))[1];
   assert.deepEqual(Object.entries(new Function('return ' + declared)()), IDENTITY);
 });
 

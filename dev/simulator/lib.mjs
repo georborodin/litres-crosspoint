@@ -92,7 +92,7 @@ export const PRODUCTION_API = 'https://api.litres.ru/foundation/api';
 
 // The OAuth client a run against production signs in with: a test client the
 // developer names, as --client-id or in LITRES_CLIENT_ID, or else the one the
-// plugin ships in litres/config.json.
+// plugin ships in its config.json.
 export function productionClientId({ option, env = process.env } = {}) {
   return option || env.LITRES_CLIENT_ID || PLUGIN_CLIENT_ID;
 }
@@ -105,12 +105,12 @@ export const SITE_FILE = path.join('fs_', '.crosspoint', 'litres-site.json');
 // The simulated reader's own settings, which hold whether plugins are on.
 export const READER_SETTINGS_FILE = path.join('fs_', '.crosspoint', 'settings.json');
 
-// Installs the plugin's files from `source` (the repository's litres/ by
-// default) on the simulated SD card at `sdRoot`, the folder the simulator
-// runs in. Its config.json gets `api` and `clientId` over the shipped one, so
+// Installs the plugin's files from `source`, the repository's by default, on
+// the simulated SD card at `sdRoot`, the folder the simulator runs in. Its
+// config.json gets `api` and `clientId` over the shipped one, so
 // the default site and any other setting come along. As a plugin update does,
 // it leaves the session file and the site the card keeps alone.
-export function installPlugin(sdRoot, { api, clientId }, source = path.join(REPO_ROOT, 'litres')) {
+export function installPlugin(sdRoot, { api, clientId }, source = path.join(REPO_ROOT, 'litres.crosspoint-plugin')) {
   const target = path.join(sdRoot, PLUGIN_DIR);
   mkdirSync(target, { recursive: true });
   for (const entry of readdirSync(source, { withFileTypes: true })) {

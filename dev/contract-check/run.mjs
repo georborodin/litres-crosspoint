@@ -21,7 +21,7 @@ const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const FILE_START = 1024;
 const EPUB_TYPE = 'application/epub+zip';
 
-// The reader's sign-in (litres/device.json, auth), which --sign-in sends with
+// The reader's sign-in (device.json, auth), which --sign-in sends with
 // the plugin's client_id, and the firmware's defaults for an answer without
 // an interval or a lifetime, in seconds.
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };

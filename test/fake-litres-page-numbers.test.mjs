@@ -26,7 +26,7 @@ const list = (fake, path, query, sid = fake.seededSession) => get(fake.baseUrl +
 const follow = (fake, link) => get(fake.baseUrl.replace(/\/api$/, '') + link, fake.seededSession);
 const ids = (res) => res.body.payload.data.map((b) => b.id);
 
-// The reader's request for a page of a list (litres/device.json): 16 books a
+// The reader's request for a page of a list (device.json): 16 books a
 // page, and one more, which tells whether the next page exists.
 const readerPage = (page) => `?art_groups=1&page=${page}&page_size=16&limit=17`;
 

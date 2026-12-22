@@ -2,7 +2,7 @@
 // Adding an entry is a deliberate edit to TOP_LEVEL in the same pull request.
 import { git } from './git.mjs';
 
-export const TOP_LEVEL = ['.claude', '.github', 'dev', 'docs', 'litres', 'openspec', 'test', 'LICENSE', 'README.md', 'catalog.json', 'package.json'];
+export const TOP_LEVEL = ['.claude', '.github', 'dev', 'docs', 'litres.crosspoint-plugin', 'openspec', 'test', 'LICENSE', 'README.md', 'package.json'];
 
 // The most stray files a failure names; it counts the rest.
 export const MAX_NAMED = 20;

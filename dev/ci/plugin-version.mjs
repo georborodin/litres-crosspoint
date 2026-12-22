@@ -1,11 +1,11 @@
-// The plugin version rule: a change to a file under litres/ other than its
-// README needs the next version after the base's in litres/manifest.json.
+// The plugin version rule: a change to a file in the plugin's folder other
+// than its README needs the next version after the base's in manifest.json.
 // See docs/development.md, "Plugin versions" and "Continuous integration".
 import { git } from './git.mjs';
 
-export const PLUGIN_DIR = 'litres/';
-export const README = 'litres/README.md';
-export const MANIFEST = 'litres/manifest.json';
+export const PLUGIN_DIR = 'litres.crosspoint-plugin/';
+export const README = 'litres.crosspoint-plugin/README.md';
+export const MANIFEST = 'litres.crosspoint-plugin/manifest.json';
 
 // The changed paths that need a new version.
 export function countedFiles(paths) {
@@ -27,7 +27,8 @@ export function nextVersions(version) {
 
 // The rule on its own. `changed` lists the paths that changed since the
 // merge base with `baseRef`. The versions are read only when a counted file
-// changed, through `versions()`, which returns `{ base, head }`.
+// changed, through `versions()`, which returns `{ base, head }`. A base of null
+// has no manifest, so there is no version to come after.
 export function pluginVersionVerdict({ changed, baseRef, versions }) {
   const files = countedFiles(changed);
   if (files.length === 0) {
@@ -35,6 +36,9 @@ export function pluginVersionVerdict({ changed, baseRef, versions }) {
   }
   const { base, head } = versions();
   const listed = files.map((file) => '  ' + file);
+  if (base === null) {
+    return { ok: true, lines: [`${baseRef} has no ${MANIFEST}, so the version, ${head}, has none to come after.`] };
+  }
   if (!parseVersion(base)) {
     return { ok: false, lines: [`${MANIFEST} on ${baseRef} has the version "${base}", which isn't MAJOR.MINOR.PATCH.`] };
   }
@@ -57,13 +61,17 @@ export function pluginVersionVerdict({ changed, baseRef, versions }) {
   };
 }
 
-// The files under litres/ that changed between the merge base with `base`
-// and HEAD. With --no-renames, a moved file counts under both names.
+// The plugin's files that changed between the merge base with `base` and HEAD. With --no-renames, a moved file counts under both names.
 export function changedPluginFiles(base, cwd) {
   const mergeBase = git(['merge-base', base, 'HEAD'], cwd).trim();
   return git(['diff', '--name-only', '--no-renames', '-z', mergeBase, 'HEAD', '--', PLUGIN_DIR], cwd)
     .split('\0')
     .filter(Boolean);
+}
+
+// Whether `ref` has the plugin's manifest. A ref git doesn't know throws.
+export function hasManifest(ref, cwd) {
+  return git(['ls-tree', '--name-only', '--full-tree', ref, '--', MANIFEST], cwd).trim() !== '';
 }
 
 export function manifestVersion(ref, cwd) {
@@ -80,6 +88,6 @@ export function checkPluginVersion({ base = 'origin/main', cwd = process.cwd() }
   return pluginVersionVerdict({
     changed: changedPluginFiles(base, cwd),
     baseRef: base,
-    versions: () => ({ base: manifestVersion(base, cwd), head: manifestVersion('HEAD', cwd) }),
+    versions: () => ({ base: hasManifest(base, cwd) ? manifestVersion(base, cwd) : null, head: manifestVersion('HEAD', cwd) }),
   });
 }

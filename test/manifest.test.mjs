@@ -17,9 +17,10 @@ function section(readme, heading) {
   return readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
 }
 
-// The same contract sd-plugins checks for every plugin it ships.
-test('litres/manifest.json satisfies the sd-plugins manifest contract', async () => {
-  const manifest = JSON.parse(await readFile(new URL('litres/manifest.json', root), 'utf8'));
+// What the firmware reads from a plugin's manifest. What Plugin Hub reads is
+// in package.test.mjs.
+test('the plugin\'s manifest has a title, a mount and a version', async () => {
+  const manifest = JSON.parse(await readFile(new URL('litres.crosspoint-plugin/manifest.json', root), 'utf8'));
   assert.equal(typeof manifest.title, 'string', 'needs a title');
   assert.ok(manifest.title.trim(), 'needs a non-empty title');
   assert.ok(['files', 'settings'].includes(manifest.mount), 'has an invalid mount');
@@ -48,7 +49,7 @@ function pluginVersionsGaps(docs) {
     'MINOR in place of MAJOR below 1.0.0': /below 1\.0\.0, and a change that would raise MAJOR raises MINOR instead/,
     'digits only': /A version has digits only/,
     'the one-step rule': /accepts only the next version after the base branch's: one part raised by one/,
-    'the README exception': /changes only `litres\/README\.md` under `litres\/` keeps the version/,
+    'the README exception': /changes only the README in the plugin's folder keeps the version/,
   };
   return Object.keys(wanted).filter((name) => !wanted[name].test(section));
 }
@@ -62,45 +63,48 @@ test('docs/development.md explains the plugin\'s versions: each part, 1.0.0, dig
 
 // The plugin ships the client Litres registered for it, so the README no
 // longer warns that sign-in doesn't work with Litres.
-test('litres/README.md no longer says sign-in doesn\'t work with Litres', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+test('the plugin\'s README no longer says sign-in doesn\'t work with Litres', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   assert.doesNotMatch(readme, /Sign-in doesn't work with Litres/i);
   assert.doesNotMatch(readme, /placeholder/i);
 });
 
-// The README says how to install Litres from the Plugin Store, through this
-// repository's catalog until the store's own lists it, and what an update
-// keeps and resets.
-test('litres/README.md explains installing and updating from the Plugin Store', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
-  const start = readme.indexOf('## Installing\n');
-  assert.ok(start > 0 && start < readme.indexOf('## What it does'), 'the README opens with "Installing"');
-  const section = readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
-  assert.ok(section.includes('**Plugin Store**'));
-  // Plugin cards are on the web UI's Plugins page since CrossPoint 2.0.0, the
-  // oldest version with plugins, not on its Settings page.
-  assert.ok(section.includes('[what plugins need](#what-you-need)'));
-  assert.ok(section.includes('In the CrossPoint web UI, open the **Plugins** page'));
-  assert.doesNotMatch(section, /Settings/);
-  assert.ok(section.includes('Press **Install** next to **Litres**'));
-  assert.ok(section.includes('`https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json`'));
-  assert.ok(section.includes('An update keeps you signed in'));
-  assert.ok(section.includes('set the Litres site back to litres.ru until you next open the card'));
+// The README says how to install, update and remove Litres with Plugin Hub, on
+// the reader and in the web UI, and what an update keeps and resets each way.
+test('the plugin\'s README explains installing, updating and removing with Plugin Hub', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
+  assert.ok(readme.indexOf('## Installing\n') < readme.indexOf('## What it does'), 'the README opens with "Installing"');
+  const text = section(readme, '## Installing');
+  assert.ok(text.includes('[what plugins need](#what-you-need)'));
+  // On the reader: the Hub first, then Litres from it.
+  assert.ok(text.includes('open **Plugins**, then **Plugin Hub**. The first time, the reader offers to install the Hub itself: choose **Install**'));
+  assert.ok(text.includes('Open **Community Plugins**.') && text.includes('choose **Continue**'));
+  assert.ok(text.includes('Select **Litres**, then **Install**.'));
+  // In the web UI, whose plugin cards are on its Plugins page since 2.0.0.
+  assert.ok(text.includes('on the **Plugins** page, find the Plugin Hub card and press **Install** next to **Litres**'));
+  assert.ok(text.includes('Both keep you signed in'));
+  assert.ok(text.includes('updating on the reader sets the Litres site back to litres.ru until you next open the Litres card, and updating in the web UI keeps the site'));
+  // Removing leaves the session behind, so signing out comes first.
+  const removing = text.slice(text.indexOf('### Removing'));
+  assert.ok(removing.indexOf('**Sign out on the Litres card first.**') < removing.indexOf('press **Remove**'), removing);
+  assert.ok(removing.includes('the session\'s file stays on the SD card, and the session stays active on Litres'));
+  // The older Plugin Store isn't a way to get Litres.
+  assert.doesNotMatch(readme, /Plugin Store|sd-plugins|catalog\.json/);
 });
 
-// Every file the user-facing README names ships in litres/.
-test('litres/README.md names only files that exist in litres/', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+// Every file the user-facing README names ships with the plugin.
+test('the plugin\'s README names only files that ship with the plugin', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   const named = [...readme.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((t) => !t.includes('://') && /\.\w+$/.test(t));
   assert.ok(named.length > 0);
-  for (const file of named) await readFile(new URL('litres/' + file, root));
+  for (const file of named) await readFile(new URL('litres.crosspoint-plugin/' + file, root));
 });
 
 // The README describes what device.json does: its lists, where books go and
 // what they are called, and the books it can't download.
-test('litres/README.md names the reader\'s lists, the download folder and file name, and the known gaps', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
-  const device = JSON.parse(await readFile(new URL('litres/device.json', root), 'utf8'));
+test('the plugin\'s README names the reader\'s lists, the download folder and file name, and the known gaps', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
+  const device = JSON.parse(await readFile(new URL('litres.crosspoint-plugin/device.json', root), 'utf8'));
   const titles = device.browse.lists.map((list) => list.title);
   assert.deepEqual(titles, ['Recent', 'Reading now', 'Finished']);
   for (const title of titles) assert.ok(readme.includes(`**${title}**`), `the README names the ${title} list`);
@@ -118,8 +122,8 @@ test('litres/README.md names the reader\'s lists, the download folder and file n
 // The README says which books the reader's lists hold: the two kinds Litres
 // delivers as EPUB, without PDF books and audiobooks, which the web UI card's
 // library still lists.
-test('litres/README.md says the reader lists books in Litres\' own format and EPUB books, and the card PDF books too', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+test('the plugin\'s README says the reader lists books in Litres\' own format and EPUB books, and the card PDF books too', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   for (const heading of ['## What it does', '## Your books']) {
     const text = section(readme, heading);
     assert.ok(text.includes('books in Litres\' own format') && text.includes('EPUB books'), heading + ': ' + text);
@@ -132,8 +136,8 @@ test('litres/README.md says the reader lists books in Litres\' own format and EP
 
 // The README says plainly that archived books show nowhere in the plugin, on
 // the reader or on the card, and how to get one back.
-test('litres/README.md says archived books don\'t show in the plugin, and that taking one out of the archive brings it back', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+test('the plugin\'s README says archived books don\'t show in the plugin, and that taking one out of the archive brings it back', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   const books = section(readme, '## Your books');
   assert.ok(books.includes('Books you moved to the archive on Litres don\'t show in the plugin: not in any of the three ' +
     'lists, Reading now and Finished included, and not on the web UI card.'), books);
@@ -149,9 +153,9 @@ test('litres/README.md says archived books don\'t show in the plugin, and that t
 // device.json asks for, the rows the firmware adds before and after them,
 // and what a list changing between two pages does. No part of it says a
 // list shows only its first books.
-test('litres/README.md says the reader\'s lists page, and that a changing list can repeat or skip a book', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
-  const device = JSON.parse(await readFile(new URL('litres/device.json', root), 'utf8'));
+test('the plugin\'s README says the reader\'s lists page, and that a changing list can repeat or skip a book', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
+  const device = JSON.parse(await readFile(new URL('litres.crosspoint-plugin/device.json', root), 'utf8'));
   const section = (heading) => {
     const start = readme.indexOf(heading);
     assert.ok(start > 0, 'the README has ' + heading);
@@ -168,8 +172,8 @@ test('litres/README.md says the reader\'s lists page, and that a changing list c
 
 // The README says that the author's name in a downloaded book's file name
 // follows the chosen Litres site.
-test('litres/README.md says the author\'s name in a file name is the one the chosen Litres site gives', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+test('the plugin\'s README says the author\'s name in a file name is the one the chosen Litres site gives', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   const start = readme.indexOf('## Downloading books');
   assert.ok(start > 0, 'the README has a section on downloading books');
   const section = readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
@@ -179,10 +183,10 @@ test('litres/README.md says the author\'s name in a file name is the one the cho
 // The README describes the library on the web UI card: how to open it, where
 // sent books go, what each send costs, and the reasons a book can't be sent,
 // as the card words them.
-test('litres/README.md explains the library on the web UI card', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
-  const device = JSON.parse(await readFile(new URL('litres/device.json', root), 'utf8'));
-  const plugin = await readFile(new URL('litres/plugin.js', root), 'utf8');
+test('the plugin\'s README explains the library on the web UI card', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
+  const device = JSON.parse(await readFile(new URL('litres.crosspoint-plugin/device.json', root), 'utf8'));
+  const plugin = await readFile(new URL('litres.crosspoint-plugin/plugin.js', root), 'utf8');
   const start = readme.indexOf('## Your whole library in the web UI');
   assert.ok(start > 0, 'the README has a section on the library in the web UI');
   const section = readme.slice(start, readme.indexOf('\n## ', start + 1));
@@ -201,8 +205,8 @@ test('litres/README.md explains the library on the web UI card', async () => {
 // Library the next time it opens, and in Browse Files. It gives the steps for
 // Refresh library once, for a book Library leaves out, and keeps the marker
 // that makes Library list a book to itself.
-test('litres/README.md says books show in Library the next time it opens, and how to refresh it', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+test('the plugin\'s README says books show in Library the next time it opens, and how to refresh it', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   // A section up to the next heading of any level.
   const section = (heading) => {
     const start = readme.indexOf(heading + '\n');
@@ -224,9 +228,9 @@ test('litres/README.md says books show in Library the next time it opens, and ho
 
 // The README describes the shelves and the sort orders, the covers, progress
 // and series on each row, and the details, as the card names them.
-test('litres/README.md explains the shelves, the sort orders, covers and details', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
-  const plugin = await readFile(new URL('litres/plugin.js', root), 'utf8');
+test('the plugin\'s README explains the shelves, the sort orders, covers and details', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
+  const plugin = await readFile(new URL('litres.crosspoint-plugin/plugin.js', root), 'utf8');
   const start = readme.indexOf('## Your whole library in the web UI');
   const section = readme.slice(start, readme.indexOf('\n## ', start + 1));
   for (const name of ['All', 'Reading now', 'Not started', 'Finished', 'Recently acquired', 'Recently read',
@@ -245,9 +249,9 @@ test('litres/README.md explains the shelves, the sort orders, covers and details
 // The README describes the Litres site setting after "Signing in": the six
 // sites, the API address the plugin then talks to, what the site decides,
 // when to choose it, and what a plugin update does to the choice.
-test('litres/README.md explains the Litres site setting', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
-  const plugin = await readFile(new URL('litres/plugin.js', root), 'utf8');
+test('the plugin\'s README explains the Litres site setting', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
+  const plugin = await readFile(new URL('litres.crosspoint-plugin/plugin.js', root), 'utf8');
   const start = readme.indexOf('## Your Litres site');
   assert.ok(start > readme.indexOf('## Signing in') && readme.indexOf('## Signing in') > 0, 'the site section follows "Signing in"');
   const section = readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
@@ -264,7 +268,8 @@ test('litres/README.md explains the Litres site setting', async () => {
   assert.ok(section.includes('the site decides the names of the files too'));
   // When to choose it, and what an update does.
   assert.ok(section.includes('choose it before you download books'));
-  assert.ok(section.includes('Updating the plugin sets the site back to litres.ru'));
+  assert.ok(section.includes('Updating the plugin on the reader sets the site back to litres.ru'));
+  assert.ok(section.includes('Updating from the Plugin Hub card in the web UI keeps `config.json`, and the site with it.'));
   assert.ok(section.includes('puts it back the next time you open it'));
   assert.ok(section.includes('Until then the reader uses litres.ru'));
 });
@@ -272,8 +277,8 @@ test('litres/README.md explains the Litres site setting', async () => {
 // The README says how to end the reader's session and how it otherwise ends:
 // the Litres account can't end it, support can end all of the account's
 // sessions, and Litres ends it by eviction or a year without the card.
-test('litres/README.md explains signing out and how long the reader stays signed in', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+test('the plugin\'s README explains signing out and how long the reader stays signed in', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   const section = (heading) => {
     const start = readme.indexOf(heading + '\n');
     assert.ok(start >= 0, 'the README has the section ' + heading);
@@ -293,8 +298,8 @@ test('litres/README.md explains signing out and how long the reader stays signed
 });
 
 // Changing the API address is left to docs/development.md.
-test('litres/README.md no longer tells users to change the API address', async () => {
-  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+test('the plugin\'s README no longer tells users to change the API address', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   for (const old of ['change the API address.', 'Saving a different address', 'Change it only to try the plugin',
     'set the address again']) {
     assert.ok(!readme.includes(old), 'the README still says: ' + old);
