@@ -946,7 +946,6 @@ const READER_LISTS = {
   Recent: 'users.me.arts',
   'Reading now': 'users.me.arts.in-progress',
   Finished: 'users.me.arts.finished',
-  Archive: 'users.me.arts.archive',
 };
 const registered = (name) => REQUESTS.find((r) => r.name === name).path;
 

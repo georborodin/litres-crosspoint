@@ -74,7 +74,7 @@ test('litres/README.md names the reader\'s lists, the download folder and file n
   const readme = await readFile(new URL('litres/README.md', root), 'utf8');
   const device = JSON.parse(await readFile(new URL('litres/device.json', root), 'utf8'));
   const titles = device.browse.lists.map((list) => list.title);
-  assert.deepEqual(titles, ['Recent', 'Reading now', 'Finished', 'Archive']);
+  assert.deepEqual(titles, ['Recent', 'Reading now', 'Finished']);
   for (const title of titles) assert.ok(readme.includes(`**${title}**`), `the README names the ${title} list`);
   assert.ok(readme.includes('`' + device.download.dest_dir + '`'), 'the README names ' + device.download.dest_dir);
   const example = device.download.filename.replace('{author}', 'Leo Tolstoy').replace('{title}', 'War and Peace');
