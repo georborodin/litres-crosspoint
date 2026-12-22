@@ -11,8 +11,7 @@
     "lists": [
       { "title": "Recent" },
       { "title": "Reading now", "url": "{cfg.api}/users/me/arts/in-progress?art_types=0&art_types=24&page={page}&page_size=16&limit=17" },
-      { "title": "Finished", "url": "{cfg.api}/users/me/arts/finished?art_types=0&art_types=24&page={page}&page_size=16&limit=17" },
-      { "title": "Archive", "url": "{cfg.api}/users/me/arts/archive?art_types=0&art_types=24&page={page}&page_size=16&limit=17" }
+      { "title": "Finished", "url": "{cfg.api}/users/me/arts/finished?art_types=0&art_types=24&page={page}&page_size=16&limit=17" }
     ]
   },
   "download": {

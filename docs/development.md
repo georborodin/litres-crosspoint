@@ -699,7 +699,7 @@ terminal prints it with its approval link. Press Enter in the terminal to approv
 open the link and approve on the fake's page. `npm run simulator -- --approve` approves
 every code without asking.
 
-Signed in, the plugin shows the four lists. Return opens one and Escape goes back to the
+Signed in, the plugin shows the three lists. Return opens one and Escape goes back to the
 lists. Return on a book downloads it.
 
 For the web UI, open **File Transfer** on the home screen (Down three times, then
@@ -927,7 +927,7 @@ counted.
 `users.me.arts.page-zero` asks for page 0, which Litres refuses with 422 since it pages
 the lists by page number, and so does the fake. When production answers it with 200
 instead, Litres ignores page numbers again, and on the reader every page of a list shows
-its first books. Until Litres pages by page number again, point the reader's four lists in
+its first books. Until Litres pages by page number again, point the reader's three lists in
 `litres/device.json` back at `?art_types=0&art_types=24&limit=16`, which shows each list's
 first 16 books with no next page.
 
@@ -938,7 +938,7 @@ ignores `art_types`, and the reader there lists every type of book, audiobooks a
 books included, none of which it can download. The reader's own list requests can't show
 it, because a list of every type has the same shape as a list of two. Until production
 takes `art_types` again, put `art_groups=1` back in place of `art_types=0&art_types=24` in
-the four list URLs in `litres/device.json`, which lists text books again, PDF books among
+the three list URLs in `litres/device.json`, which lists text books again, PDF books among
 them. The reader has one URL per list for every site, so each of the six API hosts has to
 take `art_types`. Check each in turn (see "A Litres site"):
 
