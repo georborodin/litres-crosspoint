@@ -19,6 +19,7 @@ import {
 import { checkPluginVersion, countedFiles, nextVersions, parseVersion, pluginVersionVerdict } from '../dev/ci/plugin-version.mjs';
 import { runChecks } from '../dev/ci/run.mjs';
 import { MAX_NAMED, TOP_LEVEL, strayFiles, trackedPathsVerdict } from '../dev/ci/tracked-paths.mjs';
+import { entries, topLevelBlock, unpinnedActions, workflowProblems } from './workflow-text.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), 'utf8');
@@ -398,46 +399,7 @@ test('the checks get the options npm run ci passes', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// The workflow files, read as text: the repository has no YAML parser, and
-// these lines don't need one.
-
-// A top-level block, such as `on:` or `permissions:`, as its indented lines.
-function topLevelBlock(yaml, key) {
-  const lines = yaml.split('\n');
-  const start = lines.findIndex((line) => line === key + ':');
-  if (start < 0) return null;
-  const end = lines.findIndex((line, i) => i > start && /^\S/.test(line));
-  return lines.slice(start + 1, end < 0 ? undefined : end).filter((line) => line.trim() && !line.trim().startsWith('#'));
-}
-
-// The keys of a block at two spaces, with their values: `contents: read`.
-const entries = (block) => (block ?? []).filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim());
-
-// What's wrong with a workflow's permissions and triggers, against the ones
-// it should have alone.
-function workflowProblems(yaml, { permissions, triggers }) {
-  const problems = [];
-  const granted = entries(topLevelBlock(yaml, 'permissions'));
-  for (const extra of granted.filter((entry) => !permissions.includes(entry))) problems.push(`permission ${extra}`);
-  for (const missing of permissions.filter((entry) => !granted.includes(entry))) problems.push(`no permission ${missing}`);
-  const nested = yaml.split('\n').filter((line) => /^\s+permissions:/.test(line));
-  if (nested.length > 0) problems.push(`a job's own permissions: ${nested.map((line) => line.trim()).join(', ')}`);
-  const on = entries(topLevelBlock(yaml, 'on')).map((entry) => entry.replace(/:.*$/, ''));
-  for (const extra of on.filter((trigger) => !triggers.includes(trigger))) problems.push(`trigger ${extra}`);
-  for (const missing of triggers.filter((trigger) => !on.includes(trigger))) problems.push(`no trigger ${missing}`);
-  return problems;
-}
-
-// Every `uses:` that doesn't name a full commit SHA with its release in a
-// comment. Local actions, `./...`, are fine.
-function unpinnedActions(yaml) {
-  return yaml
-    .split('\n')
-    .map((line) => /^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/.exec(line))
-    .filter(Boolean)
-    .filter(([, action, rest]) => !action.startsWith('./') && !(/@[0-9a-f]{40}$/.test(action) && /#\s*v\d/.test(rest)))
-    .map(([, action]) => action);
-}
+// The workflow files.
 
 // The OpenSpec version the workflow installs and the one the docs record,
 // when they differ.

@@ -20,6 +20,7 @@ import {
   watchedFiles,
 } from '../dev/firmware-watch/watch.mjs';
 import { FIRMWARE_REPO } from './harness/firmware.mjs';
+import { entries, topLevelBlock, unpinnedActions, workflowProblems } from './workflow-text.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), 'utf8');
@@ -378,4 +379,35 @@ test('with the pin at 2.1.0\'s commit, a run reports nothing past the pin and as
   assert.deepEqual(past, []);
   assert.deepEqual(calls, []);
   assert.deepEqual(out, ['Pinned firmware: crosspoint-reader/crosspoint-reader at 67cd59b, which contains 2.1.0.', 'No release is past the pin.']);
+});
+
+// ---------------------------------------------------------------------------
+// The watch's workflow.
+
+const WATCH_RULES = { permissions: ['contents: read', 'issues: write'], triggers: ['schedule', 'workflow_dispatch'] };
+
+test('the watch runs only on its schedule and by hand, and can only read contents and write issues', () => {
+  const watch = read('.github/workflows/firmware-watch.yml');
+  assert.deepEqual(workflowProblems(watch, WATCH_RULES), []);
+  assert.deepEqual(workflowProblems(watch.replace('  workflow_dispatch:\n', '  workflow_dispatch:\n  pull_request:\n'), WATCH_RULES),
+    ['trigger pull_request']);
+  assert.deepEqual(workflowProblems(watch.replace('  issues: write\n', '  issues: write\n  pull-requests: write\n'), WATCH_RULES),
+    ['permission pull-requests: write']);
+  assert.deepEqual(workflowProblems(watch.replace('  issues: write\n', '  issues: read\n'), WATCH_RULES),
+    ['permission issues: read', 'no permission issues: write']);
+  assert.doesNotMatch(watch, /secrets\./);
+});
+
+test('the watch\'s one job opens issues on the runner\'s Node, with the checkout ci.yml pins and no stored credentials', () => {
+  const watch = read('.github/workflows/firmware-watch.yml');
+  assert.match(watch, /^ {4}- cron: '17 6 \* \* \*'$/m);
+  assert.match(watch, /^concurrency:\n {2}group: firmware-watch\n {2}cancel-in-progress: false$/m);
+  assert.deepEqual(entries(topLevelBlock(watch, 'jobs')), ['watch:']);
+  assert.match(watch, /timeout-minutes: 10$/m);
+  assert.match(watch, /persist-credentials: false$/m);
+  assert.match(watch, /- run: npm run firmware-watch -- --open-issues\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}GH_REPO: \$\{\{ github\.repository \}\}$/m);
+  assert.doesNotMatch(watch, /setup-node/);
+  assert.deepEqual(unpinnedActions(watch), []);
+  const checkout = (yaml) => [...new Set(yaml.match(/uses: actions\/checkout@\S+ # \S+/g))];
+  assert.deepEqual(checkout(watch), checkout(read('.github/workflows/ci.yml')));
 });
