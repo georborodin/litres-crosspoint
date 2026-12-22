@@ -932,7 +932,13 @@ to the fake:
 | `arts.files.link` | the reader's file-link request for one of your books, with your session, then the file; only when you name it (see below) |
 | `auth.logout.signed-out` | `POST /auth/logout` without `Session-Id` |
 | `oauth.authorize-device.unknown-client` | `POST /oauth/authorize-device` with `client_id=1`, a client neither server registers |
+| `oauth.token.unknown-client` | `POST /oauth/token`, a poll with the same `client_id=1` and a new made-up device code, which fails on a site that doesn't know the plugin's app id (see below) |
 | `domains` | `GET /domains` without `Session-Id`, the list of Litres' sites, which must hold each site the plugin offers |
+
+Every API request carries the plugin's `App-Id` and `Device-Type` (see "API address"), so
+production answers the check as it answers the plugin, and Litres counts the check's
+requests as the plugin's. The check's own `User-Agent`, `litres-crosspoint contract-check`,
+tells them from real use.
 
 Sign-out is never sent with your session, because it would end that session. A
 successful device-code sign-in isn't checked until Litres registers the plugin's OAuth
@@ -993,6 +999,24 @@ or other header of the plugin's, and matches when both answers are 200 and hold 
 When your Recent list is empty, or no book in it has a cover, these requests are reported
 as not compared.
 
+`oauth.token.unknown-client` shows whether a site knows the plugin's app id, `App-Id: 196`.
+Litres' token endpoint refuses an id it doesn't know with 422 before it looks at the
+client. An id it knows gets 401, because `client_id=1` isn't registered, and the fake
+answers 401 too. When production answers 422 instead, nobody can sign in with the plugin on
+that site, on the reader or on the card, until Litres knows the id there. Readers already
+signed in keep working. Each request makes up its own device code, since Litres lets a code
+through once every five seconds, so you can check the sites right after one another. It
+needs no session file:
+
+```bash
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site www.litres.ru oauth.token.unknown-client
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.com oauth.token.unknown-client
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.pl oauth.token.unknown-client
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.az oauth.token.unknown-client
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.uz oauth.token.unknown-client
+NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres-tr.com oauth.token.unknown-client
+```
+
 `domains` asks each server for its list of Litres' sites, and compares the shapes like the
 others. It also counts how many of the six sites the plugin offers production lists among
 their hosts, and fails when one is missing: Litres answers a host it doesn't have as
@@ -1034,9 +1058,10 @@ arts.files.link.unknown-file           production 404  fake 404  match (7 key pa
 arts.files.link.signed-out             production 401  fake 401  match (7 key paths compared)
 auth.logout.signed-out                 production 403  fake 403  match (5 key paths compared)
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
+oauth.token.unknown-client             production 401  fake 401  match (5 key paths compared)
 domains                                production 200  fake 200  match (10 key paths compared)
     6 of 6 of the plugin's sites listed
-25 requests: 24 match, 1 fail
+26 requests: 25 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
@@ -1097,7 +1122,8 @@ NODE_USE_ENV_PROXY=1 npm run contract-check -- --site litres.com
 
 `--target` still picks the server. A host the plugin doesn't offer, such as `litres.de`,
 ends the run before the check reads your session file or contacts a server. Files and
-covers are fetched without `Client-Host`, as the reader and the browser fetch them.
+covers are fetched without `Client-Host`, `App-Id` or `Device-Type`, as the reader and the
+browser fetch them.
 
 ### Another server
 

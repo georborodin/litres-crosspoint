@@ -6,9 +6,10 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 
 import { createFakeLitres } from '../dev/fake-litres/server.mjs';
+import { paramsInvalid } from '../dev/fake-litres/errors.mjs';
 import { raw } from '../dev/fake-litres/router.mjs';
 import { ARCHIVED, AUDIOBOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../dev/fake-litres/state.mjs';
-import { COVER_HOSTS, REQUESTS, SITES, coverAddress, selectRequests } from '../dev/contract-check/registry.mjs';
+import { COVER_HOSTS, IDENTITY, REQUESTS, SITES, coverAddress, selectRequests } from '../dev/contract-check/registry.mjs';
 import { PRODUCTION, isImage, resolveRun, runContractCheck } from '../dev/contract-check/run.mjs';
 import { compareShapes, extractShape } from '../dev/contract-check/shape.mjs';
 import { readSid, sidFilePath } from '../dev/contract-check/sid-file.mjs';
@@ -237,6 +238,7 @@ test('the registry covers the requests the plugin relies on', () => {
     ['arts.files.link', 'GET', 'from /users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, true],
     ['auth.logout.signed-out', 'POST', '/auth/logout', false, false],
     ['oauth.authorize-device.unknown-client', 'POST', '/oauth/authorize-device', false, false],
+    ['oauth.token.unknown-client', 'POST', '/oauth/token', false, false],
     ['domains', 'GET', '/domains', false, false],
   ]);
   const device = REQUESTS.find((r) => r.name === 'oauth.authorize-device.unknown-client');
@@ -522,7 +524,7 @@ test('naming arts.files.link counts one download on each server and fetches each
     assert.deepEqual(linkRequests(fake).map((r) => [r.path, r.query.extension, r.headers['session-id']]),
       [[`/foundation/api/arts/files/${book.release_file_id}/link`, 'epub', fake.seededSession]]);
     assert.equal(fileRequests(fake).length, 1);
-    assert.equal(fileRequests(fake)[0].headers['session-id'], undefined);
+    for (const name of ['session-id', 'app-id', 'device-type']) assert.equal(fileRequests(fake)[0].headers[name], undefined, name);
   }
 
   // Nothing about the books reaches the output: no file id, link or content.
@@ -890,7 +892,7 @@ test('a run checks the site\'s API address, another server named with --target, 
   }
 });
 
-test('every request to both servers carries the site in Client-Host, litres.ru by default, and covers none', async () => {
+test('every request to both servers carries the site in Client-Host, litres.ru by default, and the plugin\'s identity, and covers neither', async () => {
   for (const site of [undefined, 'litres.com', 'litres.pl']) {
     const local = createFakeLitres();
     const { status, output, target } = await checkAgainstStandin({ site, local });
@@ -899,12 +901,17 @@ test('every request to both servers carries the site in Client-Host, litres.ru b
       const api = fake.requests.filter((r) => r.path.startsWith('/foundation/api/'));
       assert.ok(api.length > DEFAULT_RUN.length, String(site));
       assert.deepEqual([...new Set(api.map((r) => r.headers['client-host']))], [site || 'www.litres.ru'], String(site));
+      // The check's own User-Agent tells its requests from the plugin's.
+      for (const r of api) {
+        assert.deepEqual([r.headers['app-id'], r.headers['device-type'], r.headers['user-agent']],
+          ['196', 'CROSSPOINT', 'litres-crosspoint contract-check'], r.path);
+      }
       // Nothing from the archive, which the plugin never asks for.
       assert.deepEqual(api.filter((r) => r.path.endsWith('/archive')), [], String(site));
       // The cover is fetched as a browser does.
       const covers = fake.requests.filter((r) => r.path.startsWith('/pub/c/'));
       assert.equal(covers.length, 1, String(site));
-      assert.equal(covers[0].headers['client-host'], undefined, String(site));
+      for (const name of ['client-host', 'app-id', 'device-type']) assert.equal(covers[0].headers[name], undefined, `${site} ${name}`);
     }
     // Your session reaches the stand-in with the site too.
     assert.ok(target.requests.some((r) => r.headers['session-id'] === target.seededSession && r.headers['client-host'] === (site || 'www.litres.ru')));
@@ -933,6 +940,101 @@ test('a site the plugin doesn\'t offer ends the run before the session file is r
     assert.match(cli.stdout, /^litres\.de isn't one of the plugin's sites: /);
     assert.doesNotMatch(cli.stdout + cli.stderr, /session file/i);
     assert.deepEqual(target.requests, []);
+  } finally {
+    await target.close();
+  }
+});
+
+// --- The plugin's identity --------------------------------------------------------------
+
+const TOKEN = 'oauth.token.unknown-client';
+
+// The bodies a fake gets from now on, in order.
+function bodiesOf(fake) {
+  const bodies = [];
+  const { handle } = fake.router;
+  fake.router.handle = (ctx, sessions) => {
+    bodies.push(ctx.body);
+    return handle(ctx, sessions);
+  };
+  return bodies;
+}
+
+test('the check\'s identity is the card\'s', () => {
+  // IDENTITY, as litres/plugin.js declares it.
+  const declared = /const IDENTITY = (\{[^}]*\});/.exec(readFileSync(path.join(repoRoot, 'litres/plugin.js'), 'utf8'))[1];
+  assert.deepEqual(IDENTITY, new Function('return ' + declared)());
+});
+
+test('the token request asks for the device-code grant with a client neither server registers, and both refuse it alike', async () => {
+  const local = createFakeLitres();
+  const bodies = {};
+  bodies.local = bodiesOf(local);
+  const { status, output, target } = await checkAgainstStandin({
+    names: [TOKEN], local, edit: (standin) => { bodies.target = bodiesOf(standin); },
+  });
+  assert.equal(status, 0, output);
+  assert.match(output, /^oauth\.token\.unknown-client +production 401 +fake 401 +match/m);
+  for (const [fake, [body]] of [[target, bodies.target], [local, bodies.local]]) {
+    assert.deepEqual(fake.requests.map((r) => [r.method, r.path, r.headers['content-type'], r.headers['session-id']]),
+      [['POST', '/foundation/api/oauth/token', 'application/x-www-form-urlencoded', undefined]]);
+    const { device_code: code, ...rest } = Object.fromEntries(new URLSearchParams(body));
+    assert.deepEqual(rest, { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: '1' });
+    assert.match(code, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  }
+});
+
+test('the token request has a new device code each time, so two runs in a row both match', async () => {
+  // The stand-in lets a device code through once every five seconds, as
+  // production does.
+  const target = createFakeLitres({ seed: 'production-standin' });
+  const bodies = bodiesOf(target);
+  await target.listen(0);
+  try {
+    for (let run = 0; run < 2; run++) {
+      const lines = [];
+      assert.equal(await runContractCheck({ target: target.baseUrl, names: [TOKEN], env: {}, out: (l) => lines.push(l) }), 0, lines.join('\n'));
+      assert.match(lines.join('\n'), /^oauth\.token\.unknown-client +production 401 +fake 401 +match/m);
+    }
+    const codes = bodies.map((body) => new URLSearchParams(body).get('device_code'));
+    assert.equal(codes.length, 2);
+    assert.notEqual(codes[0], codes[1]);
+  } finally {
+    await target.close();
+  }
+});
+
+test('production that doesn\'t know the plugin\'s app id fails the token request, naming both statuses', async () => {
+  const { status, output } = await checkAgainstStandin({
+    names: ['oauth.authorize-device.unknown-client', TOKEN],
+    // Production's answer to an unknown app id, on the only endpoint of the
+    // plugin's that gives one.
+    edit: ({ router }) => {
+      router.add('POST', '/test/unknown-app-id', () => {
+        throw paramsInvalid([{ loc: ['header', 'app-id'], msg: 'Input should be a known app id', type: 'enum' }]);
+      });
+      const { handle } = router;
+      router.handle = (ctx, sessions) => handle(ctx.path === '/oauth/token' ? Object.assign(ctx, { path: '/test/unknown-app-id' }) : ctx, sessions);
+    },
+  });
+  assert.equal(status, 1);
+  assert.match(output, /^oauth\.authorize-device\.unknown-client +production 401 +fake 401 +match/m);
+  assert.match(output, /^oauth\.token\.unknown-client +production 422 +fake 401 +FAIL: different statuses/m);
+  assert.match(output, /^2 requests: 1 match, 1 fail$/m);
+});
+
+test('--site litres.pl with the token request named checks litres.pl\'s API address, without a session file', async () => {
+  assert.deepEqual(resolveRun({ site: 'litres.pl' }), { site: 'litres.pl', target: 'https://api.litres.pl/foundation/api' });
+  const target = createFakeLitres({ seed: 'production-standin' });
+  await target.listen(0);
+  try {
+    const lines = [];
+    const status = await runContractCheck({
+      target: target.baseUrl, site: 'litres.pl', sidFile: path.join(tempDir(), 'missing'), names: [TOKEN], env: {}, out: (l) => lines.push(l),
+    });
+    assert.equal(status, 0, lines.join('\n'));
+    assert.deepEqual(target.requests.map((r) => [r.path, r.headers['client-host'], r.headers['app-id']]),
+      [['/foundation/api/oauth/token', 'litres.pl', '196']]);
   } finally {
     await target.close();
   }

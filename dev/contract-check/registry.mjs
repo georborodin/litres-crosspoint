@@ -4,7 +4,8 @@
 //                seeded user's to the fake
 //   sideEffects  changes something on the account (a file link, a purchase),
 //                so it is sent only when named on the command line
-//   body         optional request body, sent as is to both servers
+//   body         optional request body, sent as is to both servers, or a
+//                function that gives one, run for each request sent
 //   headers      optional request headers, such as the body's Content-Type
 //   resolve      optional: the path comes from each server's own library.
 //                `list` is a side-effect-free request sent with the session,
@@ -29,7 +30,13 @@
 //
 // Sign-out with a session is never registered: it would end the developer's
 // own Litres session.
+import { randomUUID } from 'node:crypto';
+
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
+
+// A copy of what the plugin tells Litres it is, on every API request
+// (litres/plugin.js, IDENTITY), which a test keeps in step with the card.
+export const IDENTITY = { 'App-Id': '196', 'Device-Type': 'CROSSPOINT' };
 
 // A page of one of the reader's book lists (litres/device.json, browse.url
 // and browse.lists), as the reader asks for it: books in Litres' own format
@@ -237,6 +244,21 @@ export const REQUESTS = [
     method: 'POST',
     path: '/oauth/authorize-device',
     body: 'client_id=1',
+    headers: FORM,
+    session: false,
+    sideEffects: false,
+  },
+  // A poll for a client_id neither server registers. The token endpoint
+  // refuses an app id it doesn't know with 422 before it looks at the client,
+  // so a different status here means nobody can sign in with the plugin on
+  // this site. Production lets a device code through once every five seconds,
+  // so each request has a new one, and checking the sites in a row never gets
+  // 429.
+  {
+    name: 'oauth.token.unknown-client',
+    method: 'POST',
+    path: '/oauth/token',
+    body: () => `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:device_code')}&device_code=${randomUUID()}&client_id=1`,
     headers: FORM,
     session: false,
     sideEffects: false,
