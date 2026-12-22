@@ -58,7 +58,8 @@ No task here talks to production. The requests the reader sends Litres are the s
 ## 4. The docs
 
 - [ ] 4.1 In `docs/development.md`, name 2.1.0 and the new pins, compare releases in "Re-checking against newer firmware", describe the harness's new behaviour, plugins turned on in the simulator, and the card at `/plugins`, and drop the paragraphs on mishandled and lost requests and every mention of pre-release firmware (design §9). Verify the documented commands as written, and that `npm test` passes.
-- [ ] 4.2 In `docs/updating-dev-dependencies.md`, list the firmware and the simulator pins, and add a test in `test/simulator.test.mjs` that it names both. Verify that the test fails with either commit taken out.
+- [x] 4.2 In `docs/updating-dev-dependencies.md`, list the firmware and the simulator pins, and add a test in `test/simulator.test.mjs` that it names both. Verify that the test fails with either commit taken out.
+  - Outcome on 2026-12-22: the test passes, and fails naming the missing commit with either one cut to its short form.
 
 ## 5. Superseding `fix-simulator-request-race`
 
