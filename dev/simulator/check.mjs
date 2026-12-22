@@ -278,11 +278,8 @@ async function loadLibrary(page) {
 
 // Opens the card on the Plugins page at /plugins#litres-dev, so it shows the
 // API address editor, once the web UI's plugin list answers, and resolves to
-// its account text. The simulator's web server now and then mishandles the
-// page's first requests: the card's script never arrives, the card can't read
-// its settings, the site it keeps or its session, or its first relay fails.
-// So a card that isn't ready within 10 s, rendered with the fake's address and
-// its session checked, is loaded once more.
+// its account text once the card is ready: rendered with the fake's address
+// and its session checked.
 async function openCard(page) {
   await waitFor(() => fetch(webUi + '/api/plugins').then((r) => r.ok, () => false), 'the simulator\'s web UI', 20000);
   let shows = '';
@@ -292,16 +289,11 @@ async function openCard(page) {
     shows = `#litres-account shows "${text}" and the API address is "${address}"`;
     return text && !/Checking|Could not (check|read)/.test(text) && address === fake.baseUrl ? text : null;
   };
-  for (let load = 1; ; load++) {
-    // Going to the same address with a hash wouldn't load the page again.
-    if (load > 1) await page.goto('about:blank');
-    await page.goto(webUi + '/plugins#litres-dev');
-    try {
-      return await waitFor(ready, 'the card to load', load === 1 ? 10000 : 20000);
-    } catch {
-      if (load === 2) throw new Error(`timed out waiting for the card to load; ${shows}`);
-      console.log(`      the card wasn't ready (${shows}); loading the page again`);
-    }
+  await page.goto(webUi + '/plugins#litres-dev');
+  try {
+    return await waitFor(ready, 'the card to load', 20000);
+  } catch {
+    throw new Error(`timed out waiting for the card to load; ${shows}`);
   }
 }
 
