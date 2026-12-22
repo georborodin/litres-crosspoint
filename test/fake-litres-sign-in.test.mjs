@@ -56,9 +56,9 @@ async function newCode(fake, clientId) {
 
 // --- Clients -----------------------------------------------------------------
 
-test('the client_id in litres/config.json may use the device-code grant by default', async () => {
+test('the client_id in the plugin\'s config.json may use the device-code grant by default', async () => {
   await withFake(async (fake) => {
-    const config = JSON.parse(readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8'));
+    const config = JSON.parse(readFileSync(new URL('../litres.crosspoint-plugin/config.json', import.meta.url), 'utf8'));
     assert.equal(PLUGIN_CLIENT_ID, config.client_id);
     assert.equal((await authorize(fake, config.client_id)).status, 200);
   });

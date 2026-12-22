@@ -26,7 +26,7 @@ const ROUTE_MODULES = [users, oauth, auth, arts, files, covers, details, sites];
 // Options:
 //   seed            the seeded data and session id
 //   clients         {client_id: [grant types]}; by default the client_id
-//                   in litres/config.json with the device-code grant
+//                   the plugin ships, with the device-code grant
 //   deviceInterval  device-code poll interval in seconds (production: 5)
 //   deviceLifetime  device-code lifetime in seconds (production: 900)
 //   downloadLimit   file links per book and user, after which the link

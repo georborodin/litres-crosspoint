@@ -46,51 +46,51 @@ const verdict = (changed, base, head) =>
 const text = (result) => result.lines.join('\n');
 
 test('a plugin file changed without a new version fails, naming the file and the three next versions', () => {
-  const result = verdict(['litres/plugin.js'], '0.10.0', '0.10.0');
+  const result = verdict(['litres.crosspoint-plugin/plugin.js'], '0.10.0', '0.10.0');
   assert.equal(result.ok, false);
-  assert.match(text(result), /litres\/plugin\.js/);
+  assert.match(text(result), /litres\.crosspoint-plugin\/plugin\.js/);
   assert.match(text(result), /0\.10\.1, 0\.11\.0 or 1\.0\.0/);
   assert.match(text(result), /0\.10\.0 here and 0\.10\.0 on main/);
 });
 
 test('a plugin file changed with the next version passes, for each part', () => {
-  assert.equal(verdict(['litres/device.json'], '0.10.0', '0.11.0').ok, true);
-  for (const head of ['1.2.4', '1.3.0', '2.0.0']) assert.equal(verdict(['litres/plugin.js'], '1.2.3', head).ok, true, head);
-  assert.match(text(verdict(['litres/plugin.js'], '1.2.3', '1.3.0')), /the next MINOR/);
+  assert.equal(verdict(['litres.crosspoint-plugin/device.json'], '0.10.0', '0.11.0').ok, true);
+  for (const head of ['1.2.4', '1.3.0', '2.0.0']) assert.equal(verdict(['litres.crosspoint-plugin/plugin.js'], '1.2.3', head).ok, true, head);
+  assert.match(text(verdict(['litres.crosspoint-plugin/plugin.js'], '1.2.3', '1.3.0')), /the next MINOR/);
 });
 
 test('versions compare as numbers: 0.10.0 follows 0.9.0', () => {
-  assert.equal(verdict(['litres/plugin.js'], '0.9.0', '0.10.0').ok, true);
+  assert.equal(verdict(['litres.crosspoint-plugin/plugin.js'], '0.9.0', '0.10.0').ok, true);
 });
 
 test('a skipped version, two parts raised, or a lower version fails', () => {
-  const skipped = verdict(['litres/plugin.js'], '0.10.0', '0.12.0');
+  const skipped = verdict(['litres.crosspoint-plugin/plugin.js'], '0.10.0', '0.12.0');
   assert.equal(skipped.ok, false);
   assert.match(text(skipped), /0\.10\.1, 0\.11\.0 or 1\.0\.0/);
-  assert.equal(verdict(['litres/plugin.js'], '0.10.0', '0.11.1').ok, false);
-  assert.equal(verdict(['litres/plugin.js'], '0.10.0', '0.9.0').ok, false);
-  assert.equal(verdict(['litres/plugin.js'], '0.10.0', '0.10.0-rc.1').ok, false);
+  assert.equal(verdict(['litres.crosspoint-plugin/plugin.js'], '0.10.0', '0.11.1').ok, false);
+  assert.equal(verdict(['litres.crosspoint-plugin/plugin.js'], '0.10.0', '0.9.0').ok, false);
+  assert.equal(verdict(['litres.crosspoint-plugin/plugin.js'], '0.10.0', '0.10.0-rc.1').ok, false);
 });
 
 test('a base branch that moved on needs the version after its own', () => {
   // main went to 0.11.0 while this branch also went from 0.10.0 to 0.11.0.
-  const result = verdict(['litres/plugin.js'], '0.11.0', '0.11.0');
+  const result = verdict(['litres.crosspoint-plugin/plugin.js'], '0.11.0', '0.11.0');
   assert.equal(result.ok, false);
   assert.match(text(result), /0\.11\.1, 0\.12\.0 or 1\.0\.0/);
 });
 
-test('the README alone needs no new version, and nothing under litres/ passes without reading the versions', () => {
+test('the README alone needs no new version, and nothing in the plugin\'s folder passes without reading the versions', () => {
   const unread = () => assert.fail('the versions should not be read');
-  for (const changed of [['litres/README.md'], [], ['docs/development.md']]) {
+  for (const changed of [['litres.crosspoint-plugin/README.md'], [], ['docs/development.md']]) {
     const result = pluginVersionVerdict({ changed, baseRef: 'main', versions: unread });
     assert.equal(result.ok, true, changed.join());
   }
-  assert.equal(verdict(['litres/README.md', 'litres/plugin.js'], '0.10.0', '0.10.0').ok, false);
-  assert.deepEqual(countedFiles(['litres/README.md', 'litres/plugin.js', 'docs/x.md']), ['litres/plugin.js']);
+  assert.equal(verdict(['litres.crosspoint-plugin/README.md', 'litres.crosspoint-plugin/plugin.js'], '0.10.0', '0.10.0').ok, false);
+  assert.deepEqual(countedFiles(['litres.crosspoint-plugin/README.md', 'litres.crosspoint-plugin/plugin.js', 'docs/x.md']), ['litres.crosspoint-plugin/plugin.js']);
 });
 
 test('a base version that isn\'t MAJOR.MINOR.PATCH fails, saying so', () => {
-  const result = verdict(['litres/plugin.js'], '0.10', '0.11.0');
+  const result = verdict(['litres.crosspoint-plugin/plugin.js'], '0.10', '0.11.0');
   assert.equal(result.ok, false);
   assert.match(text(result), /"0\.10", which isn't MAJOR\.MINOR\.PATCH/);
 });
@@ -122,9 +122,9 @@ const manifest = (version) => JSON.stringify({ title: 'Litres', mount: 'settings
 function pluginRepo() {
   const dir = tempDir();
   git(dir, 'init', '-q', '-b', 'main');
-  write(dir, 'litres/manifest.json', manifest('0.10.0'));
-  write(dir, 'litres/plugin.js', '// card\n');
-  write(dir, 'litres/README.md', '# Litres\n');
+  write(dir, 'litres.crosspoint-plugin/manifest.json', manifest('0.10.0'));
+  write(dir, 'litres.crosspoint-plugin/plugin.js', '// card\n');
+  write(dir, 'litres.crosspoint-plugin/README.md', '# Litres\n');
   write(dir, 'docs/development.md', '# Development\n');
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'main');
@@ -139,58 +139,58 @@ const commit = (dir, message) => {
 
 test('on a branch, a committed plugin change without a new version fails and names the file', () => {
   const dir = pluginRepo();
-  write(dir, 'litres/plugin.js', '// card, changed\n');
+  write(dir, 'litres.crosspoint-plugin/plugin.js', '// card, changed\n');
   commit(dir, 'change the card');
   const result = checkPluginVersion({ base: 'main', cwd: dir });
   assert.equal(result.ok, false);
-  assert.match(text(result), /litres\/plugin\.js/);
+  assert.match(text(result), /litres\.crosspoint-plugin\/plugin\.js/);
   assert.match(text(result), /0\.10\.1, 0\.11\.0 or 1\.0\.0/);
 
-  write(dir, 'litres/manifest.json', manifest('0.11.0'));
+  write(dir, 'litres.crosspoint-plugin/manifest.json', manifest('0.11.0'));
   commit(dir, 'bump');
   assert.equal(checkPluginVersion({ base: 'main', cwd: dir }).ok, true);
 });
 
 test('on a branch, uncommitted edits and README changes don\'t count', () => {
   const dir = pluginRepo();
-  write(dir, 'litres/README.md', '# Litres, reworded\n');
+  write(dir, 'litres.crosspoint-plugin/README.md', '# Litres, reworded\n');
   commit(dir, 'reword');
-  write(dir, 'litres/plugin.js', '// not committed\n');
+  write(dir, 'litres.crosspoint-plugin/plugin.js', '// not committed\n');
   assert.equal(checkPluginVersion({ base: 'main', cwd: dir }).ok, true);
 });
 
-test('moving a file out of litres/ counts as a plugin change', () => {
+test('moving a file out of the plugin\'s folder counts as a plugin change', () => {
   const dir = pluginRepo();
   mkdirSync(path.join(dir, 'dev'));
-  renameSync(path.join(dir, 'litres/plugin.js'), path.join(dir, 'dev/plugin.js'));
+  renameSync(path.join(dir, 'litres.crosspoint-plugin/plugin.js'), path.join(dir, 'dev/plugin.js'));
   commit(dir, 'move');
   const result = checkPluginVersion({ base: 'main', cwd: dir });
   assert.equal(result.ok, false);
-  assert.match(text(result), /litres\/plugin\.js/);
+  assert.match(text(result), /litres\.crosspoint-plugin\/plugin\.js/);
 });
 
 test('a branch behind main counts only its own changes, and needs the version after main\'s', () => {
   const dir = pluginRepo();
-  write(dir, 'litres/plugin.js', '// card, changed here\n');
-  write(dir, 'litres/manifest.json', manifest('0.11.0'));
+  write(dir, 'litres.crosspoint-plugin/plugin.js', '// card, changed here\n');
+  write(dir, 'litres.crosspoint-plugin/manifest.json', manifest('0.11.0'));
   commit(dir, 'feature at 0.11.0');
   git(dir, 'checkout', '-q', 'main');
-  write(dir, 'litres/device.json', '{}\n');
-  write(dir, 'litres/manifest.json', manifest('0.11.0'));
+  write(dir, 'litres.crosspoint-plugin/device.json', '{}\n');
+  write(dir, 'litres.crosspoint-plugin/manifest.json', manifest('0.11.0'));
   commit(dir, 'another change takes 0.11.0');
   git(dir, 'checkout', '-q', 'feature');
   // Against the merge base, only the branch's own file counts; against main's
   // version, 0.11.0 is no longer the next one.
   const result = checkPluginVersion({ base: 'main', cwd: dir });
   assert.equal(result.ok, false);
-  assert.match(text(result), /litres\/plugin\.js/);
-  assert.doesNotMatch(text(result), /litres\/device\.json/);
+  assert.match(text(result), /litres\.crosspoint-plugin\/plugin\.js/);
+  assert.doesNotMatch(text(result), /litres\.crosspoint-plugin\/device\.json/);
   assert.match(text(result), /0\.11\.1, 0\.12\.0 or 1\.0\.0/);
 });
 
 test('on a merge commit, HEAD^1 is the base, as in the pull request\'s job', () => {
   const dir = pluginRepo();
-  write(dir, 'litres/plugin.js', '// card, changed\n');
+  write(dir, 'litres.crosspoint-plugin/plugin.js', '// card, changed\n');
   commit(dir, 'change the card');
   git(dir, 'checkout', '-q', 'main');
   git(dir, 'merge', '-q', '--no-ff', '--no-edit', 'feature');
@@ -199,21 +199,39 @@ test('on a merge commit, HEAD^1 is the base, as in the pull request\'s job', () 
   assert.match(text(result), /0\.10\.0 here and 0\.10\.0 on HEAD\^1/);
 });
 
+// The base branch has no manifest in the plugin's folder before the change
+// that names the folder lands.
+test('a base branch without the plugin\'s manifest accepts the version, and says so', () => {
+  const dir = tempDir();
+  git(dir, 'init', '-q', '-b', 'main');
+  write(dir, 'litres/manifest.json', manifest('0.13.0'));
+  commit(dir, 'main, with the plugin in litres/');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  renameSync(path.join(dir, 'litres'), path.join(dir, 'litres.crosspoint-plugin'));
+  write(dir, 'litres.crosspoint-plugin/manifest.json', manifest('1.0.0'));
+  commit(dir, 'name the folder for Plugin Hub');
+  const result = checkPluginVersion({ base: 'main', cwd: dir });
+  assert.equal(result.ok, true, text(result));
+  assert.match(text(result), /main has no litres\.crosspoint-plugin\/manifest\.json, so the version, 1\.0\.0, has none to come after/);
+  // A base git doesn't know is an error, not a base without a manifest.
+  assert.throws(() => checkPluginVersion({ base: 'nowhere', cwd: dir }), /nowhere/);
+});
+
 test('a manifest the check can\'t read fails, naming where', () => {
   const dir = pluginRepo();
-  write(dir, 'litres/plugin.js', '// card, changed\n');
-  rmSync(path.join(dir, 'litres/manifest.json'));
+  write(dir, 'litres.crosspoint-plugin/plugin.js', '// card, changed\n');
+  rmSync(path.join(dir, 'litres.crosspoint-plugin/manifest.json'));
   commit(dir, 'drop the manifest');
-  assert.throws(() => checkPluginVersion({ base: 'main', cwd: dir }), /Can't read litres\/manifest\.json at HEAD/);
+  assert.throws(() => checkPluginVersion({ base: 'main', cwd: dir }), /Can't read litres\.crosspoint-plugin\/manifest\.json at HEAD/);
 });
 
 // ---------------------------------------------------------------------------
 // The tracked-paths rule.
 
 test('every top-level entry of the project is listed, and only those pass', () => {
-  assert.deepEqual(TOP_LEVEL, ['.claude', '.github', 'dev', 'docs', 'litres', 'openspec', 'test', 'LICENSE', 'README.md', 'catalog.json', 'package.json']);
-  const listed = ['LICENSE', 'README.md', 'catalog.json', 'package.json', '.claude/skills/x/SKILL.md', '.github/workflows/ci.yml', 'dev/ci/cli.mjs',
-    'docs/development.md', 'litres/device.json', 'openspec/config.yaml', 'test/ci.test.mjs'];
+  assert.deepEqual(TOP_LEVEL, ['.claude', '.github', 'dev', 'docs', 'litres.crosspoint-plugin', 'openspec', 'test', 'LICENSE', 'README.md', 'package.json']);
+  const listed = ['LICENSE', 'README.md', 'package.json', '.claude/skills/x/SKILL.md', '.github/workflows/ci.yml', 'dev/ci/cli.mjs',
+    'docs/development.md', 'litres.crosspoint-plugin/device.json', 'openspec/config.yaml', 'test/ci.test.mjs'];
   assert.deepEqual(strayFiles(listed), []);
   assert.equal(trackedPathsVerdict(listed).ok, true);
 });
@@ -545,7 +563,7 @@ test('the continuous integration docs name each check, npm run ci, the OpenSpec 
   assert.match(section, /^npm run ci$/m);
   assert.ok(flat.includes('`npm run ci -- <check> ...`'));
   assert.ok(flat.includes('`--base <ref>`'));
-  assert.ok(flat.includes('other than `litres/README.md` needs the next version'));
+  assert.ok(flat.includes('under `litres.crosspoint-plugin/` other than its `README.md` needs the next version'));
   for (const entry of TOP_LEVEL) assert.ok(section.includes('`' + entry + '`'), entry);
   assert.ok(flat.includes('add it to `TOP_LEVEL` in `dev/ci/tracked-paths.mjs`'));
   const pinned = pinnedVersion(read('.github/workflows/ci.yml'));

@@ -22,7 +22,7 @@ export const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 // from the plugin's config.json so the fake signs in with the plugin's
 // defaults. The fake registers it with the device-code grant.
 export const PLUGIN_CLIENT_ID = JSON.parse(
-  readFileSync(new URL('../../../litres/config.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../litres.crosspoint-plugin/config.json', import.meta.url), 'utf8'),
 ).client_id;
 // client_id -> the grant types that client may use.
 export const DEFAULT_CLIENTS = { [PLUGIN_CLIENT_ID]: [DEVICE_CODE_GRANT] };

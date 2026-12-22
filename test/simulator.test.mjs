@@ -132,16 +132,16 @@ test('plugins are turned on in the simulated reader\'s settings, without Plugin 
   }
 });
 
-// litres/config.json as the plugin ships it.
-const SHIPPED_CONFIG = JSON.parse(readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8'));
+// the plugin's config.json.
+const SHIPPED_CONFIG = JSON.parse(readFileSync(new URL('../litres.crosspoint-plugin/config.json', import.meta.url), 'utf8'));
 
 test('installing the plugin copies the current files and writes the shipped settings with the target\'s address and client', () => {
   const sd = tempDir();
   const dir = installPlugin(sd, { api: 'http://127.0.0.1:8787/foundation/api', clientId: PLUGIN_CLIENT_ID });
   assert.equal(dir, path.join(sd, PLUGIN_DIR));
-  const shipped = readdirSync(new URL('../litres/', import.meta.url)).filter((name) => name !== 'config.json');
+  const shipped = readdirSync(new URL('../litres.crosspoint-plugin/', import.meta.url)).filter((name) => name !== 'config.json');
   for (const name of shipped) {
-    assert.deepEqual(readFileSync(path.join(dir, name)), readFileSync(new URL('../litres/' + name, import.meta.url)), name);
+    assert.deepEqual(readFileSync(path.join(dir, name)), readFileSync(new URL('../litres.crosspoint-plugin/' + name, import.meta.url)), name);
   }
   assert.deepEqual(readdirSync(dir).sort(), [...shipped, 'config.json'].sort());
   const config = JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8'));
@@ -164,8 +164,8 @@ test('installing again keeps the session and the kept site, and switches the set
 
 test('installing another copy of the plugin writes that copy\'s settings with the target\'s address and client', () => {
   const copy = tempDir();
-  for (const name of readdirSync(new URL('../litres/', import.meta.url))) {
-    writeFileSync(path.join(copy, name), readFileSync(new URL('../litres/' + name, import.meta.url)));
+  for (const name of readdirSync(new URL('../litres.crosspoint-plugin/', import.meta.url))) {
+    writeFileSync(path.join(copy, name), readFileSync(new URL('../litres.crosspoint-plugin/' + name, import.meta.url)));
   }
   writeFileSync(path.join(copy, 'config.json'), JSON.stringify({ api: 'https://example.invalid', client_id: '9', site: 'litres.com', extra: 1 }));
   const dir = installPlugin(tempDir(), { api: 'http://127.0.0.1:8787/foundation/api', clientId: PLUGIN_CLIENT_ID }, copy);
@@ -184,10 +184,10 @@ test('a run against production signs in with the plugin\'s client unless the dev
   assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')), { ...SHIPPED_CONFIG, api: PRODUCTION_API });
 
   // A test client goes only to the simulated card.
-  const repoConfig = readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8');
+  const repoConfig = readFileSync(new URL('../litres.crosspoint-plugin/config.json', import.meta.url), 'utf8');
   installPlugin(sd, { api: PRODUCTION_API, clientId: productionClientId({ option: '678' }) });
   assert.equal(JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8')).client_id, '678');
-  assert.equal(readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8'), repoConfig);
+  assert.equal(readFileSync(new URL('../litres.crosspoint-plugin/config.json', import.meta.url), 'utf8'), repoConfig);
 });
 
 test('steps run in order, and the first failure is named and stops the run', async () => {

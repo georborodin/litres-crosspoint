@@ -10,23 +10,39 @@ details, and sends any book you choose to the reader.
 
 ## Installing
 
-Litres installs from the CrossPoint **Plugin Store**, a plugin that installs other plugins.
-First check that your reader has [what plugins need](#what-you-need).
+Litres installs from CrossPoint's **Plugin Hub**, which installs and updates plugins over
+Wi-Fi. First check that your reader has [what plugins need](#what-you-need).
 
-1. If your SD card doesn't have the Plugin Store yet, install it as the
-   [sd-plugins README](https://github.com/itsthisjustin/sd-plugins#install) explains.
-2. In the CrossPoint web UI, open the **Plugins** page and find the Plugin Store card. Until
-   the store's own catalog lists Litres, add this plugin's catalog as a store: enter
-   `https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json`
-   under **Stores**, press **Add store**, then **Save & refresh**.
-3. Press **Install** next to **Litres**.
-4. Open the Plugins page again: the Litres card is on it. On the reader, Litres is under
-   **Plugins** on the home screen.
+On the reader:
 
-When a newer version is out, the Plugin Store says "Update available" next to Litres, and
-**Update** installs it. An update keeps you signed in, because the session is kept outside
-the plugin's folder. It does set the Litres site back to litres.ru until you next open the
-card (see [Your Litres site](#your-litres-site)).
+1. On the home screen, open **Plugins**, then **Plugin Hub**. The first time, the reader
+   offers to install the Hub itself: choose **Install**, then open **Plugin Hub** again.
+2. Open **Community Plugins**. The reader says that the CrossPoint developers haven't vetted
+   these plugins: choose **Continue**.
+3. Select **Litres**, then **Install**. Litres is then under **Plugins** on the home screen,
+   and its card is on the **Plugins** page of the CrossPoint web UI.
+
+If **Plugins** doesn't offer Plugin Hub, somebody chose to hide it. On the reader, set
+**Settings → Connectivity → Plugins** to **Enabled** again to bring it back.
+
+Once the reader has Plugin Hub, you can also install Litres in the web UI: on the
+**Plugins** page, find the Plugin Hub card and press **Install** next to **Litres**.
+
+### Updating
+
+When a newer version is out, Plugin Hub offers **Update** for Litres, on the reader and on
+its card in the web UI. Both keep you signed in, because the session is kept outside the
+plugin's folder. They differ in one thing: updating on the reader sets the Litres site back
+to litres.ru until you next open the Litres card, and updating in the web UI keeps the site
+(see [Your Litres site](#your-litres-site)).
+
+### Removing
+
+**Sign out on the Litres card first.** Removing the plugin doesn't sign you out: the
+session's file stays on the SD card, and the session stays active on Litres. Then, on the
+reader, open **Plugins** and hold the button that opens Litres for a second, or press
+**Remove** next to Litres on the Plugin Hub card. The books you downloaded stay on the SD
+card.
 
 ## What it does
 
@@ -99,10 +115,11 @@ the new site. Books already on the reader keep the names they got under the old 
 card no longer marks them as on the reader, and sending one again makes a second copy and
 uses another of the book's downloads.
 
-Updating the plugin sets the site back to litres.ru, because it replaces the plugin's
-`config.json`, where the reader reads the site. The card keeps your choice and puts it back
-the next time you open it, and says so. Until then the reader uses litres.ru, so open the
-card after an update before you download books on the reader.
+Updating the plugin on the reader sets the site back to litres.ru, because it replaces the
+plugin's `config.json`, where the reader reads the site. The card keeps your choice and puts
+it back the next time you open it, and says so. Until then the reader uses litres.ru, so
+open the card after such an update before you download books on the reader. Updating from the
+Plugin Hub card in the web UI keeps `config.json`, and the site with it.
 
 ## Your books
 
