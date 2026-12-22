@@ -1,0 +1,13 @@
+# Pull requests that move the actions pinned in .github/workflows/ to a new
+# release's commit, once the release has been out for a week.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
