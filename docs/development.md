@@ -364,10 +364,12 @@ change the site on the card instead.
 ## Testing plugin.js
 
 `test/harness/` runs `plugin.js` the way the reader's web UI does, modelled on the
-firmware at the commit pinned in `test/harness/firmware.mjs`:
+CrossPoint release pinned in `test/harness/firmware.mjs`:
 
 - `loadPlugin(file, options)` runs the file in its own `node:vm` context with
-  `CrossPoint.registerPlugin`, the usual browser globals and a fake `document`.
+  `CrossPoint.registerPlugin`, the usual browser globals and a fake `document`. As on the
+  device, `registerPlugin` counts only while the script runs: a call after an `await` or
+  from a timer is ignored.
 - The fake document knows only the element ids you list in `ids`. Any other
   `getElementById` fails the test, so list every id the code path touches.
 - Its elements take `addEventListener(type, listener, capture)`. `fireEvent(element, type,
@@ -377,12 +379,14 @@ firmware at the commit pinned in `test/harness/firmware.mjs`:
 - `api` emulates the device API with real HTTP, normally against the in-process fake:
   - `relay` doesn't follow redirects, returns headers as `[name, value]` pairs with
     lowercase names, and throws an `Error` with `status` 502 when the body exceeds
-    32 KB.
+    64 KB.
   - `fetchToSd` writes to an in-memory SD card in 2 MB segments (using `Range`). It
     follows up to 5 redirects and drops the plugin's headers once a hop leaves the
-    starting origin. On a non-2xx answer it throws an `Error` that doesn't carry the HTTP
-    status, as on the device, and leaves nothing at the destination, `.part` included. A
-    file already there stays as it was.
+    starting origin. A server that ignores `Range` gets the file finished from its whole
+    answer. On a non-2xx answer it throws an `Error` whose message ends in the HTTP status,
+    such as `/api/fetch: http status (HTTP 404)`, with the device's result as `err.result`,
+    and leaves nothing at the destination, `.part` included. A file already there stays as
+    it was. A `method` or `body` in its options isn't emulated.
   - `writeFile` writes to the same SD card. `name`, `dir` and `pluginFile()` behave as
     on the device. `crypto` isn't emulated.
   - Once `fetchToSd` has completed a book file, or `writeFile` has written one, the SD card
@@ -398,9 +402,9 @@ firmware at the commit pinned in `test/harness/firmware.mjs`:
   fallback.
   - `POST /delete` reads `path` from a form-encoded body or from the query, as the
     device's web server does. A plain-text body holds no `path` for it, and gets 400. It
-    answers 200 once the file or the empty folder is gone. It answers 500 for a name
-    starting with `.`, a credential store, a missing item or a folder that isn't empty, and
-    then leaves the SD card as it was.
+    answers 200 once the file or the empty folder is gone, hidden ones included. It answers
+    500 for a credential store, `System Volume Information` or `XTCache`, a missing item or
+    a folder that isn't empty, and then leaves the SD card as it was.
 
 A test that renders a plugin and checks what it sent to the fake:
 
@@ -441,38 +445,64 @@ requests against the fake API, and collects what the reader would get wrong in
 `reader.issues`.
 
 It is modelled on [crosspoint-reader](https://github.com/crosspoint-reader/crosspoint-reader)
-at commit `83f9cc0583f9792817e6fb3f76277f8d12ac63e8`, recorded as `FIRMWARE_COMMIT` in
-`test/harness/firmware.mjs`.
+release 2.1.0, at commit `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50`, recorded as
+`FIRMWARE_RELEASE` and `FIRMWARE_COMMIT` in `test/harness/firmware.mjs`. The plugin
+supports CrossPoint 2.0.0 and later, and what 2.1.0 changed for plugins is in
+`openspec/changes/archive/2026-12-22-move-to-crosspoint-2-1/design.md`.
 
 What it models:
 
 - Template variables, in the firmware's order: `{token}`, `{cfg.KEY}` (only keys present
-  in the config file), `{page}` (from 1), `{limit}` (`page_size + 1`), `{query}`
-  (percent-encoded), `{query_raw}`, the item fields `{id}`, `{title}`, `{author}` and
-  `{url}`, then `{device_code}` in the poll URL and body, and `{md5}` and `{dest}` in the
-  sidecar.
+  in the config file), `{firmware_family}`, `{firmware_version}`, `{plugin_capabilities}`
+  and `{plugin_api}` (with 2.1.0's values), `{page}` (from 1), `{limit}`, `{offset}`,
+  `{list_id}` and `{list_id_enc}`, `{query}` (percent-encoded), `{query_raw}`, the item
+  fields `{id}`, `{title}`, `{author}` and `{url}` and their percent-encoded `_enc` forms,
+  then `{device_code}` in the poll URL and body, and `{md5}` and `{dest}` in the sidecar.
+  Every request's URL then goes out with its spaces, control characters and bytes outside
+  ASCII percent-encoded (`escapeUrl`).
+- Paging, chosen by the variables a browse request's URL, body and headers use
+  (`pagingOf` in `test/harness/firmware.mjs`):
+
+  | The request uses | `{limit}` | The page | A next page when |
+  |---|---|---|---|
+  | `{offset}` | `page_size` + 1 | the server's, from `{offset}` = (page − 1) × `page_size` | a row past `page_size` |
+  | `{page}`, no `{limit}` | `page_size` + 1 | the server's | a row past `page_size` |
+  | `{page}` and `{limit}` | `page_size` | the server's | the page is full |
+  | neither | `page_size` + 1 | cut on the reader from the whole list | a row past the page |
+
+  On a server's page, rows without a title count toward the page and aren't shown. The
+  reader's lists use `{page}` with `limit=17` written out, so a next page shows only while
+  more books follow. With `{limit}`, CrossPoint 2.0.0 and later would offer one after every
+  full page, and a list of 16 books would end in an empty page.
 - Dotted JSON paths, where numeric segments index arrays, and JSON lists: `page_size`
-  clamped to 1–16 (default 8), items without a title dropped, and one row past
-  `page_size` meaning a next page exists.
-- Size limits: `device.json` 8 KB, token and config files 2 KB, sign-in and `url_path`
-  responses 48 KB, browse responses 1 MB.
+  clamped to 1–16 (default 8), and items without a title dropped.
+- Size limits: `device.json` 8 KB, token and config files 2 KB, read or written, sign-in
+  and `url_path` responses 48 KB, browse responses 1 MB.
 - Device-code sign-in, and the list picker's own sign-in gate: signed out, a catalog
   with browse lists and device-code sign-in asks for a code at once, while a list or a
-  search shows the sign-in screen.
+  search shows the sign-in screen. A catalog with one list opens it without the picker.
 - The browse lists, search and paging.
 - Single-file downloads: the optional `url_path` hop, then the file itself. The file
-  request follows at most 5 redirects, carries the manifest's headers only without
-  `url_path` and only to the starting origin, and needs a 2xx answer with a body. The
-  file lands at its sanitized name in the in-memory SD card, replacing a copy already
-  there only on success. Library's marker, for a book file, and then the sidecar are
-  written after it.
+  request follows at most 5 redirects, and needs a 2xx answer with a body. It carries the
+  manifest's headers only to the starting origin, and after `url_path` only when the
+  answer is a server path (`/files/1`), which is joined to the download request's origin;
+  a full URL gets none. The file lands at its sanitized name in the in-memory SD card,
+  replacing a copy already there only on success. Library's marker, for a book file, and
+  then the sidecar are written after it. A failed download returns `failure`, what the
+  reader shows after "Download failed": `HTTP <status>`, and for a refused `url_path`
+  request the `error` or `message` string of a JSON answer.
 - Library's marker, which the firmware creates whenever a plugin has put a book file on the
   card: `/.crosspoint/library.dirty` (`LIBRARY_MARKER` in `test/harness/firmware.mjs`),
-  empty, unless it is there already. A book file ends in `.epub`, `.txt`, `.md` or `.xtc`,
-  in any case, and no name along its path starts with `.` (`isLibraryBookFile`).
+  empty, unless it is there already. A book file ends in `.epub`, `.txt`, `.md`, `.xtc` or
+  `.xtch`, in any case. No name along its path starts with `.` or is `System Volume
+  Information` or `XTCache`, its first folder isn't `fonts`, `dictionaries`, `plugins`,
+  `sleep` or `sleep-overlay`, in any case, and it isn't `My Clippings.txt` or
+  `crash_report.txt` (`isLibraryBookFile`).
 
 It doesn't model XML browse, bundle downloads, the password grant or events, and refuses
-a manifest that uses the first three.
+a manifest that uses the first three. Of what lists can do beyond a title, a `url` and a
+`body`, such as `browse.lists_url`, notices, `requires` and compatibility filtering, and
+of item details, it models nothing.
 
 `reader.issues` lists placeholders left after rendering (the reader would send them
 literally), files and responses over their limits, JSON paths that resolve to nothing,
@@ -504,23 +534,39 @@ through every step, search included.
 
 ### Re-checking against newer firmware
 
-The pin moves by hand. To compare the pinned commit with a newer one:
+The pin moves by hand, from one CrossPoint release to a newer one. Users run releases, so
+the pin is always the commit a release tag points at, never a `develop` commit. To compare
+the pinned release with a newer one:
 
 ```bash
 git clone --recurse-submodules https://github.com/crosspoint-reader/crosspoint-reader.git /tmp/crosspoint
 cd /tmp/crosspoint
-git diff 83f9cc0 origin/develop -- \
+gh release list -R crosspoint-reader/crosspoint-reader   # the newest release, say 2.2.0
+git rev-parse '2.2.0^{commit}'                            # the commit to pin, not a tag object
+git diff 67cd59b 2.2.0 -- \
   src/activities/plugins/PluginCatalogActivity.cpp \
+  src/activities/plugins/PluginCatalogPaging.h \
   src/util/PluginHttp.cpp \
   src/util/StringUtils.cpp \
+  src/util/UrlUtils.cpp \
+  src/util/FirmwareIdentity.h \
   src/network/ProtectedPaths.h \
   src/network/CrossPointWebServer.cpp \
   src/network/HttpDownloader.cpp \
-  src/network/html/shared/PluginHost.js.inc \
+  src/network/html/js/plugin-host.js \
+  src/network/html/PluginsPage.html \
   lib/LibraryIndex/LibraryBuilder.cpp \
   src/activities/library/LibraryListActivity.cpp \
+  docs/sd-plugins.md \
+  docs/webserver-endpoints.md \
   freeink-sdk
 ```
+
+The two docs say in prose what changed for plugins; read their diff first. Then check the
+parts the plugin relies on: how a list pages (`PluginCatalogPaging.h`), the template
+variables and the download in `PluginCatalogActivity.cpp`, the endpoints the card calls in
+`CrossPointWebServer.cpp`, and the card's host, `js/plugin-host.js`, which the Plugins page
+loads.
 
 The two Library files decide when Library lists a book the plugin put on the card. The
 firmware marks Library's index stale by creating `/.crosspoint/library.dirty`
@@ -543,11 +589,13 @@ git -C freeink-sdk diff <old> <new> -- \
   libs/network/SecureNet/include/SecureHttpClient.h
 ```
 
-Carry any behaviour change over to `test/harness/`. Update `FIRMWARE_COMMIT` and the
-commits named in this section and in "Running in the simulator", and run `npm test`. A test
-fails if those sections and `FIRMWARE_COMMIT` name different commits.
+Carry any behaviour change over to `test/harness/`. Update `FIRMWARE_RELEASE`,
+`FIRMWARE_COMMIT`, the commits named in this section and in "Running in the simulator",
+and the table in `docs/updating-dev-dependencies.md`, and run `npm test`. A test fails if
+those places and `FIRMWARE_COMMIT` name different commits. If the plugin needs something
+only the new release has, the oldest firmware the README names moves too.
 
-Check, too, whether plugin requests verify TLS certificates. At the pinned commit they
+Check, too, whether plugin requests verify TLS certificates. At the pinned release they
 don't: plugin requests (`PluginHttp.cpp`), downloads (`HttpDownloader.cpp`) and the web
 server's fetch (`CrossPointWebServer.cpp`) all call `setInsecure()`. If a newer firmware
 verifies them, its certificate bundle needs the roots of all six sites' API hosts:
@@ -570,7 +618,7 @@ setup names.
 
 [crosspoint-simulator](https://github.com/crosspoint-reader/crosspoint-simulator) compiles
 the reader's firmware for your computer and shows the reader's screen in a window. The
-setup builds it from the firmware commit the `device.json` checker models, so the plugin
+setup builds it from the CrossPoint release the `device.json` checker models, so the plugin
 runs on the same firmware code it meets on a reader: its `device.json` screens on the
 simulated reader, and its card on the simulated reader's web UI. None of this is part of
 `npm test`.
@@ -589,8 +637,8 @@ fetches the pinned sources and builds the simulator in `~/.cache/litres-crosspoi
 or in `$LITRES_SIM_DIR` if you set it. The first run takes a few minutes. Later runs reuse
 what is already there, and only rebuild what changed. The setup uses:
 
-- the firmware at `83f9cc0583f9792817e6fb3f76277f8d12ac63e8` (`FIRMWARE_COMMIT`), with its
-  `freeink-sdk` submodule;
+- the firmware at `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50` (`FIRMWARE_COMMIT`), the
+  CrossPoint 2.1.0 release, with its `freeink-sdk` submodule;
 - the simulator at `a4397d28fad79066d598c16f7ab9c13d341710cc` (`SIMULATOR_COMMIT` in
   `dev/simulator/lib.mjs`);
 - PlatformIO 6.2.0 on Python 3.13, run through `uvx`, with its packages in the cache.
