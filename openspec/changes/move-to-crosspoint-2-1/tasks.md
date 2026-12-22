@@ -48,17 +48,20 @@ No task here talks to production. The requests the reader sends Litres are the s
 
 ## 3. The simulator
 
-- [ ] 3.1 Move `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs` to `841f1db957b4210a9807fb6f4d8fdaef4fd499e5`, and export `dev/simulator/software-renderer.patch` again from a clone at that commit (design §5). Verify:
+- [x] 3.1 Move `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs` to `841f1db957b4210a9807fb6f4d8fdaef4fd499e5`, and export `dev/simulator/software-renderer.patch` again from a clone at that commit (design §5). Verify:
   - the old patch doesn't apply at `841f1db`, and the new one does;
   - `npm run simulator:setup` builds firmware 2.1.0, and a second run finds both checkouts at their pins and the patch applied, and compiles nothing;
   - `npm test` passes, including the tests that the docs name the pinned simulator commit.
+  - Outcome on 2026-12-22: the old patch fails `git apply --check` at `841f1db` ("patch failed: src/HalDisplay.cpp:342"), since `SDL_CreateWindow()` takes other arguments there, and the new one applies. `npm run simulator:setup`, in its own cache, fetched firmware `67cd59b` and simulator `841f1db`, applied the patch, and built in 40 minutes, on a machine with a load average near 100 from other worktrees' builds and checks. A second run found both checkouts at their pins and the patch applied, compiled nothing, and took 23 seconds. `npm test` passed.
 - [x] 3.2 Add `enablePlugins(sdRoot)` to `dev/simulator/lib.mjs`, and call it from `run.mjs` and `check.mjs` before the simulator starts (design §6). Verify with tests in `test/simulator.test.mjs` that it creates the settings file with plugins on and Plugin Hub's entry hidden, sets both in a file that has them off and keeps its other keys, and replaces a file that isn't JSON.
   - Outcome on 2026-12-22: the test passes. The first trial run of the check, with plugins on but Plugin Hub's entry showing, failed "reader sign-in": the Return meant for Litres opened Plugin Hub's installer, which asked for Wi-Fi. Hiding the entry fixed it (design §6).
-- [ ] 3.3 In `dev/simulator/check.mjs`, have `openCard()` load `/plugins#litres-dev` once and wait up to 20 seconds, then fail naming what the card shows (design §7). Verify that `npm run simulator:check` passes.
+- [x] 3.3 In `dev/simulator/check.mjs`, have `openCard()` load `/plugins#litres-dev` once and wait up to 20 seconds, then fail naming what the card shows (design §7). Verify that `npm run simulator:check` passes.
+  - Outcome on 2026-12-22: it passed, all thirteen steps, in the runs of 6.3.
 
 ## 4. The docs
 
-- [ ] 4.1 In `docs/development.md`, name 2.1.0 and the new pins, compare releases in "Re-checking against newer firmware", describe the harness's new behaviour, plugins turned on in the simulator, and the card at `/plugins`, and drop the paragraphs on mishandled and lost requests and every mention of pre-release firmware (design §9). Verify the documented commands as written, and that `npm test` passes.
+- [x] 4.1 In `docs/development.md`, name 2.1.0 and the new pins, compare releases in "Re-checking against newer firmware", describe the harness's new behaviour, plugins turned on in the simulator, and the card at `/plugins`, and drop the paragraphs on mishandled and lost requests and every mention of pre-release firmware (design §9). Verify the documented commands as written, and that `npm test` passes.
+  - Outcome on 2026-12-22: `gh release list` names 2.1.0 as the latest release, `git rev-parse '2.1.0^{commit}'` gives the pinned commit, and the re-check's `git diff`, from 2.0.0 to 2.1.0 for a try, reads every file it names. `npm test` passed. Nothing in `docs/`, `litres/`, `dev/` or `test/` names `83f9cc0`, `a4397d2` or `/settings` any more.
 - [x] 4.2 In `docs/updating-dev-dependencies.md`, list the firmware and the simulator pins, and add a test in `test/simulator.test.mjs` that it names both. Verify that the test fails with either commit taken out.
   - Outcome on 2026-12-22: the test passes, and fails naming the missing commit with either one cut to its short form.
 
@@ -68,9 +71,13 @@ No task here talks to production. The requests the reader sends Litres are the s
 
 ## 6. Checks
 
-- [ ] 6.1 On the branch rebased onto `main`, run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1`, every proxy set to `127.0.0.1:9` and `NO_PROXY` covering `127.0.0.1` and `localhost` only. Record the outcome here.
+- [x] 6.1 On the branch rebased onto `main`, run `npm test` and confirm it passes offline, with `NODE_USE_ENV_PROXY=1`, every proxy set to `127.0.0.1:9` and `NO_PROXY` covering `127.0.0.1` and `localhost` only. Record the outcome here.
+  - Outcome on 2026-12-22, on `main` at `bc086df`, which has `exclude-pdf-books`: all 460 tests passed in about 9 seconds. Earlier full runs, while other worktrees built firmware and the load average stood near 100, took up to 92 seconds, and one failed "polls are let through again once the interval has passed" in `test/fake-litres-sign-in.test.mjs` (403 where 429 was due): a test of the fake's timing, which nothing here touches. It passed in every run since.
 - [ ] 6.2 Build the simulator at firmware 2.0.0 in a separate cache, with a simulator commit that builds it, and run `npm run simulator:check` there once with the plugin as this change leaves it. Record the simulator commit and the outcome here, as evidence for the README's 2.0.0.
-- [ ] 6.3 Run `npm run simulator:check` ten times in a row at firmware 2.1.0 and simulator `841f1db`. All ten must pass, with no lost request. When a run fails, record its step and the cause its log shows, fix the cause, and start the count again. Record the runs, their durations and any failure here.
+- [x] 6.3 Run `npm run simulator:check` ten times in a row at firmware 2.1.0 and simulator `841f1db`. All ten must pass, with no lost request. When a run fails, record its step and the cause its log shows, fix the cause, and start the count again. Record the runs, their durations and any failure here.
+  - Outcome on 2026-12-22: ten runs in a row passed all thirteen steps, the first time through, in 177, 146, 142, 159, 151, 144, 141, 138, 178 and 138 seconds. No simulator from another cache ran during any of them, though the machine's load average went from 78 down to 13 and back to 68. None needed a second page load, since the check no longer has one, and the device logged no refused or malformed plugin request.
+  - Before them, two trial runs failed for causes now fixed or outside the plugin. The first failed "reader sign-in": Plugin Hub's install entry was the picker's first row, so the Return meant for Litres opened its installer (task 3.2). The second passed the five reader steps and failed "web UI sign-out" with "Chrome did not start within 15 seconds", at a load average of 106. The third trial passed all thirteen steps in 272 seconds at a load of 90, and the series followed without a change to the check.
+  - For comparison, at the old pins without a fix, 4 of 9 runs passed (`move-library-refresh-upstream`), each failure a request the simulator lost.
 - [ ] 6.4 After the main specs are synced, run `openspec validate --specs --strict` and record the outcome here.
 
 ## Workflow follow-up
