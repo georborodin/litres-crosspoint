@@ -79,14 +79,17 @@ test('a base branch that moved on needs the version after its own', () => {
   assert.match(text(result), /0\.11\.1, 0\.12\.0 or 1\.0\.0/);
 });
 
-test('the README alone needs no new version, and nothing in the plugin\'s folder passes without reading the versions', () => {
+test('the READMEs alone need no new version, and nothing in the plugin\'s folder passes without reading the versions', () => {
   const unread = () => assert.fail('the versions should not be read');
-  for (const changed of [['litres.crosspoint-plugin/README.md'], [], ['docs/development.md']]) {
+  for (const changed of [['litres.crosspoint-plugin/README.md'], ['litres.crosspoint-plugin/README.ru.md'],
+    ['litres.crosspoint-plugin/README.md', 'litres.crosspoint-plugin/README.ru.md'], [], ['docs/development.md']]) {
     const result = pluginVersionVerdict({ changed, baseRef: 'main', versions: unread });
     assert.equal(result.ok, true, changed.join());
   }
   assert.equal(verdict(['litres.crosspoint-plugin/README.md', 'litres.crosspoint-plugin/plugin.js'], '0.10.0', '0.10.0').ok, false);
-  assert.deepEqual(countedFiles(['litres.crosspoint-plugin/README.md', 'litres.crosspoint-plugin/plugin.js', 'docs/x.md']), ['litres.crosspoint-plugin/plugin.js']);
+  // The Hub shows one DETAILS.md for each version, so that one counts.
+  assert.deepEqual(countedFiles(['litres.crosspoint-plugin/README.md', 'litres.crosspoint-plugin/plugin.js', 'litres.crosspoint-plugin/DETAILS.md', 'docs/x.md']),
+    ['litres.crosspoint-plugin/plugin.js', 'litres.crosspoint-plugin/DETAILS.md']);
 });
 
 test('a base version that isn\'t MAJOR.MINOR.PATCH fails, saying so', () => {
@@ -556,14 +559,14 @@ function ciSection() {
   return docs.slice(start, end < 0 ? undefined : end);
 }
 
-test('the continuous integration docs name each check, npm run ci, the OpenSpec version and the README exception', () => {
+test('the continuous integration docs name each check, npm run ci, the OpenSpec version and the exception for READMEs', () => {
   const section = ciSection();
   const flat = section.replace(/\s+/g, ' ');
   for (const check of ['plugin-version', 'tracked-paths', 'openspec']) assert.ok(section.includes(`**${check}**`), check);
   assert.match(section, /^npm run ci$/m);
   assert.ok(flat.includes('`npm run ci -- <check> ...`'));
   assert.ok(flat.includes('`--base <ref>`'));
-  assert.ok(flat.includes('under `litres.crosspoint-plugin/` other than its `README.md` needs the next version'));
+  assert.ok(flat.includes('under `litres.crosspoint-plugin/` other than its `README.md` and `README.ru.md` needs the next version'));
   for (const entry of TOP_LEVEL) assert.ok(section.includes('`' + entry + '`'), entry);
   assert.ok(flat.includes('add it to `TOP_LEVEL` in `dev/ci/tracked-paths.mjs`'));
   const pinned = pinnedVersion(read('.github/workflows/ci.yml'));

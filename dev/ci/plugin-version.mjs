@@ -1,15 +1,15 @@
 // The plugin version rule: a change to a file in the plugin's folder other
-// than its README needs the next version after the base's in manifest.json.
+// than its READMEs needs the next version after the base's in manifest.json.
 // See docs/development.md, "Plugin versions" and "Continuous integration".
 import { git } from './git.mjs';
 
 export const PLUGIN_DIR = 'litres.crosspoint-plugin/';
-export const README = 'litres.crosspoint-plugin/README.md';
+export const READMES = ['litres.crosspoint-plugin/README.md', 'litres.crosspoint-plugin/README.ru.md'];
 export const MANIFEST = 'litres.crosspoint-plugin/manifest.json';
 
 // The changed paths that need a new version.
 export function countedFiles(paths) {
-  return paths.filter((file) => file.startsWith(PLUGIN_DIR) && file !== README);
+  return paths.filter((file) => file.startsWith(PLUGIN_DIR) && !READMES.includes(file));
 }
 
 // MAJOR.MINOR.PATCH as three numbers, or null for any other form: digits
@@ -32,7 +32,7 @@ export function nextVersions(version) {
 export function pluginVersionVerdict({ changed, baseRef, versions }) {
   const files = countedFiles(changed);
   if (files.length === 0) {
-    return { ok: true, lines: [`No file under ${PLUGIN_DIR} other than ${README} changed since ${baseRef}.`] };
+    return { ok: true, lines: [`No file under ${PLUGIN_DIR} other than its READMEs changed since ${baseRef}.`] };
   }
   const { base, head } = versions();
   const listed = files.map((file) => '  ' + file);

@@ -1,5 +1,7 @@
 # Litres for CrossPoint
 
+[По-русски](README.ru.md)
+
 A plugin that connects a CrossPoint reader to your [Litres](https://www.litres.ru) account.
 
 This release shows your Litres books on the reader in three lists, and downloads the one
@@ -16,8 +18,8 @@ On the reader:
 
 1. On the home screen, open **Plugins**, then **Plugin Hub**. The first time, the reader
    offers to install the Hub itself: choose **Install**, then open **Plugin Hub** again.
-2. Open **Community Plugins**. The reader says that the CrossPoint developers haven't vetted
-   these plugins: choose **Continue**.
+2. The first time, the reader says that the CrossPoint developers haven't vetted these
+   community plugins: choose **Continue**.
 3. Select **Litres**, then **Install**. Litres is then under **Plugins** on the home screen,
    and its card is on the **Plugins** page of the CrossPoint web UI.
 
@@ -274,17 +276,6 @@ Sent books show in **Browse Files** right away, in the Litres folder, and in **L
 next time you open Library. If Library doesn't list one, choose **Refresh library** as
 [Downloading books](#downloading-books) describes.
 
-## Russian titles
-
-The reader's menus use a built-in font that has no Cyrillic letters, so Russian titles
-and file names show as boxes in the lists and in Browse Files. To see them, install
-an SD-card font that covers Cyrillic and choose it under **Settings → Reader → Font
-Family**. The font needs the 8, 10 and 12 pt sizes the menus use, besides the sizes you
-read in. CrossPoint's [font guide](https://github.com/crosspoint-reader/crosspoint-reader/blob/develop/docs/sd-card-fonts.md#non-latin-scripts-fallback-in-the-user-interface)
-explains how.
-
-The books themselves read fine with the reader's built-in fonts.
-
 ## Known gaps
 
 - The reader has no search. The web UI card searches all your books (see
@@ -300,7 +291,12 @@ The books themselves read fine with the reader's built-in fonts.
 Press **Sign out** on the Litres card in the web UI. This ends the session on Litres and
 signs out the reader as well. The reader itself has no sign-out.
 
-If Litres can't be reached at that moment, the plugin still forgets the session, and the
+The reader keeps the session in a file on the SD card, unencrypted: CrossPoint has no
+protected storage for plugins. Whoever has the card can use your Litres account with it. So
+can anyone on the same network while **File Transfer** is open on the reader, so open it only
+on a network you trust. Sign out before you lend, sell or give away the reader or its card.
+
+If Litres can't be reached when you sign out, the plugin still forgets the session, and the
 card warns you that the session may stay active on Litres. You can't end it from your
 Litres account: its list of devices may show the reader as an unknown device, but removing
 it there doesn't sign the reader out. The session ends by itself, as the next section

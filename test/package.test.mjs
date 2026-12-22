@@ -42,9 +42,26 @@ test('the manifest lists exactly the plugin\'s files', () => {
   }
 });
 
-// The README asks for CrossPoint 2.0.0, which reports these to the Hub.
-test('the manifest asks for CrossPoint\'s own plugin API', () => {
-  assert.deepEqual(manifest.compatibility, { firmware_family: ['crosspoint'], plugin_api_min: 1 });
+// The README asks for CrossPoint 2.0.0, which reports these to the Hub. Other
+// firmware that reports them can run the plugin too, so it names none.
+test('the manifest asks for the plugin API and the lists, on any firmware', () => {
+  assert.deepEqual(manifest.compatibility, { plugin_api_min: 1, requires: ['catalog.lists'] });
+});
+
+// What the Hub's catalog shows of DETAILS.md: headings, list items of one line,
+// paragraphs and bold text. It drops links and backticks, and refuses more
+// than 16 KB.
+test('DETAILS.md keeps to what Plugin Hub shows, in English and Russian', () => {
+  const details = readFileSync(path.join(PLUGIN_DIR, 'DETAILS.md'), 'utf8');
+  assert.ok(Buffer.byteLength(details) <= 16 * 1024, 'over 16 KB');
+  assert.doesNotMatch(details, /`|\]\(|<|^#{4}|^[ \t]+\S|^\d+\. |^[+>|]|^\* /m);
+  const [english, russian] = details.split(/^(?=# )/m);
+  assert.match(english, /^# Litres\n/);
+  assert.match(russian, /^# Литрес\n/);
+  const shape = (text) => text.split('\n').map((line) => /^(#+|-)? ?/.exec(line)[1] ?? (line ? 'text' : '')).join(' ').trim();
+  assert.equal(shape(russian), shape(english));
+  assert.match(english, /uses one of the book's downloads/);
+  assert.match(english, /Sign out .* before you give the reader or the SD card away/);
 });
 
 // The Hub shows these in its list, and before an install.
