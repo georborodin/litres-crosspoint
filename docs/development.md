@@ -1222,9 +1222,24 @@ the simulator or on a reader.
 
 The pull request check accepts only the next version after the base branch's: one part
 raised by one, and the parts after it set to 0. From 0.11.0, that's 0.11.1, 0.12.0 or
-1.0.0. A pull request that changes only the README in the plugin's folder keeps the version.
+1.0.0. A pull request that changes only the READMEs in the plugin's folder keeps the version.
+`DETAILS.md` counts as a change: Plugin Hub shows one for each version, and never updates it.
 A base branch without the plugin's manifest accepts any version: only the change that named
 the folder `litres.crosspoint-plugin/` had such a base.
+
+## The user guide
+
+Users read `README.md` in the plugin's folder, or `README.ru.md`, the same guide in Russian. A
+change to one goes into the other. `test/readme.test.mjs` fails when they have different
+headings, lists, files, links or names from the card, but it can't tell whether a sentence
+was translated.
+
+The Russian guide names the reader's menus as CrossPoint's Russian interface does, in
+`lib/I18n/translations/russian.yaml` of the firmware. The plugin's lists and its card are in
+English, so it gives those names in English, with a translation in brackets.
+
+`DETAILS.md` is what Plugin Hub shows before an install, in both languages. The Hub shows only
+headings, one-line list items, paragraphs and bold text, and refuses more than 16 KB.
 
 ## Continuous integration
 
@@ -1263,7 +1278,8 @@ npm run ci
 runs the three repository checks the workflow runs, and reports each one:
 
 - **plugin-version**: a change to any file under `litres.crosspoint-plugin/` other than its
-  `README.md` needs the next version in its `manifest.json`, as "Plugin versions" describes.
+  `README.md` and `README.ru.md` needs the next version in its `manifest.json`, as "Plugin
+  versions" describes.
   The check compares your branch's commits with `origin/main`: it counts the files your branch
   changed since it left `main`, and compares your version with `main`'s. Uncommitted edits
   don't count. `--base <ref>` compares with another branch or commit instead, such as
@@ -1356,8 +1372,12 @@ copies. Then, with the shipped `config.json`:
 5. Press **Sign out** on the card, and look at the devices again.
 6. Open Litres on the reader: it must ask you to sign in again.
 
+The Hub's [publishing guide](https://github.com/crosspoint-reader/crosspoint-plugin-hub/blob/main/docs/BUILD_AND_PUBLISH_EXTENSIONS.md)
+asks for a test with buttons and one by touch. If you have a reader with a touch screen, open
+the lists and download the book on it by touch.
+
 If the devices list shows something other than what the README's "Signing out" says, fix
-the README before releasing.
+both READMEs before releasing.
 
 ### Publishing
 
@@ -1373,12 +1393,19 @@ Once the gate has passed, and the commit that sets the version is on `main`:
    issues and pull requests, and the notes in `openspec/`. Look at them first. Look also
    whether the Hub's [catalog](https://raw.githubusercontent.com/crosspoint-reader/crosspoint-plugin-hub/main/catalog.json)
    has another plugin named `litres`: it lists neither of two plugins with one name.
-2. Publish the release on the commit the gate passed at, tagged with the version in the
-   plugin's manifest, with notes that say what's new for people who use the plugin:
+2. Make a ZIP of the plugin's folder at the commit the gate passed at, for people who copy it
+   to the SD card by hand. Then publish the release on that commit with the ZIP attached,
+   tagged with the version in the plugin's manifest, and with notes that say what's new for
+   people who use the plugin:
 
    ```bash
-   gh release create v1.0.0 --target <commit> --title 'Litres 1.0.0' --notes 'The first public release.'
+   git archive --format=zip --prefix=litres.crosspoint-plugin/ \
+     -o /tmp/litres-1.0.0.crosspoint-plugin.zip <commit>:litres.crosspoint-plugin
+   gh release create v1.0.0 /tmp/litres-1.0.0.crosspoint-plugin.zip --target <commit> \
+     --title 'Litres 1.0.0' --notes 'The first public release.'
    ```
+
+   Plugin Hub doesn't use the ZIP: it installs the files from the tag.
 3. Wait until the Hub's catalog has the version. Its workflow is scheduled every four hours
    but often runs later, so give it half a day. If the plugin doesn't show up, the log of
    the latest [Refresh Plugin Catalog](https://github.com/crosspoint-reader/crosspoint-plugin-hub/actions/workflows/refresh-catalog.yml)

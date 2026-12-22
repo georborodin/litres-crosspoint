@@ -5,6 +5,6 @@
   "description": "Download your Litres books to the reader.",
   "author": "georborodin",
   "version": "1.0.0",
-  "compatibility": { "firmware_family": ["crosspoint"], "plugin_api_min": 1 },
-  "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md"]
+  "compatibility": { "plugin_api_min": 1, "requires": ["catalog.lists"] },
+  "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md", "README.ru.md", "DETAILS.md"]
 }
