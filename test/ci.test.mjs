@@ -17,6 +17,7 @@ import {
   pinnedVersion,
 } from '../dev/ci/openspec.mjs';
 import { checkPluginVersion, countedFiles, nextVersions, parseVersion, pluginVersionVerdict } from '../dev/ci/plugin-version.mjs';
+import { runChecks } from '../dev/ci/run.mjs';
 import { MAX_NAMED, TOP_LEVEL, strayFiles, trackedPathsVerdict } from '../dev/ci/tracked-paths.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -361,3 +362,37 @@ test('the pinned version is read from the workflow\'s install step', () => {
   assert.throws(() => pinnedVersion('run: npm install --global @fission-ai/openspec\n'), /installs no @fission-ai\/openspec@<version>/);
 });
 
+// ---------------------------------------------------------------------------
+// npm run ci.
+
+test('every named check runs, and every failure is reported', async () => {
+  const out = [];
+  const ran = [];
+  const checks = {
+    first: () => (ran.push('first'), { ok: false, lines: ['first went wrong'] }),
+    second: () => (ran.push('second'), { ok: true, lines: ['fine'] }),
+    third: () => {
+      ran.push('third');
+      throw new Error('third threw');
+    },
+  };
+  const code = await runChecks([], {}, { checks, out: (line) => out.push(line) });
+  assert.equal(code, 1);
+  assert.deepEqual(ran, ['first', 'second', 'third']);
+  const log = out.join('\n');
+  assert.match(log, /^FAIL {2}first\n {6}first went wrong$/m);
+  assert.match(log, /^PASS {2}second$/m);
+  assert.match(log, /^FAIL {2}third\n {6}third threw$/m);
+  assert.match(log, /2 check\(s\) failed: first, third/);
+
+  ran.length = 0;
+  assert.equal(await runChecks(['second'], {}, { checks, out: () => {} }), 0);
+  assert.deepEqual(ran, ['second']);
+  assert.equal(await runChecks(['fourth'], {}, { checks, out: () => {} }), 2);
+});
+
+test('the checks get the options npm run ci passes', async () => {
+  let seen;
+  await runChecks(['one'], { base: 'HEAD^1' }, { checks: { one: (options) => ((seen = options), { ok: true, lines: [] }) }, out: () => {} });
+  assert.deepEqual(seen, { base: 'HEAD^1' });
+});
