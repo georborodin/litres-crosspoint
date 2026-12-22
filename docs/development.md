@@ -585,7 +585,7 @@ the setup picks the simulator's Linux build settings there.
 npm run simulator:setup
 ```
 
-fetches the pinned sources and builds the simulator in `~/.cache/litres-sd-plugin/simulator`,
+fetches the pinned sources and builds the simulator in `~/.cache/litres-crosspoint/simulator`,
 or in `$LITRES_SIM_DIR` if you set it. The first run takes a few minutes. Later runs reuse
 what is already there, and only rebuild what changed. The setup uses:
 
@@ -604,6 +604,18 @@ It leaves the firmware's tracked files as they are:
   (`SDL_VIDEODRIVER=dummy`) and still save screenshots.
 
 The setup owns its checkouts in the cache: moving a pin discards any edits made there.
+
+If you set up the simulator before the project was renamed to litres-crosspoint, its cache
+is in `~/.cache/litres-sd-plugin/simulator`, where the commands no longer look. Move it:
+
+```bash
+mkdir -p ~/.cache/litres-crosspoint && mv ~/.cache/litres-sd-plugin/simulator ~/.cache/litres-crosspoint/simulator
+```
+
+Then run `npm run simulator:setup` once. It keeps the checkouts and the simulated SD cards
+with their sessions, but builds the simulator again from scratch, since PlatformIO starts a
+build over when the project's paths change. To keep the old cache where it is, without the
+build, set `LITRES_SIM_DIR=$HOME/.cache/litres-sd-plugin/simulator` instead.
 
 ### Running it by hand
 
