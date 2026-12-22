@@ -382,6 +382,35 @@ test('with the pin at 2.1.0\'s commit, a run reports nothing past the pin and as
 });
 
 // ---------------------------------------------------------------------------
+// The docs.
+
+test('"Re-checking against newer firmware" opens with the watch: its issue, the pin\'s pull request, local and manual runs', () => {
+  const start = docs.indexOf(RECHECK);
+  const section = docs.slice(start, docs.indexOf('\n## ', start)).replace(/\s+/g, ' ');
+  const intro = section.slice(0, section.indexOf('```bash git clone'));
+  assert.ok(intro.includes('`.github/workflows/firmware-watch.yml`'));
+  assert.ok(intro.includes('pre-releases included, that is newer than every release the pinned commit contains and has commits the pin lacks'));
+  assert.ok(intro.includes(`\`${issueTitle('<version>')}\`, labelled \`${LABEL}\``));
+  assert.ok(intro.includes('The watch reads the pin from `FIRMWARE_COMMIT`, and the files from these diff commands'));
+  assert.ok(intro.includes('The pin moves by hand, from one CrossPoint release to a newer one, in a pull request that references the watch\'s issue.'));
+  assert.ok(intro.includes('the pin is always the commit a release tag points at'));
+  assert.ok(intro.includes('```bash npm run firmware-watch ```'));
+  assert.ok(intro.includes('**Actions** tab on GitHub, choose **Firmware watch**, then **Run workflow**'));
+  assert.ok(intro.includes('To turn the watch back on, choose **Enable workflow**'));
+  assert.match(section, /git diff [0-9a-f]{7} [\w.-]+ -- /, 'the diff compares the pin with a release\'s tag');
+  assert.ok(!section.includes('origin/develop'));
+});
+
+test('the continuous integration docs end with the watch, pointing to the re-check', () => {
+  const start = docs.indexOf('\n## Continuous integration\n');
+  const end = docs.indexOf('\n## ', start + 1);
+  const section = docs.slice(start, end < 0 ? undefined : end);
+  const last = section.slice(section.lastIndexOf('\n### ')).replace(/\s+/g, ' ');
+  assert.ok(last.startsWith(' ### The firmware watch '), last);
+  assert.ok(last.includes('never for a pull request') && last.includes('See "Re-checking against newer firmware".'));
+});
+
+// ---------------------------------------------------------------------------
 // The watch's workflow.
 
 const WATCH_RULES = { permissions: ['contents: read', 'issues: write'], triggers: ['schedule', 'workflow_dispatch'] };
