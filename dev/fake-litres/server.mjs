@@ -14,6 +14,9 @@ import { siteOf } from './sites.mjs';
 import { createState } from './state.mjs';
 
 export const BASE_PATH = '/foundation/api';
+// The project's name before it became litres-crosspoint, kept on purpose:
+// the generated books and the seeded session id derive from the seed, and the
+// docs, the tests and the simulator check rely on them.
 export const DEFAULT_SEED = 'litres-sd-plugin';
 
 // Each later change adds its endpoints as one more module here. A module's
