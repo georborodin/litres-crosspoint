@@ -22,7 +22,7 @@ Once Litres has confirmed the stored session, the card SHALL offer to show the u
 - **THEN** it offers no library until a check succeeds
 
 ### Requirement: Every text book
-Loading the library SHALL request Litres' "my books" list and its archive list, each filtered to text books, and follow each list's next page until there is none. The library SHALL hold the books of "my books" in that list's order, followed by the archived books in theirs, each book once.
+Loading the library SHALL request Litres' "my books" list, filtered to text books, and follow its next page until there is none. The library SHALL hold the books of "my books" in that list's order, each book once. It SHALL NOT request Litres' archive list, so a book the user moved to the archive isn't in the library.
 
 #### Scenario: More books than one page
 - **WHEN** the user owns more text books than one page holds
@@ -30,14 +30,14 @@ Loading the library SHALL request Litres' "my books" list and its archive list, 
 
 #### Scenario: Archived books
 - **WHEN** the user has moved text books to the archive on Litres
-- **THEN** they appear in the library after the other books, marked as archived
+- **THEN** they aren't in the library, and the card requests no archive list
 
 #### Scenario: Audiobooks left out
 - **WHEN** the user owns both text books and audiobooks
 - **THEN** only the text books appear in the library
 
 #### Scenario: No books
-- **WHEN** the user owns no text books
+- **WHEN** the user owns no text books outside the archive
 - **THEN** the card says the library is empty rather than showing an error
 
 ### Requirement: Pages of any size
@@ -223,7 +223,7 @@ Signing out on the card or changing the API address SHALL drop the loaded librar
 - **THEN** the library is no longer shown
 
 ### Requirement: Library explained in the README
-The plugin's README SHALL describe the library on the card: how to open it, that it lists every text book including archived ones, the search, the shelves and what each holds, the sort orders, the covers, progress and series on each row, the details and that they use no download, which books can't be sent and why, the mark for books on the reader, where sent books go, and that each send uses one of the book's downloads.
+The plugin's README SHALL describe the library on the card: how to open it, that it lists every text book except those the user moved to the archive on Litres, and that taking a book out of the archive brings it back, the search, the shelves and what each holds, the sort orders, the covers, progress and series on each row, the details and that they use no download, which books can't be sent and why, the mark for books on the reader, where sent books go, and that each send uses one of the book's downloads.
 
 #### Scenario: Reading the README
 - **WHEN** a user reads the plugin's README
@@ -232,6 +232,10 @@ The plugin's README SHALL describe the library on the card: how to open it, that
 #### Scenario: Covers without internet
 - **WHEN** a user reads the README's part on covers
 - **THEN** it says that the browser loads covers from Litres itself, so they show only when the browser has internet access, which it may not have on the reader's own hotspot
+
+#### Scenario: Archived books
+- **WHEN** a user reads the README's part on the card's library
+- **THEN** it says that books moved to the archive on Litres aren't listed, names no Archive shelf and no mark for archived books, and says that taking a book out of the archive brings it back
 
 ### Requirement: Cover on each row
 Each row SHALL show the book's cover as a small image, which the browser loads itself from the cover address Litres gives for the book, with no session and no referrer. A book without a cover address SHALL show no image, and so SHALL a row whose cover the browser can't load.
@@ -305,7 +309,7 @@ A book in a series SHALL show the series' name, with the book's number in the se
 - **THEN** its row shows none
 
 ### Requirement: Shelves
-The card SHALL offer five shelves, All, Reading now, Not started, Finished and Archive, each with the number of books it holds, and SHALL show All when the library loads. Choosing a shelf SHALL show only its books and SHALL send no request.
+The card SHALL offer four shelves, All, Reading now, Not started and Finished, each with the number of books it holds, and SHALL show All when the library loads. Choosing a shelf SHALL show only its books and SHALL send no request.
 
 #### Scenario: Library loads
 - **WHEN** the library has loaded
@@ -319,31 +323,35 @@ The card SHALL offer five shelves, All, Reading now, Not started, Finished and A
 - **WHEN** the user chooses a shelf that holds no books
 - **THEN** the card says the shelf has no books
 
+#### Scenario: No Archive shelf
+- **WHEN** the library has loaded
+- **THEN** no shelf is offered for the archive
+
 ### Requirement: What each shelf holds
-Archive SHALL hold the archived books. Reading now and Finished SHALL hold the other books in Litres' Reading now and Finished lists, which the reader shows under those names, and Not started SHALL hold every other book that isn't archived. A book that is in neither "my books" nor the archive SHALL be on no shelf, even when Litres lists it as being read or finished.
+Reading now and Finished SHALL hold the books of the library in Litres' Reading now and Finished lists, which the reader shows under those names, and Not started SHALL hold every other book of the library. A book that isn't in "my books" SHALL be on no shelf, even when Litres lists it as being read or finished: one the user moved to the archive, should Litres list it there, as well as one read through a subscription.
 
 #### Scenario: Reading now
-- **WHEN** a book that isn't archived is in Litres' Reading now list
+- **WHEN** a book in the library is in Litres' Reading now list
 - **THEN** it is on the Reading now shelf
 
 #### Scenario: Finished
-- **WHEN** a book that isn't archived is in Litres' Finished list
+- **WHEN** a book in the library is in Litres' Finished list
 - **THEN** it is on the Finished shelf
 
 #### Scenario: Not started
-- **WHEN** a book isn't archived and is in neither of Litres' Reading now and Finished lists
+- **WHEN** a book in the library is in neither of Litres' Reading now and Finished lists
 - **THEN** it is on the Not started shelf
 
 #### Scenario: Archived book the user has read
-- **WHEN** an archived book is in Litres' Reading now or Finished list
-- **THEN** it is on the Archive shelf and on no other but All
+- **WHEN** Litres' Reading now or Finished list holds a book the user moved to the archive, which "my books" leaves out
+- **THEN** the card shows it on no shelf, not even All
 
 #### Scenario: One shelf per book
 - **WHEN** the library has loaded
 - **THEN** each book is on All and on exactly one other shelf
 
 #### Scenario: Book outside the library
-- **WHEN** Litres lists a book as being read or finished that is in neither "my books" nor the archive, such as one read through a subscription
+- **WHEN** Litres lists a book as being read or finished that isn't in "my books", such as one read through a subscription
 - **THEN** the card doesn't show it on any shelf
 
 ### Requirement: Sorting
@@ -351,7 +359,7 @@ The card SHALL sort the shown books by Recently acquired, Recently read, Title o
 
 #### Scenario: Recently acquired
 - **WHEN** the books are sorted by Recently acquired
-- **THEN** they are in the library's order: "my books" in Litres' order, then the archive in its own
+- **THEN** they are in the library's order, "my books" in Litres' order
 
 #### Scenario: Recently read
 - **WHEN** the books are sorted by Recently read
