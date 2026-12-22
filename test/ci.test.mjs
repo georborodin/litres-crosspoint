@@ -9,11 +9,14 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 
 import {
+  LONG_REQUIREMENTS,
   changesToValidate,
   checkOpenSpec,
   installCommand,
+  isDeveloperSection,
   isLengthWarning,
   judgeReport,
+  openTasks,
   pinnedVersion,
 } from '../dev/ci/openspec.mjs';
 import { checkPluginVersion, countedFiles, nextVersions, parseVersion, pluginVersionVerdict } from '../dev/ci/plugin-version.mjs';
@@ -252,7 +255,7 @@ test('the changes validated are the active ones with delta specs', () => {
   assert.deepEqual(changesToValidate(path.join(dir, 'missing')), []);
 });
 
-test('only the length warning is let through; errors, other warnings and unexplained failures fail', () => {
+test('only the listed long requirements are let through; errors, other warnings and unexplained failures fail', () => {
   assert.equal(isLengthWarning({ level: 'WARNING', message: LONG }), true);
   assert.equal(isLengthWarning({ level: 'WARNING', message: `ADDED "Something": ${LONG}` }), true);
   assert.equal(isLengthWarning({ level: 'ERROR', message: LONG }), false);
@@ -266,18 +269,54 @@ test('only the length warning is let through; errors, other warnings and unexpla
       { id: 'fine', type: 'spec', valid: true, issues: [] },
     ],
   };
-  const { count, failed, long } = judgeReport(report);
+  const allow = (item, issue) => (item.id === 'long-only' && isLengthWarning(issue) ? 'let through' : null);
+  const { count, failed, notes } = judgeReport(report, allow);
   assert.equal(count, 6);
   assert.deepEqual(failed.map(({ item }) => item.id), ['no-scenario', 'error', 'unexplained']);
-  assert.deepEqual(long.map(({ item }) => item.id), ['long-only']);
+  assert.deepEqual(notes, ['let through']);
+  // Without an allowance, the long requirement fails too.
+  assert.deepEqual(judgeReport(report).failed.map(({ item }) => item.id), ['long-only', 'no-scenario', 'error', 'unexplained']);
 });
 
-// A repository with ci.yml's install step and one main spec, and an `exec`
-// that answers as the OpenSpec CLI would, from `answers` keyed by arguments.
+test('LONG_REQUIREMENTS names the six long requirements the specs had, each in a spec that has it', () => {
+  assert.deepEqual(LONG_REQUIREMENTS.map(({ spec, requirement }) => `${spec}: ${requirement}`), [
+    'fake-litres-api: Page-number paging on the book lists',
+    'fake-litres-api: Page-number errors',
+    'fake-litres-api: Art-type filter on the book lists',
+    'fake-litres-api: Art-type errors',
+    'simulator-check: Scripted device check',
+    'supported-firmware: Oldest supported firmware in the README',
+  ]);
+  for (const { spec, requirement } of LONG_REQUIREMENTS) {
+    assert.ok(read(`openspec/specs/${spec}/spec.md`).includes(`\n### Requirement: ${requirement}\n`), `${spec}: ${requirement}`);
+  }
+});
+
+test('open tasks are let through in an archived change only when they are all in a section for the developer', () => {
+  const tasks = (body) => `# Tasks\n\n## 1. Code\n\n- [x] 1.1 Done.\n${body}`;
+  assert.deepEqual(openTasks(tasks('\n## 7. For the developer\n\n- [ ] 7.1 On a reader.\n')), [{ task: '7.1', heading: '7. For the developer' }]);
+  assert.ok(isDeveloperSection('7. For the developer') && !isDeveloperSection('2. Workflow'));
+  const dir = openSpecRepo();
+  write(dir, 'openspec/changes/archive/2026-12-22-on-a-reader/tasks.md', tasks('\n## 7. For the developer\n\n- [ ] 7.1 On a reader.\n'));
+  write(dir, 'openspec/changes/archive/2026-12-22-forgotten/tasks.md', tasks('- [ ] 1.2 Forgotten.\n\n## 7. For the developer\n\n- [ ] 7.1 On a reader.\n'));
+  const open = (id, n) => ({ id, valid: false, issues: [{ level: 'ERROR', path: 'tasks.md', message: `${n} incomplete task${n > 1 ? 's' : ''} (1/${n + 1} completed)` }] });
+
+  const passing = checkOpenSpec({ cwd: dir, exec: fakeCli({ archived: [open('2026-12-22-on-a-reader', 1)] }).exec });
+  assert.equal(passing.ok, true, text(passing));
+  assert.match(text(passing), /left for the developer: change 2026-12-22-on-a-reader, task 7\.1/);
+
+  const failing = checkOpenSpec({ cwd: dir, exec: fakeCli({ archived: [open('2026-12-22-forgotten', 2)] }).exec });
+  assert.equal(failing.ok, false);
+  assert.match(text(failing), /change 2026-12-22-forgotten:\n {4}\[ERROR\] tasks\.md: 2 incomplete tasks/);
+});
+
+// A repository with ci.yml's install step and two main specs, each with a
+// requirement the CLI will call long: one LONG_REQUIREMENTS names, one not.
 function openSpecRepo(version = '1.14.1') {
   const dir = tempDir();
   write(dir, '.github/workflows/ci.yml', `      - run: npm install --global --ignore-scripts @fission-ai/openspec@${version}\n`);
   write(dir, 'openspec/specs/fake-litres-api/spec.md', '# fake\n\n## Requirements\n\n### Requirement: First\nx\n\n### Requirement: Page-number paging on the book lists\ny\n');
+  write(dir, 'openspec/specs/sign-in/spec.md', '# sign-in\n\n## Requirements\n\n### Requirement: A new and wordy one\nz\n');
   mkdirSync(path.join(dir, 'openspec/changes/add-ci/specs'), { recursive: true });
   mkdirSync(path.join(dir, 'openspec/changes/backlog'), { recursive: true });
   return dir;
@@ -312,26 +351,39 @@ test('the OpenSpec check runs the three kinds of validation, strict where it sho
   assert.match(text(result), /change add-ci: 1 valid/);
 });
 
-test('a long requirement alone passes, and is named', () => {
+test('a long requirement LONG_REQUIREMENTS names passes and is named; any other fails, saying how to fix it', () => {
   const dir = openSpecRepo();
-  const { exec } = fakeCli({
+  const listed = checkOpenSpec({ cwd: dir, exec: fakeCli({
     specs: [{ id: 'fake-litres-api', valid: false, issues: [{ level: 'WARNING', path: 'requirements[1]', message: LONG }] }],
-  });
-  const result = checkOpenSpec({ cwd: dir, exec });
-  assert.equal(result.ok, true, text(result));
-  assert.match(text(result), /allowed: spec fake-litres-api, "Page-number paging on the book lists": Requirement text is very long \(>500 characters\)/);
+  }).exec });
+  assert.equal(listed.ok, true, text(listed));
+  assert.match(text(listed), /allowed: spec fake-litres-api, "Page-number paging on the book lists": longer than 500 characters, and listed in LONG_REQUIREMENTS/);
+
+  const unlisted = checkOpenSpec({ cwd: dir, exec: fakeCli({
+    specs: [{ id: 'sign-in', valid: false, issues: [{ level: 'WARNING', path: 'requirements[0]', message: LONG }] }],
+  }).exec });
+  assert.equal(unlisted.ok, false);
+  assert.match(text(unlisted), /spec sign-in:\n {4}\[WARNING\] requirements\[0\]: "A new and wordy one": Requirement text is very long/);
+  assert.match(text(unlisted), /unless LONG_REQUIREMENTS in dev\/ci\/openspec\.mjs names it/);
+
+  // A change's new requirement is named in the CLI's message.
+  const change = checkOpenSpec({ cwd: dir, exec: fakeCli({
+    changes: { 'add-ci': { id: 'add-ci', valid: false, issues: [{ level: 'WARNING', path: 'specs/x', message: `ADDED "Another wordy one": ${LONG}` }] } },
+  }).exec });
+  assert.equal(change.ok, false);
+  assert.match(text(change), /"Another wordy one": ADDED "Another wordy one": Requirement text is very long/);
 });
 
-test('a requirement without a scenario and an archived change with an open task both fail, and both are named', () => {
+test('a requirement without a scenario and an archived change with a forgotten task both fail, and both are named', () => {
   const dir = openSpecRepo();
   const { exec } = fakeCli({
     specs: [{ id: 'sign-in', valid: false, issues: [{ level: 'WARNING', path: 'requirements[2].scenarios', message: 'Requirement must have at least one scenario' }] }],
-    archived: [{ id: '2026-10-22-page-reader-lists', valid: false, issues: [{ level: 'ERROR', path: 'tasks.md', message: '1 of 12 tasks not completed' }] }],
+    archived: [{ id: '2026-10-22-page-reader-lists', valid: false, issues: [{ level: 'ERROR', path: 'tasks.md', message: '1 incomplete task (11/12 completed)' }] }],
   });
   const result = checkOpenSpec({ cwd: dir, exec });
   assert.equal(result.ok, false);
   assert.match(text(result), /main specs: 1 of 1 invalid\n {2}spec sign-in:\n {4}\[WARNING\] requirements\[2\]\.scenarios: Requirement must have at least one scenario/);
-  assert.match(text(result), /archived changes: 1 of 1 invalid\n {2}change 2026-10-22-page-reader-lists:\n {4}\[ERROR\] tasks\.md: 1 of 12 tasks not completed/);
+  assert.match(text(result), /archived changes: 1 of 1 invalid\n {2}change 2026-10-22-page-reader-lists:\n {4}\[ERROR\] tasks\.md: 1 incomplete task \(11\/12 completed\)/);
 });
 
 test('a CLI that gives no report fails with what it printed', () => {
@@ -499,6 +551,9 @@ test('the continuous integration docs name each check, npm run ci, the OpenSpec 
   const pinned = pinnedVersion(read('.github/workflows/ci.yml'));
   assert.ok(flat.includes(`the workflow installs, ${pinned}`), 'the section names OpenSpec ' + pinned);
   assert.ok(section.includes(installCommand(pinned)));
+  // What the OpenSpec check lets through, and how.
+  assert.ok(flat.includes('a requirement longer than 500 characters that `LONG_REQUIREMENTS` in `dev/ci/openspec.mjs` names'));
+  assert.ok(flat.includes('when all of them sit under a heading such as `## 7. For the developer`'));
 });
 
 test('the continuous integration docs name the workflow\'s jobs, and say what stays local and why', () => {
