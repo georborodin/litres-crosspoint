@@ -145,10 +145,10 @@ test('production-only key paths below a list the fake returned empty are counted
 
 // --- Session file --------------------------------------------------------------
 
-test('the session file defaults to ~/.config/litres-sd-plugins/sid', () => {
+test('the session file defaults to ~/.config/litres-crosspoint/sid', () => {
   const home = tempDir();
-  fs.mkdirSync(path.join(home, '.config', 'litres-sd-plugins'), { recursive: true });
-  const file = writeSid(path.join(home, '.config', 'litres-sd-plugins'), 'default-sid');
+  fs.mkdirSync(path.join(home, '.config', 'litres-crosspoint'), { recursive: true });
+  const file = writeSid(path.join(home, '.config', 'litres-crosspoint'), 'default-sid');
   assert.equal(sidFilePath({ env: {}, home }), file);
   assert.equal(readSid(sidFilePath({ env: {}, home }), { repoRoot }), 'default-sid');
 });
