@@ -157,7 +157,7 @@ test('the seeded books are read, finished, archived or not started, with an audi
 
 // The reader's four lists for the default seed. Pinned, so a change to the
 // seeded data that moves a book in or out of them shows here.
-const READER_LISTS = {
+const FIRST_BOOKS = {
   '': ['Demons', 'A Hero of Our Time', 'The Idiot', 'War and Peace', 'Dead Souls', 'Eugene Onegin', 'Woe from Wit',
     'The Queen of Spades', 'Oblomov', 'Anna Karenina', 'The Seagull', 'The Captain\'s Daughter', 'Taras Bulba',
     'Notes from Underground', 'Crime and Punishment', 'The Overcoat'],
@@ -167,9 +167,9 @@ const READER_LISTS = {
   '/archive': ['What Is to Be Done?', 'Ward No. 6', 'A Nest of the Gentry', 'The Cherry Orchard', 'The Death of Ivan Ilyich'],
 };
 
-test('the reader\'s four lists hold the default seed\'s books, in order', async () => {
+test('the four lists hold the default seed\'s books, in order', async () => {
   await withFake(async (fake) => {
-    for (const [path, titles] of Object.entries(READER_LISTS)) {
+    for (const [path, titles] of Object.entries(FIRST_BOOKS)) {
       const res = await list(fake, path, '?art_groups=1&limit=16');
       assert.deepEqual(res.body.payload.data.map((b) => b.title), titles, path);
     }
@@ -207,6 +207,19 @@ test('each listed book gives its reading state, in agreement with Reading now an
     const again = new Map(createFakeLitres({ generatedBooks: 250 }).state.library.map((b) => [b.id, b]));
     const fields = (b) => [b.read_percent, b.is_finished, b.read_at, b.purchased_at, b.interacted_at];
     for (const book of books) assert.deepEqual(fields(again.get(book.id)), fields(book), book.title);
+  }, { generatedBooks: 250 });
+});
+
+test('an archived book is in no other list: not in my books, Reading now or Finished', async () => {
+  await withFake(async (fake) => {
+    const ids = async (path) => (await walk(fake, path, '?limit=100')).flatMap((p) => p.data.map((b) => b.id));
+    const archive = await ids('/archive');
+    assert.ok(archive.length > 20, archive.length + ' archived books');
+    for (const path of ['', '/in-progress', '/finished']) {
+      const listed = new Set(await ids(path));
+      assert.ok(listed.size > 0, path);
+      assert.deepEqual(archive.filter((id) => listed.has(id)), [], path);
+    }
   }, { generatedBooks: 250 });
 });
 
@@ -408,7 +421,8 @@ test('the generated books hold each kind the card can\'t send, EPUB books, audio
   assert.ok(sendable({ ...drm, is_drm: false }) && drm.is_drm === true);
   assert.ok(sendable({ ...noFile, release_file_id: 1 }) && noFile.release_file_id === null);
   assert.ok(sendable({ ...notOwn, my_art_status: 1 }) && notOwn.my_art_status === 0);
-  assert.ok(archived(notOwn) && notOwn.is_archived);
+  // All four are in "my books", the web UI card's library, not in the archive.
+  for (const book of [pdf, drm, noFile, notOwn]) assert.ok(!archived(book) && !book.is_archived, book.title);
   assert.ok(sendable({ ...epubBook, art_type: TEXT_BOOK }) && epubBook.art_type === EPUB_BOOK);
 
   // Then three the card can send: a book without a cover, a book whose cover
@@ -453,8 +467,7 @@ test('the generated books are invented volumes by the seeded authors, shaped lik
   assert.ok(generated.every((b) => authors.has(b.persons[0].full_name) && b.persons[0].role === 'author'));
   assert.ok(generated.every((b) => /(Volume|Том) \d+$/.test(b.title)), 'every title is a numbered volume');
   assert.ok(generated.some((b) => latin(b.title)) && generated.some((b) => /[а-яё]/i.test(b.title)));
-  // Archived ones follow the seeded books in the reader's Archive list, so
-  // they stay in English.
+  // Archived ones stay in English.
   assert.ok(generated.filter((b) => b.is_archived).every((b) => latin(b.title)));
   // Some file names run past the reader's 100 bytes.
   assert.ok(generated.some((b) => Buffer.byteLength(`${b.persons[0].full_name} - ${b.title}.epub`) > 100));
@@ -499,6 +512,24 @@ test('with 250 generated books, my books spans pages of 100 that hold every text
     const ids = pages.flatMap((p) => p.data.map((b) => b.id));
     assert.equal(new Set(ids).size, ids.length, 'no book is repeated');
     assert.deepEqual(ids, recent(fake.state).filter(isText).map((b) => b.id));
+  }, { generatedBooks: 250 });
+});
+
+test('the four kinds the card can\'t send are in my books, and the archive holds none of them', async () => {
+  await withFake(async (fake) => {
+    const books = async (path) => (await walk(fake, path, '?art_groups=1&limit=100')).flatMap((p) => p.data);
+    const cantSend = (b) => !((b.art_type === TEXT_BOOK || b.art_type === EPUB_BOOK) && !b.is_drm && b.release_file_id !== null &&
+      b.my_art_status === 1);
+    const kinds = (list) => [
+      list.some((b) => b.art_type === PDF_BOOK),
+      list.some((b) => b.is_drm === true),
+      list.some((b) => b.release_file_id === null),
+      list.some((b) => b.my_art_status === 0),
+    ];
+    assert.deepEqual(kinds(await books('')), [true, true, true, true]);
+    const archive = await books('/archive');
+    assert.ok(archive.length > 0);
+    assert.deepEqual(archive.filter(cantSend), []);
   }, { generatedBooks: 250 });
 });
 
