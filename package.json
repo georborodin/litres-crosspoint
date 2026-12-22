@@ -4,9 +4,6 @@
   "description": "Unofficial Litres plugin for CrossPoint OS",
   "license": "MIT",
   "type": "module",
-  "engines": {
-    "node": ">=22"
-  },
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\"",
     "fake": "node dev/fake-litres/cli.mjs",

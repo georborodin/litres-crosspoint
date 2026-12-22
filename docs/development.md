@@ -1,6 +1,6 @@
 # Development
 
-Everything here runs on Node 22 or newer with no packages to install.
+Everything here runs on any supported Node release, with no packages to install.
 
 ```bash
 npm test
@@ -1126,6 +1126,31 @@ raised by one, and the parts after it set to 0. From 0.10.0, that's 0.10.1, 0.11
 version.
 
 ## Continuous integration
+
+`.github/workflows/ci.yml` runs the checks on GitHub Actions for every pull request, on the
+result of merging it into its base branch, for every push to `main`, and when another
+workflow in this repository calls it. It needs no secrets and never contacts Litres. Its
+jobs:
+
+- **test**: `npm test`, on the Node release the runner ships, which its log shows first.
+  The project names no Node version, so the tests follow the runner when GitHub moves it
+  on. They run offline, as they do locally, behind a proxy at `127.0.0.1:9` that isn't
+  there: the fake answers on loopback, and a request to anywhere else fails.
+- **openspec**: installs the pinned OpenSpec CLI, and runs the OpenSpec check below.
+- **plugin-version**: on pull requests only, the plugin version check below, against the
+  base branch as it is now. Pushes to `main` and calls skip it, since the pull request
+  checked the change already.
+- **tracked-paths**: the tracked-paths check below.
+- **checks**: passes when every other job passed or was skipped, and fails when any failed
+  or was cancelled. It's the one job a ruleset needs to require.
+
+A new push to a pull request cancels the run for its previous commit, and every job stops
+after 10 minutes. While the repository is private, the checks show on each pull request
+without being required: requiring them needs a public repository, or GitHub Pro.
+
+Two checks stay local. The contract check needs your Litres session, and refuses to run
+when `CI` is set. The simulator check needs a native build, SDL2 and Chrome, and its key
+presses are timed.
 
 ### Running the checks locally
 
