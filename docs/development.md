@@ -176,8 +176,8 @@ await fake.close();
 
 - `seed`: the seeded data and session id.
 - `clients`: the OAuth clients, as `{client_id: [grant types]}`. It replaces the default,
-  which registers the plugin's client, the `client_id` in `litres/config.json`, with the
-  device-code grant. `PLUGIN_CLIENT_ID` from `dev/fake-litres/routes/oauth.mjs` holds it.
+  which registers the plugin's client, the `client_id` in the plugin's `config.json`, with
+  the device-code grant. `PLUGIN_CLIENT_ID` from `dev/fake-litres/routes/oauth.mjs` holds it.
 - `deviceInterval` and `deviceLifetime`: the device-code poll interval and code lifetime
   in seconds, 5 and 900 as in production. A second poll of a code within the interval
   gets 429, so a test that polls in a loop passes a small interval.
@@ -527,7 +527,7 @@ import { readFileSync } from 'node:fs';
 import { createReader } from './harness/device-json.mjs';
 
 const reader = createReader({
-  manifest: readFileSync('litres/device.json', 'utf8'),
+  manifest: readFileSync('litres.crosspoint-plugin/device.json', 'utf8'),
   sd,                                                        // holds the token and config files
   origins: { 'https://api.litres.ru': new URL(fake.baseUrl).origin },  // send production URLs to the fake
 });
@@ -712,10 +712,10 @@ npm run simulator
 ```
 
 opens the simulator in a window. Its SD card holds the plugin's current files from
-`litres/`, pointed at a fake API on `127.0.0.1:8787` that the command starts. The simulated
-reader's settings have **Settings → Connectivity → Plugins** on, which a fresh reader has
-off, and Plugin Hub's install entry hidden, so **Litres** is the first plugin listed. Each
-run sets both again and keeps the reader's other settings. `--port`
+`litres.crosspoint-plugin/`, pointed at a fake API on `127.0.0.1:8787` that the command
+starts. The simulated reader's settings have **Settings → Connectivity → Plugins** on, which
+a fresh reader has off, and Plugin Hub's install entry hidden, so **Litres** is the first
+plugin listed. Each run sets both again and keeps the reader's other settings. `--port`
 picks another port, and `--generated-books <n>` adds n generated books to the fake's
 library (see "The seeded library"), so the library on the card spans several pages. In the
 window:
@@ -747,7 +747,7 @@ then uses the port after it.
 The fake's SD card is `sd/fake/fs_` in the cache. Books downloaded on the reader and books
 sent from the card both land in `sd/fake/fs_/Litres`. A sign-in survives restarts, because the command hands the stored
 session to each new fake. Each run reinstalls the plugin's files, so an edit under
-`litres/` shows up the next time you start the simulator.
+`litres.crosspoint-plugin/` shows up the next time you start the simulator.
 
 The site chosen on the card survives restarts too, the way it survives a plugin update.
 Each run installs `config.json` with litres.ru, and leaves the site the card keeps in
@@ -760,8 +760,8 @@ opened again, and the card then puts the chosen site back and says so.
 npm run simulator -- --production
 ```
 
-signs in with the plugin's own OAuth client, the one in `litres/config.json`. To try a
-test client Litres gave you instead, pass `--client-id <id>` or set `LITRES_CLIENT_ID`.
+signs in with the plugin's own OAuth client, the one in its `config.json`. To try a test
+client Litres gave you instead, pass `--client-id <id>` or set `LITRES_CLIENT_ID`.
 That id goes only into the production SD card's `config.json` in the cache, never into
 the repository. Sign in as above, approving the code on Litres from your phone. Opening
 the lists and loading the library on the card cost nothing, but each book you select on
@@ -836,7 +836,7 @@ book at its root, and Library's index in `sd/fs_/.crosspoint`. The check exits w
   lists, Library before downloads, reader download, Library after the download, and the
   reader opening to the lists, all with `Client-Host: www.litres.ru`. Plugin identity then
   looks at the reader's requests alone, with no cover among them.
-- `--plugin <dir>` checks another copy of the plugin's files instead of `litres/`.
+- `--plugin <dir>` checks another copy of the plugin's files instead of the repository's.
 - `$CHROME` points at the browser when it isn't in the usual place.
 - The check's web UI uses port 18080, so an interactive simulator on 8080 can keep running.
   Set `CROSSPOINT_SIM_HTTP_PORT` to use another port.
@@ -934,7 +934,7 @@ to the fake:
 | `arts.files.link.signed-out` | the reader's file-link request for the first book in each server's Recent list, without `Session-Id` |
 | `arts.files.link` | the reader's file-link request for one of your books, with your session, then the file; only when you name it (see below) |
 | `auth.logout.signed-out` | `POST /auth/logout` without `Session-Id` |
-| `oauth.authorize-device` | `POST /oauth/authorize-device` with the plugin's `client_id` from `litres/config.json`, the reader's device-code request; the code it gets expires unused |
+| `oauth.authorize-device` | `POST /oauth/authorize-device` with the plugin's `client_id` from its `config.json`, the reader's device-code request; the code it gets expires unused |
 | `oauth.authorize-device.unknown-client` | `POST /oauth/authorize-device` with `client_id=1`, a client neither server registers |
 | `oauth.token.unknown-client` | `POST /oauth/token`, a poll with the same `client_id=1` and a new made-up device code, which fails on a site that doesn't know the plugin's app id (see below) |
 | `domains` | `GET /domains` without `Session-Id`, the list of Litres' sites, which must hold each site the plugin offers |
@@ -954,8 +954,8 @@ books. The link request itself goes without a session, so no download is counted
 your Recent list is empty, the request is reported as not compared, and doesn't fail the
 run.
 
-The reader's requests are the ones `litres/device.json` sends for pages 1 and 2, and a test
-keeps them so. They ask for books in Litres' own format and EPUB books,
+The reader's requests are the ones the plugin's `device.json` sends for pages 1 and 2, and a
+test keeps them so. They ask for books in Litres' own format and EPUB books,
 `art_types=0&art_types=24`. A list's page 2 holds the books after the first 16. When one of
 your lists holds 16 books of those types or fewer, its page 2 is empty in production, and the
 fake's books there are counted as not compared. The fake's Reading now and Finished hold
@@ -966,8 +966,8 @@ Neither the reader nor the card asks for Litres' archive list, so the check does
 the lists by page number, and so does the fake. When production answers it with 200
 instead, Litres ignores page numbers again, and on the reader every page of a list shows
 its first books. Until Litres pages by page number again, point the reader's three lists in
-`litres/device.json` back at `?art_types=0&art_types=24&limit=16`, which shows each list's
-first 16 books with no next page.
+the plugin's `device.json` back at `?art_types=0&art_types=24&limit=16`, which shows each
+list's first 16 books with no next page.
 
 `users.me.arts.unknown-art-type` asks for an art type that doesn't exist, `maybe`. A host
 that takes `art_types`, the filter the reader's lists use to leave PDF books out, refuses
@@ -976,8 +976,8 @@ ignores `art_types`, and the reader there lists every type of book, audiobooks a
 books included, none of which it can download. The reader's own list requests can't show
 it, because a list of every type has the same shape as a list of two. Until production
 takes `art_types` again, put `art_groups=1` back in place of `art_types=0&art_types=24` in
-the three list URLs in `litres/device.json`, which lists text books again, PDF books among
-them. The reader has one URL per list for every site, so each of the six API hosts has to
+the three list URLs in the plugin's `device.json`, which lists text books again, PDF books
+among them. The reader has one URL per list for every site, so each of the six API hosts has to
 take `art_types`. Check each in turn (see "A Litres site"):
 
 ```bash
@@ -1194,8 +1194,8 @@ npm run contract-check -- --site litres.pl --target http://127.0.0.1:8787/founda
 
 ## Plugin versions
 
-`version` in `litres/manifest.json` is what a reader sees when the Plugin Store offers an
-update, so it says what the update asks of them. Every change that ships to readers raises
+`version` in `litres.crosspoint-plugin/manifest.json` is what a reader sees when Plugin Hub
+offers an update, so it says what the update asks of them. Every change that ships to readers raises
 one part of it, the highest that applies:
 
 - **MAJOR** when a reader has to act after updating, or loses something the previous
@@ -1208,8 +1208,8 @@ one part of it, the highest that applies:
 - **PATCH** for everything else: fixes and wording, with the same features and the same
   files on the card. A fix for a download error takes 1.4.2 to 1.4.3.
 
-Choosing the Litres site again is the line for settings: an update already resets the
-others, and only the site comes back.
+Choosing the Litres site again is the line for settings: an update on the reader already
+resets the others, and only the site comes back.
 
 Until the first public release, the version stays below 1.0.0, and a change that would
 raise MAJOR raises MINOR instead: the file name change above takes 0.11.0 to 0.12.0. The
@@ -1222,8 +1222,9 @@ the simulator or on a reader.
 
 The pull request check accepts only the next version after the base branch's: one part
 raised by one, and the parts after it set to 0. From 0.11.0, that's 0.11.1, 0.12.0 or
-1.0.0. A pull request that changes only `litres/README.md` under `litres/` keeps the
-version.
+1.0.0. A pull request that changes only the README in the plugin's folder keeps the version.
+A base branch without the plugin's manifest accepts any version: only the change that named
+the folder `litres.crosspoint-plugin/` had such a base.
 
 ## Continuous integration
 
@@ -1261,16 +1262,16 @@ npm run ci
 
 runs the three repository checks the workflow runs, and reports each one:
 
-- **plugin-version**: a change to any file under `litres/` other than `litres/README.md`
-  needs the next version in `litres/manifest.json`, as "Plugin versions" describes. The
-  check compares your branch's commits with `origin/main`: it counts the files your branch
+- **plugin-version**: a change to any file under `litres.crosspoint-plugin/` other than its
+  `README.md` needs the next version in its `manifest.json`, as "Plugin versions" describes.
+  The check compares your branch's commits with `origin/main`: it counts the files your branch
   changed since it left `main`, and compares your version with `main`'s. Uncommitted edits
   don't count. `--base <ref>` compares with another branch or commit instead, such as
   the branch a stacked pull request targets:
   `npm run ci -- plugin-version --base origin/<that branch>`.
 - **tracked-paths**: every tracked file sits under one of the project's top-level entries:
-  `.claude`, `.github`, `dev`, `docs`, `litres`, `openspec`, `test`, `LICENSE`, `README.md`,
-  `catalog.json` and `package.json`. To add an entry, add it to `TOP_LEVEL` in
+  `.claude`, `.github`, `dev`, `docs`, `litres.crosspoint-plugin`, `openspec`, `test`,
+  `LICENSE`, `README.md` and `package.json`. To add an entry, add it to `TOP_LEVEL` in
   `dev/ci/tracked-paths.mjs` in the same pull request.
 - **openspec**: `openspec validate` on the main specs and on each change in
   `openspec/changes/` that has delta specs, in strict mode, and on the archived changes.
@@ -1304,18 +1305,26 @@ against newer firmware".
 
 ## Releasing
 
-A release is a version of `litres/` that users install from the Plugin Store. The store
-reads `catalog.json` at the repository root: a catalog in the format of sd-plugins'
-[`CATALOG.md`](https://github.com/itsthisjustin/sd-plugins/blob/main/CATALOG.md), with one
-entry, whose `base` is `litres/` at the release's tag, `v<version>`. So users get the
-tag's files, never work in progress on `main`. `test/catalog.test.mjs` holds the entry's
-title, description, author and version equal to `litres/manifest.json`'s, its `files` to
-the files in `litres/`, and its `base` to the tag of the manifest's version.
+A release is a version of the plugin that users install from CrossPoint's
+[Plugin Hub](https://github.com/crosspoint-reader/crosspoint-plugin-hub). Nobody has to add
+Litres to the Hub: every few hours a workflow there looks for plugins on GitHub, following
+the Hub's [contract](https://github.com/crosspoint-reader/crosspoint-plugin-hub/blob/main/PLUGIN_HUB_CONTRACT.md),
+and lists each one whose repository:
+
+- is public and has the topic `crosspoint-plugin`;
+- has a latest GitHub release that is neither a draft nor a pre-release, tagged with the
+  version in the plugin's manifest, such as `v1.0.0`;
+- has exactly one top-level folder named `<name>.crosspoint-plugin` at that tag, whose
+  `manifest.json` has the same `name`.
+
+Users get the files the manifest's `files` lists, from the release's tag, never work in
+progress on `main`. `test/package.test.mjs` holds the repository to the folder, the name and
+the list of files. On the reader the plugin's folder is `litres`, after the name.
 
 ### The release gate
 
-Tag a version only once each of these has passed at the commit that sets it, and record
-each outcome in the change that releases it:
+Release a version only once each of these has passed at the commit that sets it, and
+record each outcome in the change that releases it:
 
 | Check | Who runs it | What it costs |
 |---|---|---|
@@ -1334,10 +1343,10 @@ NODE_USE_ENV_PROXY=1 HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:
   NO_PROXY=127.0.0.1,localhost npm test
 ```
 
-**On a real reader.** The store can't install a version before its tag exists, so copy the
-files of `litres/` into `/.crosspoint/plugins/litres/` on the reader's SD card yourself,
-with a card reader or through the web UI's Files page, replacing any older copies. Then,
-with the shipped `config.json`:
+**On a real reader.** Plugin Hub can't install a version before it is released, so copy the
+files of `litres.crosspoint-plugin/` into `/.crosspoint/plugins/litres/` on the reader's SD
+card yourself, with a card reader or through the web UI's Files page, replacing any older
+copies. Then, with the shipped `config.json`:
 
 1. Open Litres on the reader. Scan the QR code with your phone, note where `lit.to/connect`
    leads, and approve the code on Litres.
@@ -1348,34 +1357,45 @@ with the shipped `config.json`:
 6. Open Litres on the reader: it must ask you to sign in again.
 
 If the devices list shows something other than what the README's "Signing out" says, fix
-the README before tagging.
+the README before releasing.
 
 ### Publishing
 
-Once the gate has passed:
+Once the gate has passed, and the commit that sets the version is on `main`:
 
-1. Once only: make `georborodin/litres-crosspoint` public. Until then its raw addresses
-   answer 404, and the store can install nothing from it.
-2. Tag the release commit with the version in `litres/manifest.json`, and push the tag, as
-   soon as the commit is on `main`: until then, `main`'s catalog points at a tag that
-   doesn't exist.
+1. Once only: make the repository public, then give it the Hub's topic:
 
    ```bash
-   git tag v1.0.0 && git push origin v1.0.0
+   gh repo edit georborodin/litres-crosspoint --add-topic crosspoint-plugin
    ```
-3. On a real reader, add
-   `https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json` as a
-   store in the Plugin Store and install Litres. Check that the installed files equal the
-   tag's, and sign in once.
-4. Copy the entry into the `plugins` of `catalog.json` in
-   [itsthisjustin/sd-plugins](https://github.com/itsthisjustin/sd-plugins), keeping the
-   array in alphabetical order by `name`, run that repository's `npm test`, and open a pull
-   request. For 1.0.0 this waits until the developer decides to.
+
+   Going public shows the whole history: every commit with its author's email address, the
+   issues and pull requests, and the notes in `openspec/`. Look at them first. Look also
+   whether the Hub's [catalog](https://raw.githubusercontent.com/crosspoint-reader/crosspoint-plugin-hub/main/catalog.json)
+   has another plugin named `litres`: it lists neither of two plugins with one name.
+2. Publish the release on the commit the gate passed at, tagged with the version in the
+   plugin's manifest, with notes that say what's new for people who use the plugin:
+
+   ```bash
+   gh release create v1.0.0 --target <commit> --title 'Litres 1.0.0' --notes 'The first public release.'
+   ```
+3. Wait until the Hub's catalog has the version. Its workflow is scheduled every four hours
+   but often runs later, so give it half a day. If the plugin doesn't show up, the log of
+   the latest [Refresh Plugin Catalog](https://github.com/crosspoint-reader/crosspoint-plugin-hub/actions/workflows/refresh-catalog.yml)
+   run says why it was skipped.
+4. On a real reader, install Litres from Plugin Hub. Check that the installed files equal
+   the tag's, and sign in once.
+
+Never move a published tag or change what it holds: a reader that has the version isn't
+offered it again. Publish a fix as the next version.
 
 ### A later release
 
-Bump the version in `litres/manifest.json`, and in `catalog.json` the entry's `version` and
-the tag in its `base`; `npm test` fails until the three agree. Run the release gate, then
-steps 2 to 4 of publishing. The pull request to sd-plugins then changes the entry's
-`version` and `base`. The store offers the update to everyone who installed Litres, since
-the catalog's version is newer than their manifest's.
+Raise the version in the plugin's `manifest.json`, as "Plugin versions" describes, run the
+release gate, then steps 2 to 4 of publishing. Plugin Hub offers the update to everyone who
+has an older version.
+
+An update from Plugin Hub's card in the web UI keeps the reader's `config.json`, while one on
+the reader replaces it. So a new default in `config.json`, such as another `client_id`,
+doesn't reach everyone by itself: have `plugin.js` write it to the installed file, as it does
+with the Litres site.

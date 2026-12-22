@@ -247,7 +247,7 @@ test('the registry covers the requests the plugin relies on', () => {
   assert.equal(device.body, 'client_id=1');
   assert.deepEqual(device.headers, { 'Content-Type': 'application/x-www-form-urlencoded' });
   // The reader's own request, with the client_id the plugin ships.
-  const config = JSON.parse(readFileSync(path.join(repoRoot, 'litres/config.json'), 'utf8'));
+  const config = JSON.parse(readFileSync(path.join(repoRoot, 'litres.crosspoint-plugin/config.json'), 'utf8'));
   const plugin = REQUESTS.find((r) => r.name === 'oauth.authorize-device');
   assert.equal(plugin.body, 'client_id=' + config.client_id);
   assert.deepEqual(plugin.headers, { 'Content-Type': 'application/x-www-form-urlencoded' });
@@ -862,8 +862,8 @@ test('a production Recent list without covers leaves arts.cover not compared, an
 // --- The sites the plugin offers --------------------------------------------------------
 
 test('the check\'s sites are the ones the card offers, with the same API addresses', () => {
-  // The list, as litres/plugin.js declares it.
-  const list = /const SITES = (\[[\s\S]*?\]);/.exec(readFileSync(path.join(repoRoot, 'litres/plugin.js'), 'utf8'))[1];
+  // The list, as plugin.js declares it.
+  const list = /const SITES = (\[[\s\S]*?\]);/.exec(readFileSync(path.join(repoRoot, 'litres.crosspoint-plugin/plugin.js'), 'utf8'))[1];
   const offered = new Function('return ' + list)();
   assert.equal(offered.length, 6);
   assert.deepEqual(Object.entries(SITES), offered.map(([host, , api]) => [host, api]));
@@ -990,8 +990,8 @@ function bodiesOf(fake) {
 }
 
 test('the check\'s identity is the card\'s', () => {
-  // IDENTITY, as litres/plugin.js declares it.
-  const declared = /const IDENTITY = (\{[^}]*\});/.exec(readFileSync(path.join(repoRoot, 'litres/plugin.js'), 'utf8'))[1];
+  // IDENTITY, as plugin.js declares it.
+  const declared = /const IDENTITY = (\{[^}]*\});/.exec(readFileSync(path.join(repoRoot, 'litres.crosspoint-plugin/plugin.js'), 'utf8'))[1];
   assert.deepEqual(IDENTITY, new Function('return ' + declared)());
 });
 
@@ -1080,7 +1080,7 @@ const READER_LISTS = {
 const registered = (name) => REQUESTS.find((r) => r.name === name).path;
 
 test('the reader\'s list requests are the ones device.json sends for pages 1 and 2', () => {
-  const { manifest } = parseManifest(readFileSync(path.join(repoRoot, 'litres/device.json'), 'utf8'));
+  const { manifest } = parseManifest(readFileSync(path.join(repoRoot, 'litres.crosspoint-plugin/device.json'), 'utf8'));
   assert.deepEqual(manifest.browse.lists.map((list) => list.title), Object.keys(READER_LISTS));
   for (const list of manifest.browse.lists) {
     // The firmware's request for a page of the list, without the API address.

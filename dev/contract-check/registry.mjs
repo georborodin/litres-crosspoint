@@ -37,10 +37,10 @@ import { PLUGIN_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
 // A copy of what the plugin tells Litres it is, on every API request
-// (litres/plugin.js, IDENTITY), which a test keeps in step with the card.
+// (plugin.js, IDENTITY), which a test keeps in step with the card.
 export const IDENTITY = { 'App-Id': '196', 'Device-Type': 'CROSSPOINT' };
 
-// A page of one of the reader's book lists (litres/device.json, browse.url
+// A page of one of the reader's book lists (device.json, browse.url
 // and browse.lists), as the reader asks for it: books in Litres' own format
 // and EPUB books, 16 a page, and one more, which tells whether the next page
 // exists.
@@ -59,15 +59,15 @@ const list = (name, path) => [
 const RECENT = readerPage('/users/me/arts', 1);
 const fileLink = (book) => `/arts/files/${book.release_file_id}/link?extension=epub`;
 
-// The web UI card's library pages (litres/plugin.js): "my books" at the card's
-// page size, and the `after` cursor it takes from a page's next_page.
+// The web UI card's library pages (plugin.js): "my books" at the card's page
+// size, and the `after` cursor it takes from a page's next_page.
 const LIBRARY = '/users/me/arts?art_groups=1&limit=100';
 function nextCursor(payload) {
   const link = payload.pagination && payload.pagination.next_page;
   return typeof link === 'string' ? new URL(link, 'https://cursor.invalid').searchParams.get('after') : null;
 }
 
-// A copy of the web UI card's cover address (litres/plugin.js, COVER_HOSTS
+// A copy of the web UI card's cover address (plugin.js, COVER_HOSTS
 // and coverAddress), which a test keeps in step with the card. Every site's
 // cover paths are served by Litres' cover host, and any other API address
 // serves its own. A cover path becomes the 100 px WebP the card shows.
@@ -101,7 +101,7 @@ export function coverAddress(coverUrl, api) {
 // The first book in a list whose cover the card shows.
 const withCover = (payload) => payload.data.find((book) => coverAddress(book && book.cover_url, 'https://api.invalid'));
 
-// A copy of the Litres sites the web UI card offers (litres/plugin.js,
+// A copy of the Litres sites the web UI card offers (plugin.js,
 // SITES), which a test keeps in step with the card: each site's host, as
 // Litres expects it in Client-Host, and the site's API address on production.
 export const SITES = {
@@ -203,7 +203,7 @@ export const REQUESTS = [
     session: false,
     sideEffects: false,
   },
-  // The reader's file-link request (litres/device.json, download.url) for a
+  // The reader's file-link request (device.json, download.url) for a
   // file id beyond any production has, and without a session, so it can't
   // count a download even if the id exists.
   {
@@ -239,7 +239,7 @@ export const REQUESTS = [
     sideEffects: true,
   },
   { name: 'auth.logout.signed-out', method: 'POST', path: '/auth/logout', session: false, sideEffects: false },
-  // The reader's device-code request (litres/device.json, auth.request) with
+  // The reader's device-code request (device.json, auth.request) with
   // the plugin's client_id. The code it gets is tied to no account until
   // someone approves it, and expires unused, as when a reader opens signed out.
   {

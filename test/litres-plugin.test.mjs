@@ -1,4 +1,4 @@
-// litres/plugin.js, the card in the CrossPoint web UI, run in the harness
+// The plugin's plugin.js, the card in the CrossPoint web UI, run in the harness
 // against the fake API.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,9 +12,9 @@ import { createReader } from './harness/device-json.mjs';
 import { loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
-const PLUGIN = new URL('../litres/plugin.js', import.meta.url);
-const MANIFEST = readFileSync(new URL('../litres/device.json', import.meta.url), 'utf8');
-const SHIPPED_CONFIG = readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8');
+const PLUGIN = new URL('../litres.crosspoint-plugin/plugin.js', import.meta.url);
+const MANIFEST = readFileSync(new URL('../litres.crosspoint-plugin/device.json', import.meta.url), 'utf8');
+const SHIPPED_CONFIG = readFileSync(new URL('../litres.crosspoint-plugin/config.json', import.meta.url), 'utf8');
 const PLUGIN_DIR = '/.crosspoint/plugins/litres';
 const CONFIG_FILE = PLUGIN_DIR + '/config.json';
 const SESSION_FILE = '/.crosspoint/litres-session.json';

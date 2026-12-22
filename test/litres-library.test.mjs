@@ -1,4 +1,4 @@
-// The library on litres/plugin.js's card in the CrossPoint web UI: loading
+// The library on plugin.js's card in the CrossPoint web UI: loading
 // every text book, which books can be sent, marks for books on the reader,
 // search and sending, run in the harness against the fake API.
 import assert from 'node:assert/strict';
@@ -17,8 +17,8 @@ import { LIBRARY_MARKER } from './harness/firmware.mjs';
 import { fireEvent, loadPlugin } from './harness/sandbox.mjs';
 import { createSdCard } from './harness/sdcard.mjs';
 
-const PLUGIN = new URL('../litres/plugin.js', import.meta.url);
-const MANIFEST = readFileSync(new URL('../litres/device.json', import.meta.url), 'utf8');
+const PLUGIN = new URL('../litres.crosspoint-plugin/plugin.js', import.meta.url);
+const MANIFEST = readFileSync(new URL('../litres.crosspoint-plugin/device.json', import.meta.url), 'utf8');
 const DEVICE = JSON.parse(MANIFEST);
 const PLUGIN_DIR = '/.crosspoint/plugins/litres';
 const CONFIG_FILE = PLUGIN_DIR + '/config.json';
