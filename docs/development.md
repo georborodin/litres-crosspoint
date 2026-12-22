@@ -749,7 +749,8 @@ npm run simulator:check
 runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it
 starts. It presses the keys itself and drives the plugin's card in headless Chrome, which
 it opens on the Plugins page at `/plugins#litres-dev`, so the card shows its API address.
-The check takes about two and a half minutes, and goes through sign-in on
+It loads the page once, and a card that doesn't show the fake's address within 20 seconds
+fails the step. The check takes about two and a half minutes, and goes through sign-in on
 both sides, the four lists and Recent's second page, a download, the library on the card,
 with its covers, shelves and details, a send from it, and choosing a Litres site. It also
 opens CrossPoint's Library before the download, after it and after the send, to see that
@@ -805,19 +806,8 @@ book at its root, and Library's index in `sd/fs_/.crosspoint`. The check exits w
 The key presses are timed, not tied to what is on screen. On a slow machine a step can fail
 because a key came too early; its screenshots and log show where it stopped.
 
-The simulator's web server now and then mishandles the page's first requests: the card's
-script never arrives, the card can't read its settings, the site it keeps or its session,
-or its first relay fails. So the check loads the page once more when the card isn't ready
-after 10 seconds, rendered with the fake's address and its session checked, and says so.
 The check's simulator sends every request but those to the fake to a closed proxy, so the
 check never reaches Litres.
-
-Later in a step, the web server can also lose a request's query or form fields when the
-request arrives just as the simulator restarts its WebSocket server, which it does after
-each relay and each fetch. The device then answers as if the card had asked for nothing,
-or for the root folder: the card can't check its session after signing in, a page of the
-library fails to load, or no book shows as on the reader. The simulator's log shows the
-request with nothing done for it. Running the check again usually passes.
 
 ### What the simulator doesn't show
 
