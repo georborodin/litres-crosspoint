@@ -54,8 +54,8 @@ A shipped change that raises neither MAJOR nor MINOR SHALL raise PATCH: fixes an
 The version SHALL stay below 1.0.0 until the first public release, which SHALL ship as 1.0.0. Below 1.0.0, a change that would raise MAJOR SHALL raise MINOR instead.
 
 #### Scenario: Before going public
-- **WHEN** a change before the public release alters the file name downloaded books get, on 0.8.0
-- **THEN** it raises the version to 0.9.0
+- **WHEN** a change before the public release alters the file name downloaded books get, on 0.10.0
+- **THEN** it raises the version to 0.11.0
 
 #### Scenario: Going public
 - **WHEN** the first public release ships
