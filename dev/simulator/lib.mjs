@@ -84,7 +84,7 @@ export function simulatorEnvironment(sample, simulatorDir) {
   replace('simulator=https://github.com/crosspoint-reader/crosspoint-simulator', 'simulator=symlink://' + simulatorDir);
   replace('pre:.pio/libdeps/$PIOENV/simulator/skip_device_content_protection.py',
     'pre:' + path.join(simulatorDir, 'skip_device_content_protection.py'));
-  return '; Written by npm run simulator:setup in litres-sd-plugin; rewritten on every setup.\n' + env;
+  return '; Written by npm run simulator:setup in litres-crosspoint; rewritten on every setup.\n' + env;
 }
 
 export const PRODUCTION_API = 'https://api.litres.ru/foundation/api';

@@ -4,7 +4,7 @@ The one production request here is task 2.3's: a read-only `users.me` through th
 
 ## 1. The project's name
 
-- [ ] 1.1 Rename the project in `package.json`'s `name`, the root `README.md`'s title, `USER_AGENT` in `dev/contract-check/run.mjs`, and the comment `simulatorEnvironment()` writes in `dev/simulator/lib.mjs` (design §1). Verify:
+- [x] 1.1 Rename the project in `package.json`'s `name`, the root `README.md`'s title, `USER_AGENT` in `dev/contract-check/run.mjs`, and the comment `simulatorEnvironment()` writes in `dev/simulator/lib.mjs` (design §1). Verify:
   - a test in `test/simulator.test.mjs` holds that `platformio.local.ini` starts with `; Written by npm run simulator:setup in litres-crosspoint`;
   - a test in `test/contract-check.test.mjs` holds that the check's requests carry `User-Agent: litres-crosspoint contract-check`;
   - `npm test` passes.
