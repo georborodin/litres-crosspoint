@@ -36,6 +36,10 @@ async function withReader(fn, options = {}) {
   }
 }
 
+// The headers that tell Litres the plugin sent a request.
+const IDENTITY = [['App-Id', '196'], ['Device-Type', 'CROSSPOINT']];
+const identityOf = (request) => IDENTITY.map(([name]) => request.headers[name.toLowerCase()]);
+
 const signedIn = (sd, sid) => sd.write(SESSION_FILE, JSON.stringify({ sid }));
 
 // The books in a reading state, the most recently read first.
@@ -81,7 +85,7 @@ test('the reader signs in with a device code and stores only the session id', as
     assert.equal(code.verifyUrl, `http://${new URL(fake.baseUrl).host}/connect?code=${code.userCode}`);
     assert.equal(code.request.url, 'https://api.litres.ru/foundation/api/oauth/authorize-device');
     assert.equal(code.request.body, 'client_id=0');
-    assert.deepEqual(code.request.headers, [['Content-Type', 'application/x-www-form-urlencoded'], ['Client-Host', 'www.litres.ru']]);
+    assert.deepEqual(code.request.headers, [['Content-Type', 'application/x-www-form-urlencoded'], ['Client-Host', 'www.litres.ru'], ...IDENTITY]);
 
     const pending = await reader.poll();
     assert.equal(pending.status, 403);
@@ -101,7 +105,7 @@ test('the reader signs in with a device code and stores only the session id', as
     assert.equal((await reader.browse()).state, 'lists');
     const recent = await reader.browse({ list: 0 });
     assert.equal(recent.state, 'browsing');
-    assert.deepEqual(recent.request.headers, [['Session-Id', done.token], ['Client-Host', 'www.litres.ru']]);
+    assert.deepEqual(recent.request.headers, [['Session-Id', done.token], ['Client-Host', 'www.litres.ru'], ...IDENTITY]);
     assert.deepEqual(reader.issues, []);
   });
 });
@@ -178,7 +182,7 @@ for (const [i, list] of LISTS.entries()) {
       // Litres' own format and EPUB books, 16 a page, and one more, which
       // tells whether page 2 exists.
       assert.equal(page.request.url, `${PRODUCTION_API}${list.path}?art_types=0&art_types=24&page=1&page_size=16&limit=17`);
-      assert.deepEqual(page.request.headers, [['Session-Id', fake.seededSession], ['Client-Host', 'www.litres.ru']]);
+      assert.deepEqual(page.request.headers, [['Session-Id', fake.seededSession], ['Client-Host', 'www.litres.ru'], ...IDENTITY]);
       assert.deepEqual(fake.requests.map((r) => [r.path, r.search]),
         [[`/foundation/api${list.path}`, 'art_types=0&art_types=24&page=1&page_size=16&limit=17']]);
       assert.equal(fake.requests[0].query.art_groups, undefined);
@@ -469,7 +473,7 @@ test('selecting a book requests one EPUB link with the session, and fetches the 
     const file = await reader.download(page.items[0]);
 
     assert.equal(file.hop.request.url, `${PRODUCTION_API}/arts/files/${book.release_file_id}/link?extension=epub`);
-    assert.deepEqual(file.hop.request.headers, [['Session-Id', fake.seededSession], ['Client-Host', 'www.litres.ru']]);
+    assert.deepEqual(file.hop.request.headers, [['Session-Id', fake.seededSession], ['Client-Host', 'www.litres.ru'], ...IDENTITY]);
     assert.deepEqual(fake.requests.map((r) => [r.path, r.query, r.headers['session-id']]), [
       [`/foundation/api/arts/files/${book.release_file_id}/link`, { extension: 'epub' }, fake.seededSession],
       [new URL(file.url).pathname, {}, undefined],
@@ -644,7 +648,7 @@ test('device.json stays under the reader\'s 8 KB limit', () => {
 const withSite = (sd, site) => sd.write(PLUGIN_DIR + '/config.json', JSON.stringify({ ...JSON.parse(CONFIG), site }));
 
 for (const site of ['www.litres.ru', 'litres.pl']) {
-  test(`with ${site} chosen, every request to Litres carries it in Client-Host, and the book's file none`, async () => {
+  test(`with ${site} chosen, every request to Litres carries it in Client-Host and the plugin's identity, and the book's file neither`, async () => {
     await withReader(async ({ fake, sd, reader }) => {
       if (site !== 'www.litres.ru') withSite(sd, site);
       const code = await reader.signIn();
@@ -665,6 +669,9 @@ for (const site of ['www.litres.ru', 'litres.pl']) {
         [`/foundation/api/arts/files/${book.id}/link`, site],
         ['/files/<token>', undefined],
       ]);
+      for (const r of fake.requests) {
+        assert.deepEqual(identityOf(r), r.path.startsWith('/files/') ? [undefined, undefined] : ['196', 'CROSSPOINT'], r.path);
+      }
       assert.deepEqual(reader.issues, []);
     });
   });
@@ -683,6 +690,48 @@ test('with litres.pl chosen, a downloaded book is named after its author as litr
     assert.deepEqual(sd.read(file.dest), fake.files.epub(book));
     // litres.ru's name, the default, gives another file.
     assert.equal(sd.exists('/Litres/Leo Tolstoy - War and Peace.epub'), false);
+    assert.deepEqual(reader.issues, []);
+  });
+});
+
+// --- The plugin's identity ------------------------------------------------------------
+
+// Every object in device.json that names a URL, with where it is: a request,
+// or a list, which is sent with browse's headers.
+function requestsIn(node, where = [], headers = undefined) {
+  if (!node || typeof node !== 'object') return [];
+  const own = node.headers || headers;
+  const here = typeof node.url === 'string' ? [{ where: where.join('.'), url: node.url, headers: own || {} }] : [];
+  return [...here, ...Object.entries(node).flatMap(([key, value]) => requestsIn(value, [...where, key], own))];
+}
+
+test('every request to the Litres API in device.json carries the plugin\'s identity, as strings', () => {
+  const requests = requestsIn(JSON.parse(MANIFEST)).filter((r) => r.url.startsWith('{cfg.api}'));
+  assert.deepEqual(requests.map((r) => r.where),
+    ['browse', 'browse.lists.1', 'browse.lists.2', 'download', 'auth.request', 'auth.poll']);
+  // The firmware sends a header whose value isn't a string empty.
+  const without = requests.filter((r) => !IDENTITY.every(([name, value]) => r.headers[name] === value));
+  assert.deepEqual(without.map((r) => r.where), [], 'requests without App-Id "196" and Device-Type "CROSSPOINT"');
+});
+
+test('the reader\'s identity is the card\'s', () => {
+  // IDENTITY, as litres/plugin.js declares it.
+  const declared = /const IDENTITY = (\{[^}]*\});/.exec(readFileSync(new URL('../litres/plugin.js', import.meta.url), 'utf8'))[1];
+  assert.deepEqual(Object.entries(new Function('return ' + declared)()), IDENTITY);
+});
+
+test('the identity isn\'t a setting: config.json can\'t change what the reader sends', async () => {
+  await withReader(async ({ fake, sd, reader }) => {
+    const config = { ...JSON.parse(CONFIG), app_id: '115', device_type: 'OTHER', 'App-Id': '115', 'Device-Type': 'OTHER' };
+    sd.write(PLUGIN_DIR + '/config.json', JSON.stringify(config));
+    const code = await reader.signIn();
+    fake.oauth.approve(code.userCode);
+    assert.ok((await reader.poll()).token);
+    const [book] = (await reader.browse({ list: 0 })).items;
+    assert.equal((await reader.download(book)).status, 200);
+    const api = fake.requests.filter((r) => r.path.startsWith('/foundation/api/'));
+    assert.equal(api.length, 4);
+    for (const r of api) assert.deepEqual(identityOf(r), ['196', 'CROSSPOINT'], r.path);
     assert.deepEqual(reader.issues, []);
   });
 });
