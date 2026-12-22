@@ -156,13 +156,14 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
   - exactly one top-level folder ends in `.crosspoint-plugin`, and the part before that is the manifest's `name`, `litres`;
   - `files` lists exactly the folder's files, and adding a scratch file to a copy fails that test;
   - `files` holds `config.json`;
-  - the manifest's description and the README's opening paragraph say "unofficial".
+  - the manifest has a title, a description and an author.
 - [ ] 7.3 Rewrite "Installing" in the plugin's README for Plugin Hub (design, "Plugin Hub"): getting the Hub, installing on the reader and in the web UI, what an update keeps and resets each way, and removing the plugin, with sign-out first. Correct "Your Litres site" where it says every update resets the site. Verify with tests in `test/manifest.test.mjs` that the section names **Plugin Hub**, both ways to install, both kinds of update and signing out before removing, and that the README names neither the Plugin Store nor `catalog.json`.
 - [ ] 7.4 Rewrite "Releasing" in `docs/development.md` as design §6 and §7 give it, and "Plugin versions" where it names the Plugin Store and says what an update resets. Verify that `git grep` finds the Plugin Store only in archived changes, this change and the vendored `create-plugin` skill, and that the documented commands run as written, short of publishing.
 - [ ] 7.5 Check the package against the Hub itself. Record the outcomes here:
   - run `build_entry` from the Hub's `tools/build_catalog.py` over this branch's commit, tagged `v1.0.0` in a scratch clone, and compare the entry with the folder;
   - in the simulator, install Litres on the reader from Plugin Hub, pointed at a local copy of that entry, and compare the installed files with the folder.
-- [ ] 7.6 Run the parts of the release gate that need neither production nor a real reader again: `npm test` offline, `npm run ci`, and `npm run simulator:check` three times. Record the outcomes here.
+- [ ] 7.6 Take the wording that the plugin is unofficial, which 4.1 added, out of the manifest, the READMEs, `package.json` and this change (design §5). Verify that `git grep -i unofficial` finds it only in archived changes and where this change records dropping it.
+- [ ] 7.7 Run the parts of the release gate that need neither production nor a real reader again: `npm test` offline, `npm run ci`, and `npm run simulator:check` three times. Record the outcomes here.
 
 ## 8. For the developer
 
@@ -178,6 +179,5 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
 - Open a PR for the implementation.
 - Before the repository goes public: decide whether to rewrite the history's author addresses (design, Open Questions).
 - Publishing, in "Releasing": make the repository public, give it the topic, require CI's `checks` before a merge, which needs a public repository, and publish the `v1.0.0` release, then 8.4.
-- Ask Litres to rename client `1334724024` to "CrossPoint e-reader (unofficial plugin)" (design, Open Questions).
 - Archive `prepare-release` after 8.4.
 - On archiving, add the new `plugin-distribution` spec's Purpose: deltas can't write one.
