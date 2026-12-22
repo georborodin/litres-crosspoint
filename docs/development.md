@@ -663,10 +663,12 @@ is in `~/.cache/litres-sd-plugin/simulator`, where the commands no longer look. 
 mkdir -p ~/.cache/litres-crosspoint && mv ~/.cache/litres-sd-plugin/simulator ~/.cache/litres-crosspoint/simulator
 ```
 
-Then run `npm run simulator:setup` once. It keeps the checkouts and the simulated SD cards
-with their sessions, but builds the simulator again from scratch, since PlatformIO starts a
-build over when the project's paths change. To keep the old cache where it is, without the
-build, set `LITRES_SIM_DIR=$HOME/.cache/litres-sd-plugin/simulator` instead.
+Then run `npm run simulator:setup` once. It keeps the simulated SD cards with their
+sessions, but builds the simulator again from scratch, since PlatformIO starts a build over
+when the project's paths change, and a cache from before CrossPoint 2.1.0 holds older pins
+anyway. To keep the old cache where it is, set
+`LITRES_SIM_DIR=$HOME/.cache/litres-sd-plugin/simulator` instead; the setup moves its
+checkouts to the new pins there too.
 
 ### Running it by hand
 
