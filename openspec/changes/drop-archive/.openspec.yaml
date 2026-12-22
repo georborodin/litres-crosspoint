@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-22
+goal: "Decided by the developer, after exclude-pdf-books. Depends on:
+  add-reader-library, add-web-library and enrich-web-library. The plugin shows
+  the Litres archive nowhere: three lists on the reader, no archive on the card."
