@@ -116,7 +116,11 @@ No task here talks to Litres. The firmware watch reads CrossPoint's public relea
 
 ## 5. On GitHub
 
-- [ ] 5.1 Push the branch to its pull request, #26. Confirm that every job runs and passes: `test`, `openspec`, `plugin-version`, `tracked-paths` and `checks`, and that the watch doesn't run. Fix any failure that the first run on Linux or on the runner's Node shows, with a test where one fits. Push two commits close together once, and confirm the older run is cancelled. Record each job's duration and the runner's Node version here.
+- [x] 5.1 Push the branch to its pull request, #26. Confirm that every job runs and passes: `test`, `openspec`, `plugin-version`, `tracked-paths` and `checks`, and that the watch doesn't run. Fix any failure that the first run on Linux or on the runner's Node shows, with a test where one fits. Push two commits close together once, and confirm the older run is cancelled. Record each job's duration and the runner's Node version here.
+  - Outcome on 2026-12-22: the first run, for `307de46`, passed every job, so the first run on Linux showed nothing to fix. `ubuntu-latest` ran Node 24.24.0. The `openspec` job's global install worked without elevated rights, adding 70 packages in 4 s, and named the same five long requirements as the local run.
+  - Job durations as the pull request shows them, for that run and for `62804d0`'s: `test` 22 s and 21 s, of which `npm test` took 14.5 s each time, for 479 and 506 tests; `openspec` 12 s and 9 s; `plugin-version` 5 s and 4 s; `tracked-paths` 5 s and 6 s; `checks` 4 s and 3 s, after the others. Each run took about a minute from push to `checks`, and five billed minutes.
+  - `62804d0` was pushed 8 seconds after `9f40f6c`. `9f40f6c`'s run was cancelled with `test`, `openspec` and `plugin-version` still running, and its `checks` failed, as it should for cancelled jobs. `62804d0`'s run passed every job.
+  - The watch never ran: GitHub lists no run of it, and answers that `firmware-watch.yml` isn't on the default branch.
 - [x] 5.2 In a temporary clone, build merge commits as GitHub builds them for a pull request, with `main` as the first parent, and run `npm run ci -- plugin-version tracked-paths --base HEAD^1` on each:
   1. a change to `litres/README.md` alone, where the plugin version check passes;
   2. a change to `litres/plugin.js` without a new version, where it fails, naming the file;
@@ -132,6 +136,7 @@ No task here talks to Litres. The firmware watch reads CrossPoint's public relea
 
 - After merging, confirm the run on `main`: every job but `plugin-version` ran, and `checks` passed. Check that Dependabot's status page shows no configuration errors.
 - Optionally, repeat 5.2's four cases on GitHub from a scratch branch and a draft pull request, then close it and delete the branch.
+- Merge this change after `move-to-crosspoint-2-1`. Merged first, the watch's first scheduled run, the next morning at 06:17 UTC, opens issues for 2.0.0rc, 2.0.0, 2.1.0rc and 2.1.0, which that change already handles; close them once it lands.
 - Start the firmware watch by hand from the Actions tab. With the pin at 2.1.0's commit, confirm the run passes and opens nothing. The next day, confirm the scheduled run passed. The next CrossPoint release gets the first issue, labelled `firmware-release`; moving the pin is that issue's own pull request.
 - Install `actionlint` if it isn't, and run it on `.github/workflows/`.
 - Decide whether to keep tolerating the OpenSpec CLI's long-requirement warning, or to shorten the five requirements and drop the exception (design decision 6).
