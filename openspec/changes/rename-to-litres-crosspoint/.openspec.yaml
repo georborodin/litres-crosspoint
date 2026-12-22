@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-22
+goal: "Lands first among the changes of 2026-12-22. The project and its tooling
+  are called litres-crosspoint, after the GitHub repository, and the session
+  file and the simulator cache move to litres-crosspoint paths."
