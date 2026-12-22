@@ -182,7 +182,11 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
     - `build_entry` accepted the package with all seven files, and the simulated reader installed it from the Hub on 2.0.0 and 2.1.0, equal to the folder both times.
     - `inspect_release_asset` accepted the ZIP, whose seven files equal the commit's.
     - `markdown_details_to_html` left no Markdown in `DETAILS.md`.
-- [ ] 7.11 Run the parts of the release gate that need neither production nor a real reader again: `npm test` offline, `npm run ci`, and `npm run simulator:check` three times. Record the outcomes here.
+- [x] 7.11 Run the parts of the release gate that need neither production nor a real reader again: `npm test` offline, `npm run ci`, and `npm run simulator:check` three times. Record the outcomes here.
+  - Outcome on 2026-12-22, at `bd0c92c`; only this file changed after it:
+    - `npm test` offline, with the command in "Releasing": all 560 tests passed.
+    - `npm run ci` passed its three checks with OpenSpec 1.14.1, and so did the workflow on pull request #37.
+    - `npm run simulator:check`, on CrossPoint 2.1.0: 3 of 3 runs passed all fourteen steps. They ran at the same time, five seconds apart, on ports 18180, 18190 and 18200.
 
 ## 8. For the developer
 
