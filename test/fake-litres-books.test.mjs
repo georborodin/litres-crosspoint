@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createFakeLitres } from '../dev/fake-litres/server.mjs';
+import { DEFAULT_SEED, createFakeLitres } from '../dev/fake-litres/server.mjs';
 import {
   ARCHIVED,
   AUDIOBOOK,
@@ -382,7 +382,7 @@ test('the same seed and count give the same generated books in the same order', 
 });
 
 test('without generated books the library is the seeded one alone', () => {
-  for (const seed of ['litres-sd-plugin', 'other']) {
+  for (const seed of [DEFAULT_SEED, 'other']) {
     const seeded = createFakeLitres({ seed }).state;
     assert.equal(seeded.library.length, 28);
     assert.deepEqual(createFakeLitres({ seed, generatedBooks: 0 }).state.library, seeded.library);

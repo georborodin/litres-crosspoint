@@ -8,7 +8,7 @@ The one production request here is task 2.3's: a read-only `users.me` through th
   - a test in `test/simulator.test.mjs` holds that `platformio.local.ini` starts with `; Written by npm run simulator:setup in litres-crosspoint`;
   - a test in `test/contract-check.test.mjs` holds that the check's requests carry `User-Agent: litres-crosspoint contract-check`;
   - `npm test` passes.
-- [ ] 1.2 At `DEFAULT_SEED` in `dev/fake-litres/server.mjs`, add a comment that the seed is the project's old name and stays, and why (design §4). In `test/fake-litres-books.test.mjs`, use `DEFAULT_SEED` instead of the string. Verify that `npm test` passes and the fake's startup line in `docs/development.md` still matches what `npm run fake` prints.
+- [x] 1.2 At `DEFAULT_SEED` in `dev/fake-litres/server.mjs`, add a comment that the seed is the project's old name and stays, and why (design §4). In `test/fake-litres-books.test.mjs`, use `DEFAULT_SEED` instead of the string. Verify that `npm test` passes and the fake's startup line in `docs/development.md` still matches what `npm run fake` prints.
 
 ## 2. The session file
 
