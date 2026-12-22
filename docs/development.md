@@ -1124,3 +1124,42 @@ The pull request check accepts only the next version after the base branch's: on
 raised by one, and the parts after it set to 0. From 0.10.0, that's 0.10.1, 0.11.0 or
 1.0.0. A pull request that changes only `litres/README.md` under `litres/` keeps the
 version.
+
+## Continuous integration
+
+### Running the checks locally
+
+```bash
+git fetch origin
+npm run ci
+```
+
+runs the three repository checks the workflow runs, and reports each one:
+
+- **plugin-version**: a change to any file under `litres/` other than `litres/README.md`
+  needs the next version in `litres/manifest.json`, as "Plugin versions" describes. The
+  check compares your branch's commits with `origin/main`: it counts the files your branch
+  changed since it left `main`, and compares your version with `main`'s. Uncommitted edits
+  don't count. `--base <ref>` compares with another branch or commit instead, such as
+  the branch a stacked pull request targets:
+  `npm run ci -- plugin-version --base origin/<that branch>`.
+- **tracked-paths**: every tracked file sits under one of the project's top-level entries:
+  `.claude`, `.github`, `dev`, `docs`, `litres`, `openspec`, `test`, `LICENSE`, `README.md`
+  and `package.json`. To add an entry, add it to `TOP_LEVEL` in `dev/ci/tracked-paths.mjs`
+  in the same pull request.
+- **openspec**: `openspec validate` on the main specs and on each change in
+  `openspec/changes/` that has delta specs, in strict mode, and on the archived changes.
+  Backlog proposals, without delta specs, are skipped. The CLI's warning that a
+  requirement is longer than 500 characters is printed, and doesn't fail the check.
+
+`npm run ci -- <check> ...` runs only the checks named, such as
+`npm run ci -- plugin-version tracked-paths`. Every check runs even after one fails, and
+the command exits with 1 if any did.
+
+The OpenSpec check needs the OpenSpec CLI that the workflow installs, 1.14.1, as `openspec`
+on your PATH. Another version judges the specs differently, so the check stops and gives
+the command for this one:
+
+```bash
+npm install --global --ignore-scripts @fission-ai/openspec@1.14.1
+```
