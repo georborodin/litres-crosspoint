@@ -32,17 +32,6 @@ Installing a release of Litres from Plugin Hub, on the reader or from the Hub's 
 - **WHEN** the same user updates Litres from Plugin Hub's card instead
 - **THEN** the reader stays signed in and keeps using litres.pl, since the Hub's card leaves the installed `config.json` alone
 
-### Requirement: Marked unofficial
-The plugin SHALL say that it is unofficial and not a Litres product in the README's opening paragraph, and that it is unofficial in the manifest's description, which Plugin Hub shows in its list.
-
-#### Scenario: Plugin Hub listing
-- **WHEN** a user browses Plugin Hub's community plugins
-- **THEN** the plugin's description says that it is unofficial
-
-#### Scenario: README
-- **WHEN** a user opens the plugin's README
-- **THEN** its opening paragraph says that the plugin is unofficial and not a Litres product
-
 ### Requirement: User README
 The plugin's `README.md` SHALL tell users how to install, update and remove the plugin with Plugin Hub, how to sign in, what the per-book download limit costs, how to sign out, how the reader's session otherwise ends, and what their Litres account can and can't do about that session. It SHALL also cover the font Russian titles need and the known gaps. It SHALL NOT say that sign-in doesn't work with Litres.
 

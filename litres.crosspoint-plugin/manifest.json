@@ -2,7 +2,7 @@
   "name": "litres",
   "title": "Litres",
   "mount": "settings",
-  "description": "Unofficial: download your Litres books to the reader.",
+  "description": "Download your Litres books to the reader.",
   "author": "georborodin",
   "version": "1.0.0",
   "compatibility": { "firmware_family": ["crosspoint"], "plugin_api_min": 1 },

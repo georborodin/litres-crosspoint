@@ -1,7 +1,7 @@
 {
   "name": "litres-crosspoint",
   "private": true,
-  "description": "Unofficial Litres plugin for CrossPoint OS",
+  "description": "Litres plugin for CrossPoint OS",
   "license": "MIT",
   "type": "module",
   "scripts": {
