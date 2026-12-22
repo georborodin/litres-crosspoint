@@ -496,6 +496,23 @@ test('every action in .github/workflows/ is pinned to a full commit SHA, with it
   assert.deepEqual(unpinnedActions(`      - uses: actions/checkout@${'a'.repeat(40)}\n`), [`actions/checkout@${'a'.repeat(40)}`]);
 });
 
+// What Dependabot's config leaves out of keeping the action pins current.
+function dependabotGaps(yaml) {
+  const wanted = {
+    'the github-actions ecosystem': /^ {2}- package-ecosystem: github-actions$/m,
+    'a monthly check': /^ {6}interval: monthly$/m,
+    'a 7-day cooldown': /^ {4}cooldown:\n {6}default-days: 7$/m,
+    'ci(deps) commit messages': /^ {4}commit-message:\n {6}prefix: ci\n {6}include: scope$/m,
+  };
+  return Object.keys(wanted).filter((name) => !wanted[name].test(yaml));
+}
+
+test('Dependabot proposes new pins for the workflows\' actions, a week after each release', () => {
+  const config = read('.github/dependabot.yml');
+  assert.deepEqual(dependabotGaps(config), []);
+  assert.deepEqual(dependabotGaps(config.replace('github-actions', 'npm')), ['the github-actions ecosystem']);
+});
+
 // ---------------------------------------------------------------------------
 // The continuous integration section of docs/development.md.
 
