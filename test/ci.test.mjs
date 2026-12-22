@@ -3,7 +3,7 @@
 // replaced by recorded output.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -395,4 +395,103 @@ test('the checks get the options npm run ci passes', async () => {
   let seen;
   await runChecks(['one'], { base: 'HEAD^1' }, { checks: { one: (options) => ((seen = options), { ok: true, lines: [] }) }, out: () => {} });
   assert.deepEqual(seen, { base: 'HEAD^1' });
+});
+
+// ---------------------------------------------------------------------------
+// The workflow files, read as text: the repository has no YAML parser, and
+// these lines don't need one.
+
+// A top-level block, such as `on:` or `permissions:`, as its indented lines.
+function topLevelBlock(yaml, key) {
+  const lines = yaml.split('\n');
+  const start = lines.findIndex((line) => line === key + ':');
+  if (start < 0) return null;
+  const end = lines.findIndex((line, i) => i > start && /^\S/.test(line));
+  return lines.slice(start + 1, end < 0 ? undefined : end).filter((line) => line.trim() && !line.trim().startsWith('#'));
+}
+
+// The keys of a block at two spaces, with their values: `contents: read`.
+const entries = (block) => (block ?? []).filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim());
+
+// What's wrong with a workflow's permissions and triggers, against the ones
+// it should have alone.
+function workflowProblems(yaml, { permissions, triggers }) {
+  const problems = [];
+  const granted = entries(topLevelBlock(yaml, 'permissions'));
+  for (const extra of granted.filter((entry) => !permissions.includes(entry))) problems.push(`permission ${extra}`);
+  for (const missing of permissions.filter((entry) => !granted.includes(entry))) problems.push(`no permission ${missing}`);
+  const nested = yaml.split('\n').filter((line) => /^\s+permissions:/.test(line));
+  if (nested.length > 0) problems.push(`a job's own permissions: ${nested.map((line) => line.trim()).join(', ')}`);
+  const on = entries(topLevelBlock(yaml, 'on')).map((entry) => entry.replace(/:.*$/, ''));
+  for (const extra of on.filter((trigger) => !triggers.includes(trigger))) problems.push(`trigger ${extra}`);
+  for (const missing of triggers.filter((trigger) => !on.includes(trigger))) problems.push(`no trigger ${missing}`);
+  return problems;
+}
+
+// Every `uses:` that doesn't name a full commit SHA with its release in a
+// comment. Local actions, `./...`, are fine.
+function unpinnedActions(yaml) {
+  return yaml
+    .split('\n')
+    .map((line) => /^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/.exec(line))
+    .filter(Boolean)
+    .filter(([, action, rest]) => !action.startsWith('./') && !(/@[0-9a-f]{40}$/.test(action) && /#\s*v\d/.test(rest)))
+    .map(([, action]) => action);
+}
+
+// The OpenSpec version the workflow installs and the one the docs record,
+// when they differ.
+function openSpecVersionMismatch(workflow, docs) {
+  const installed = pinnedVersion(workflow);
+  const recorded = /\| OpenSpec skills and commands \|.*\| CLI (\d+\.\d+\.\d+) \|/.exec(docs)?.[1];
+  return installed === recorded ? null : `ci.yml installs OpenSpec ${installed}, and docs/updating-dev-dependencies.md records ${recorded}`;
+}
+
+const CI_RULES = { permissions: ['contents: read'], triggers: ['pull_request', 'push', 'workflow_call'] };
+
+test('ci.yml reads contents and nothing else, on pull requests, pushes to main and calls', () => {
+  const ci = read('.github/workflows/ci.yml');
+  assert.deepEqual(workflowProblems(ci, CI_RULES), []);
+  assert.match(ci, /^ {2}push:\n {4}branches: \[main\]$/m);
+  assert.doesNotMatch(ci, /pull_request_target|secrets\./);
+  assert.deepEqual(workflowProblems(ci.replace('  contents: read\n', '  contents: read\n  pull-requests: write\n'), CI_RULES),
+    ['permission pull-requests: write']);
+  assert.deepEqual(workflowProblems(ci.replace('  workflow_call:\n', '  workflow_call:\n  pull_request_target:\n'), CI_RULES),
+    ['trigger pull_request_target']);
+});
+
+test('ci.yml has the five jobs, each with a time limit and a checkout that keeps no credentials', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const jobs = entries(topLevelBlock(ci, 'jobs')).map((entry) => entry.replace(/:.*$/, ''));
+  assert.deepEqual(jobs, ['test', 'openspec', 'plugin-version', 'tracked-paths', 'checks']);
+  assert.equal(ci.match(/timeout-minutes: 10$/gm).length, 5);
+  assert.equal(ci.match(/uses: actions\/checkout@/g).length, 4);
+  assert.equal(ci.match(/persist-credentials: false$/gm).length, 4);
+  assert.doesNotMatch(ci, /setup-node/);
+  assert.match(ci, /^ {4}if: github\.event_name == 'pull_request'\n(?: {4}.*\n)*? {6}- run: npm run ci -- plugin-version --base HEAD\^1$/m);
+  assert.match(ci, /fetch-depth: 2/);
+  assert.match(ci, /^ {4}if: always\(\)\n {4}needs: \[test, openspec, plugin-version, tracked-paths\]$/m);
+  assert.match(ci, /contains\(needs\.\*\.result, 'failure'\) \|\| contains\(needs\.\*\.result, 'cancelled'\)/);
+  assert.match(ci, /group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n {2}cancel-in-progress: true/);
+  // The tests run offline, behind a proxy that isn't there.
+  assert.match(ci, /NODE_USE_ENV_PROXY: '1'\n\s+HTTP_PROXY: http:\/\/127\.0\.0\.1:9\n\s+HTTPS_PROXY: http:\/\/127\.0\.0\.1:9\n\s+NO_PROXY: 127\.0\.0\.1,localhost/);
+  assert.match(ci, /DO_NOT_TRACK: '1'/);
+  assert.match(ci, /npm install --global --ignore-scripts @fission-ai\/openspec@/);
+});
+
+test('the OpenSpec version ci.yml installs is the one docs/updating-dev-dependencies.md records', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const docs = read('docs/updating-dev-dependencies.md');
+  assert.equal(openSpecVersionMismatch(ci, docs), null);
+  assert.equal(openSpecVersionMismatch(ci, docs.replace(/CLI \d+\.\d+\.\d+/, 'CLI 2.4.2')),
+    `ci.yml installs OpenSpec ${pinnedVersion(ci)}, and docs/updating-dev-dependencies.md records 2.4.2`);
+});
+
+test('every action in .github/workflows/ is pinned to a full commit SHA, with its release in a comment', () => {
+  const dir = new URL('.github/workflows/', root);
+  const files = readdirSync(dir).filter((file) => /\.ya?ml$/.test(file));
+  assert.ok(files.includes('ci.yml'));
+  for (const file of files) assert.deepEqual(unpinnedActions(readFileSync(new URL(file, dir), 'utf8')), [], file);
+  assert.deepEqual(unpinnedActions('    steps:\n      - uses: actions/checkout@v7\n      - uses: ./local\n'), ['actions/checkout@v7']);
+  assert.deepEqual(unpinnedActions(`      - uses: actions/checkout@${'a'.repeat(40)}\n`), [`actions/checkout@${'a'.repeat(40)}`]);
 });
