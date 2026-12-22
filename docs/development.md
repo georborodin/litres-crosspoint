@@ -1197,8 +1197,14 @@ runs the three repository checks the workflow runs, and reports each one:
   in the same pull request.
 - **openspec**: `openspec validate` on the main specs and on each change in
   `openspec/changes/` that has delta specs, in strict mode, and on the archived changes.
-  Backlog proposals, without delta specs, are skipped. The CLI's warning that a
-  requirement is longer than 500 characters is printed, and doesn't fail the check.
+  Backlog proposals, without delta specs, are skipped. Two things pass that the CLI
+  rejects, and the check prints each one:
+  - a requirement longer than 500 characters that `LONG_REQUIREMENTS` in
+    `dev/ci/openspec.mjs` names. Any other fails: shorten it, moving detail into its
+    scenarios, or name it there in the same pull request;
+  - an archived change's open tasks, when all of them sit under a heading such as
+    `## 7. For the developer`, for what only the developer can do, such as a check on a
+    real reader. Any other open task fails.
 
 `npm run ci -- <check> ...` runs only the checks named, such as
 `npm run ci -- plugin-version tracked-paths`. Every check runs even after one fails, and
