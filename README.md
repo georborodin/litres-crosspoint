@@ -1,2 +1,2 @@
 # litres-crosspoint
-Unofficial Litres plugin for Crosspoint OS
+Litres plugin for CrossPoint OS

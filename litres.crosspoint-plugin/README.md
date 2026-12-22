@@ -1,7 +1,6 @@
 # Litres for CrossPoint
 
-An unofficial plugin that connects a CrossPoint reader to your [Litres](https://www.litres.ru)
-account. It isn't an official Litres product.
+A plugin that connects a CrossPoint reader to your [Litres](https://www.litres.ru) account.
 
 This release shows your Litres books on the reader in three lists, and downloads the one
 you select as an EPUB file. In the CrossPoint web UI, it shows your whole library with

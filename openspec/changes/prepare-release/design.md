@@ -118,7 +118,7 @@ The device-list clause is a draft. The real-reader sign-in (task 8.2) looks at t
 ### 5. Version and package
 
 - `manifest.json` goes to `1.0.0` in the release group. Group 1 takes the next minor version, as every change does, so the client swap can ship alone.
-- The manifest's description becomes "Unofficial: download your Litres books to the reader." The README already opens with "An unofficial plugin… It isn't an official Litres product."
+- The manifest's description stays "Download your Litres books to the reader." On 2026-12-22 the developer dropped the wording this change had added, that the plugin is unofficial: Litres has no other plugin, and this one may become its own. Nothing says that it is official either.
 - `litres/` moves to `litres.crosspoint-plugin/`, the folder the Hub looks for. The developer chose this over publishing from a second repository, knowing that this one goes public with its history. The reader's folder stays `litres`, so nothing the plugin reads or writes there moves.
 - The manifest gains what the Hub reads:
 
@@ -127,7 +127,7 @@ The device-list clause is a draft. The real-reader sign-in (task 8.2) looks at t
     "name": "litres",
     "title": "Litres",
     "mount": "settings",
-    "description": "Unofficial: download your Litres books to the reader.",
+    "description": "Download your Litres books to the reader.",
     "author": "georborodin",
     "version": "1.0.0",
     "compatibility": { "firmware_family": ["crosspoint"], "plugin_api_min": 1 },
@@ -177,7 +177,6 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 
 - [The client might have had refresh on] → Settled on 2026-10-22: `--sign-in` showed `refresh_token` `null`. A reader sign-in uses up none of the account's refresh tokens, and the account's list of devices gets no entry for it. The fake now sends `null` too.
 - [`realm` null, as `GET /oauth/clients` reports] → With refresh off it changes nothing the plugin relies on. Only the README's draft clause touches the device list, and task 8.3 settles that clause against what 8.2 sees.
-- [The client's title, "Crosspoint App", doesn't say unofficial] → Only `GET /oauth/clients` shows it today: the approval page can't name the app. Ask Litres to rename it "CrossPoint e-reader (unofficial plugin)". Release doesn't wait on it.
 - [Litres disables the client] → Sign-in fails on both sides with "Sign-in failed", and sessions already issued keep working. The default `oauth.authorize-device` request catches it at the next contract check.
 - [The repository stays private] → The Hub doesn't find it. Step 2 of publishing is a precondition, and the gate's real-reader check installs by hand.
 - [The Hub changes its rules, or leaves the plugin out] → The catalog's workflow log says why it skipped a repository. The plugin can still be copied to the SD card by hand.
@@ -196,5 +195,4 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 ## Open Questions
 
 - Does `1334724024` have refresh on? No: task 5.3's `--sign-in` run showed `refresh_token` `null`.
-- Will Litres rename the client? That is a request to Litres, and it doesn't block the release. With refresh off, `realm` changes nothing the plugin relies on.
 - When to make the repository public: the developer's call, after this change. Whether to rewrite the history's author addresses first is too. It changes every commit's id, including the ones these documents name, so it's only worth doing before going public.

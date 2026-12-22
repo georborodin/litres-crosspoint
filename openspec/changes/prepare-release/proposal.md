@@ -9,7 +9,6 @@ By this point the plugin works against the fake API with a placeholder OAuth cli
 - Replace the placeholder `client_id` with the OAuth client Litres registers for the plugin. The client must be registered as a public client (no secret), because its id is visible in the repository.
 - Run the production check end to end as the release gate, including a real device-code sign-in on a real reader: scan the QR code with a phone and approve on Litres. `add-sign-in` checked the reader in the simulator, where the QR code can't be scanned.
 - Write the user README: installing, signing in, the per-book download limit, revoking the reader's session from the Litres account, the Cyrillic font requirement, and known gaps.
-- State clearly that the plugin is unofficial.
 - Version the plugin and package it for CrossPoint's Plugin Hub, the plugin installer the firmware offers, so users can install and update it on the reader. The plugin's folder becomes `litres.crosspoint-plugin/`, the name the Hub looks for.
 
 ## Capabilities
