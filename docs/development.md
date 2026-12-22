@@ -21,7 +21,8 @@ it serves is invented test data.
 
 The seeded user owns 24 text books and 4 audiobooks: public-domain Russian classics with
 invented details. Each book has a reading state drawn from the seed: not started, being
-read, finished, or archived. A book being read or finished has a last-read time, and an
+read, finished, or archived. A book is in one state at a time, so an archived book is
+neither being read nor finished. A book being read or finished has a last-read time, and an
 archived one the time it was archived. Six text books are being read, six are finished
 and five are archived, and each state also holds an audiobook. That leaves 19 text books
 out of the archive, more than the reader's 16 a page, so Recent has a second page.
@@ -89,16 +90,16 @@ The first four are the kinds the plugin's web UI card can't send, then four it c
 | a PDF book | `art_type: 4` |
 | a DRM-protected book | `is_drm: true` |
 | a book without a file, like a pre-order | `release_file_id: null` |
-| an archived book not marked as the user's own | `my_art_status: 0` |
+| a book not marked as the user's own | `my_art_status: 0` |
 | an EPUB book | `art_type: 24` |
 | a book without a cover | `cover_url`, `cover_ratio`, `cover_width` and `cover_height` null |
 | a book whose cover the fake doesn't serve | its `cover_url` gets 404, in every size |
 | a book in a series without numbers | `series[0].art_order: null` |
 
-The rest are mostly text books in Litres' own format, with about a tenth audiobooks and a
-tenth archived. Archived ones have English titles, because they follow the seeded books in
-the reader's Archive list, whose menus have no Cyrillic letters. With 250 generated books,
-"my books" holds 230 text books, three pages of 100, and the archive 23.
+The four the card can't send are all in "my books", the card's library. The rest are mostly
+text books in Litres' own format, with about a tenth audiobooks and a tenth archived.
+Archived ones have English titles. With 250 generated books, "my books" holds 231 text
+books, three pages of 100, and the archive 22.
 
 ### Book files
 
