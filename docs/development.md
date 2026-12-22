@@ -886,13 +886,9 @@ to the fake:
 | `users.me.arts.finished` | `GET /users/me/arts/finished?art_types=0&art_types=24&page=1&page_size=16&limit=17`, the first page of the reader's Finished list, with your session |
 | `users.me.arts.finished.signed-out` | the same without `Session-Id` |
 | `users.me.arts.finished.page-2` | the same with `page=2`, with your session |
-| `users.me.arts.archive` | `GET /users/me/arts/archive?art_types=0&art_types=24&page=1&page_size=16&limit=17`, the first page of the reader's Archive list, with your session |
-| `users.me.arts.archive.signed-out` | the same without `Session-Id` |
-| `users.me.arts.archive.page-2` | the same with `page=2`, with your session |
 | `users.me.arts.page-zero` | `GET /users/me/arts?art_groups=1&limit=1&page=0&page_size=16`, a page number Litres refuses, with your session |
 | `users.me.arts.unknown-art-type` | `GET /users/me/arts?art_types=maybe&limit=1`, an art type Litres refuses, with your session |
 | `users.me.arts.library` | `GET /users/me/arts?art_groups=1&limit=100`, a page of the web UI card's library, with your session |
-| `users.me.arts.archive.library` | `GET /users/me/arts/archive?art_groups=1&limit=100`, a page of the card's library from the archive, with your session |
 | `users.me.arts.library.next-page` | the card's "my books" page from the `after` cursor of each server's own first page, with your session |
 | `users.me.arts.in-progress.library` | `GET /users/me/arts/in-progress?art_groups=1&limit=100`, a page of the card's Reading now list, with your session |
 | `users.me.arts.finished.library` | `GET /users/me/arts/finished?art_groups=1&limit=100`, a page of the card's Finished list, with your session |
@@ -920,9 +916,9 @@ The reader's requests are the ones `litres/device.json` sends for pages 1 and 2,
 keeps them so. They ask for books in Litres' own format and EPUB books,
 `art_types=0&art_types=24`. A list's page 2 holds the books after the first 16. When one of
 your lists holds 16 books of those types or fewer, its page 2 is empty in production, and the
-fake's books there are counted as not compared. The fake's Reading now, Finished and Archive
-hold fewer than 16, so when yours hold more, it's production's books on page 2 that are
-counted.
+fake's books there are counted as not compared. The fake's Reading now and Finished hold
+fewer than 16, so when yours hold more, it's production's books on page 2 that are counted.
+Neither the reader nor the card asks for Litres' archive list, so the check doesn't either.
 
 `users.me.arts.page-zero` asks for page 0, which Litres refuses with 422 since it pages
 the lists by page number, and so does the fake. When production answers it with 200
@@ -972,8 +968,8 @@ litres.ru, with no error, so a site it retired would otherwise go unnoticed. The
 gives only the count, never a host from the list.
 
 The output is one row per request with both statuses and a verdict, then the key paths
-that differ. Say production changed the type of one field, your Archive list is empty,
-your Reading now holds 16 books or fewer, and your Finished more:
+that differ. Say production changed the type of one field, your Reading now holds more than
+16 books, and your Finished list is empty:
 
 ```
 Contract check: https://api.litres.ru/foundation/api against the fake API (key paths and types only; no values)
@@ -986,22 +982,18 @@ users.me.arts.page-2                   production 200  fake 200  match (143 key 
 users.me.arts.in-progress              production 200  fake 200  match (143 key paths compared)
 users.me.arts.in-progress.signed-out   production 403  fake 403  match (5 key paths compared)
 users.me.arts.in-progress.page-2       production 200  fake 200  match (8 key paths compared)
-users.me.arts.finished                 production 200  fake 200  match (143 key paths compared)
+    not compared: 135 key paths below lists the fake returned empty
+users.me.arts.finished                 production 200  fake 200  match (8 key paths compared)
+    not compared: 135 key paths below lists production returned empty
 users.me.arts.finished.signed-out      production 403  fake 403  match (5 key paths compared)
 users.me.arts.finished.page-2          production 200  fake 200  match (8 key paths compared)
-    not compared: 135 key paths below lists the fake returned empty
-users.me.arts.archive                  production 200  fake 200  match (8 key paths compared)
-    not compared: 135 key paths below lists production returned empty
-users.me.arts.archive.signed-out       production 403  fake 403  match (5 key paths compared)
-users.me.arts.archive.page-2           production 200  fake 200  match (8 key paths compared)
 users.me.arts.page-zero                production 422  fake 422  match (12 key paths compared)
 users.me.arts.unknown-art-type         production 422  fake 422  match (12 key paths compared)
 users.me.arts.library                  production 200  fake 200  match (143 key paths compared)
-users.me.arts.archive.library          production 200  fake 200  match (8 key paths compared)
-    not compared: 135 key paths below lists production returned empty
 users.me.arts.library.next-page        production 200  fake 200  match (143 key paths compared)
 users.me.arts.in-progress.library      production 200  fake 200  match (143 key paths compared)
-users.me.arts.finished.library         production 200  fake 200  match (143 key paths compared)
+users.me.arts.finished.library         production 200  fake 200  match (8 key paths compared)
+    not compared: 135 key paths below lists production returned empty
 arts.details                           production 200  fake 200  match (236 key paths compared)
 arts.files.grouped                     production 200  fake 200  match (20 key paths compared)
 arts.cover                             production 200  fake 200  match
@@ -1012,7 +1004,7 @@ auth.logout.signed-out                 production 403  fake 403  match (5 key pa
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
 domains                                production 200  fake 200  match (10 key paths compared)
     6 of 6 of the plugin's sites listed
-29 requests: 28 match, 1 fail
+25 requests: 24 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
@@ -1022,11 +1014,11 @@ production has are listed for information, since the plugin can't depend on what
 fake doesn't serve. Array elements are merged into one `path[]` shape, and object keys
 that look like ids collapse to `*`.
 
-Below a list production returned empty, such as an empty Archive or a book in no
+Below a list production returned empty, such as an empty Finished list or a book in no
 series, production gives no element to compare with. The fake's key paths there are
 counted on one "not compared" line and don't fail the request. The same goes the other way
 for production's key paths below a list the fake returned empty, such as page 2 of a
-longer Reading now than the fake's. The four lists share one item shape, so a list that is
+longer Reading now than the fake's. Litres' lists share one item shape, so a list that is
 empty in your account is covered by the others.
 
 The check exits with status 0 only when no request fails. The output contains only

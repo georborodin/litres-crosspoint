@@ -45,12 +45,13 @@ Two tasks talk to production. 7.3 is the default contract check for litres.ru, r
 
 ## 5. The contract check
 
-- [ ] 5.1 Remove `users.me.arts.archive`, `users.me.arts.archive.signed-out`, `users.me.arts.archive.page-2` and `users.me.arts.archive.library` from `dev/contract-check/registry.mjs` (design §6). Update "Contract check" in `docs/development.md`: the table, the paragraphs on the reader's lists and empty lists, and the example output. Verify with tests in `test/contract-check.test.mjs`:
+- [x] 5.1 Remove `users.me.arts.archive`, `users.me.arts.archive.signed-out`, `users.me.arts.archive.page-2` and `users.me.arts.archive.library` from `dev/contract-check/registry.mjs` (design §6). Update "Contract check" in `docs/development.md`: the table, the paragraphs on the reader's lists and empty lists, and the example output. Verify with tests in `test/contract-check.test.mjs`:
   - the registry table lists no archive request;
   - the reader's list requests are the ones `device.json` sends for pages 1 and 2, for its three lists;
   - against the fake, the reader's pages and the card's library pages match, and no request reaches `/users/me/arts/archive` on either server;
   - `docs/development.md` lists exactly the registered requests;
   - the documented commands run as written against the fake.
+  - Outcome on 2026-12-22: the contract-check tests passed, 62 of them. Against the fake in LAN mode, `npm run contract-check -- --target http://127.0.0.1:18787/foundation/api --sid-file <file>` matched all 25 requests, with and without `--site litres.pl`. The port was 18787, not the docs' 8787, to keep clear of the other workers.
 
 ## 6. The simulator
 

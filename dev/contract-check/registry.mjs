@@ -112,7 +112,6 @@ export const REQUESTS = [
   ...list('users.me.arts', '/users/me/arts'),
   ...list('users.me.arts.in-progress', '/users/me/arts/in-progress'),
   ...list('users.me.arts.finished', '/users/me/arts/finished'),
-  ...list('users.me.arts.archive', '/users/me/arts/archive'),
   // A page number production refuses since it pages the lists by page
   // number. Before, it ignored page and page_size and answered 200, so a
   // different status here means it stopped, and each page on the reader
@@ -136,16 +135,10 @@ export const REQUESTS = [
     session: true,
     sideEffects: false,
   },
-  // The card's library: both lists at 100 per page, and a next page, which
-  // takes its cursor from each server's own first page of one book.
+  // The card's library: "my books" at 100 per page, and a next page, which
+  // takes its cursor from each server's own first page of one book. Neither
+  // the card nor the reader asks for the archive.
   { name: 'users.me.arts.library', method: 'GET', path: LIBRARY, session: true, sideEffects: false },
-  {
-    name: 'users.me.arts.archive.library',
-    method: 'GET',
-    path: '/users/me/arts/archive?art_groups=1&limit=100',
-    session: true,
-    sideEffects: false,
-  },
   {
     name: 'users.me.arts.library.next-page',
     method: 'GET',
