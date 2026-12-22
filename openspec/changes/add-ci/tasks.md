@@ -117,11 +117,16 @@ No task here talks to Litres. The firmware watch reads CrossPoint's public relea
 ## 5. On GitHub
 
 - [ ] 5.1 Push the branch to its pull request, #26. Confirm that every job runs and passes: `test`, `openspec`, `plugin-version`, `tracked-paths` and `checks`, and that the watch doesn't run. Fix any failure that the first run on Linux or on the runner's Node shows, with a test where one fits. Push two commits close together once, and confirm the older run is cancelled. Record each job's duration and the runner's Node version here.
-- [ ] 5.2 In a temporary clone, build merge commits as GitHub builds them for a pull request, with `main` as the first parent, and run `npm run ci -- plugin-version tracked-paths --base HEAD^1` on each:
+- [x] 5.2 In a temporary clone, build merge commits as GitHub builds them for a pull request, with `main` as the first parent, and run `npm run ci -- plugin-version tracked-paths --base HEAD^1` on each:
   1. a change to `litres/README.md` alone, where the plugin version check passes;
   2. a change to `litres/plugin.js` without a new version, where it fails, naming the file;
   3. the version raised from 0.10.0 to 0.12.0, where it fails and names 0.10.1, 0.11.0 and 1.0.0;
   4. a stray `notes.md` at the root, where the tracked-paths check fails and names it.
+  - Outcome on 2026-12-22, each case a commit on this branch at `472cf22`, merged with `--no-ff` into `main` at `bc086df`:
+    1. README alone: both checks passed, "No file under litres/ other than litres/README.md changed since HEAD^1".
+    2. `litres/plugin.js`: the plugin version check failed, naming `litres/plugin.js`, 0.10.0 on both sides, and 0.10.1, 0.11.0 or 1.0.0. The tracked-paths check passed, and the command exited 1.
+    3. 0.12.0: it failed, naming `litres/manifest.json` and `litres/plugin.js`, "0.12.0 here and 0.10.0 on HEAD^1", and 0.10.1, 0.11.0 or 1.0.0.
+    4. `notes.md`: the tracked-paths check failed, naming `notes.md` and how to add an entry, and the plugin version check passed.
 
 ## Workflow follow-up
 
