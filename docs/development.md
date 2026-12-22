@@ -675,7 +675,10 @@ npm run simulator
 ```
 
 opens the simulator in a window. Its SD card holds the plugin's current files from
-`litres/`, pointed at a fake API on `127.0.0.1:8787` that the command starts. `--port`
+`litres/`, pointed at a fake API on `127.0.0.1:8787` that the command starts. The simulated
+reader's settings have **Settings → Connectivity → Plugins** on, which a fresh reader has
+off, and Plugin Hub's install entry hidden, so **Litres** is the first plugin listed. Each
+run sets both again and keeps the reader's other settings. `--port`
 picks another port, and `--generated-books <n>` adds n generated books to the fake's
 library (see "The seeded library"), so the library on the card spans several pages. In the
 window:
@@ -698,9 +701,9 @@ lists. Return on a book downloads it.
 
 For the web UI, open **File Transfer** on the home screen (Down three times, then
 Return), then **Create Hotspot** (Down, Down, Return). Then open
-`http://127.0.0.1:8080/settings` in your browser; the Litres card is at the bottom of the
-page, and **Show my books** loads the library on it.
-`http://127.0.0.1:8080/settings#litres-dev` also shows the card's API address (see "API
+`http://127.0.0.1:8080/plugins` in your browser, the web UI's Plugins page, which holds
+the Litres card, and **Show my books** loads the library on it.
+`http://127.0.0.1:8080/plugins#litres-dev` also shows the card's API address (see "API
 address"). Set `CROSSPOINT_SIM_HTTP_PORT` to move the web UI off port 8080; its WebSocket
 then uses the port after it.
 
@@ -728,7 +731,7 @@ keeps the placeholder `0`. Sign in as above, approving the code on Litres from y
 phone. Opening the lists and loading the library on the card cost nothing, but each book
 you select on the reader or send from the card uses one of its downloads on Litres. Books
 land in `sd/production/fs_/Litres`. Choosing a site on the card moves the address to that
-site's API address, as on a real reader, which `/settings#litres-dev` shows.
+site's API address, as on a real reader, which `/plugins#litres-dev` shows.
 
 The production card keeps its own session, apart from the fake's. It is a live session
 for your Litres account. When you're done, sign out on the plugin's card in the
@@ -745,13 +748,14 @@ npm run simulator:check
 
 runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it
 starts. It presses the keys itself and drives the plugin's card in headless Chrome, which
-it opens at `/settings#litres-dev`, so the card shows its API address. It takes about two
-minutes, and goes through sign-in on both sides, the four lists and Recent's second page,
-a download, the library on the card, with its covers, shelves and details, a send from it,
-and choosing a Litres site. It also opens CrossPoint's Library before the download, after
-it and after the send, to see that Library lists the books the plugin puts on the card.
-Its SD card starts with no site kept, and its fake has 150 generated books, so the card's
-"my books" spans two pages, and Recent on the reader nine:
+it opens on the Plugins page at `/plugins#litres-dev`, so the card shows its API address.
+The check takes about two and a half minutes, and goes through sign-in on
+both sides, the four lists and Recent's second page, a download, the library on the card,
+with its covers, shelves and details, a send from it, and choosing a Litres site. It also
+opens CrossPoint's Library before the download, after it and after the send, to see that
+Library lists the books the plugin puts on the card. Its SD card starts with plugins on in
+the reader's settings and no site kept, and its fake has 150 generated books, so the
+card's "my books" spans two pages, and Recent on the reader nine:
 
 | Step | Passes when |
 |---|---|

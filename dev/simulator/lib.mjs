@@ -94,6 +94,8 @@ export const PRODUCTION_API = 'https://api.litres.ru/foundation/api';
 export const PLUGIN_DIR = path.join('fs_', '.crosspoint', 'plugins', 'litres');
 export const SESSION_FILE = path.join('fs_', '.crosspoint', 'litres-session.json');
 export const SITE_FILE = path.join('fs_', '.crosspoint', 'litres-site.json');
+// The simulated reader's own settings, which hold whether plugins are on.
+export const READER_SETTINGS_FILE = path.join('fs_', '.crosspoint', 'settings.json');
 
 // Installs the plugin's files from `source` (the repository's litres/ by
 // default) on the simulated SD card at `sdRoot`, the folder the simulator
@@ -109,6 +111,27 @@ export function installPlugin(sdRoot, { api, clientId }, source = path.join(REPO
   const shipped = JSON.parse(readFileSync(path.join(source, 'config.json'), 'utf8'));
   writeFileSync(path.join(target, 'config.json'), JSON.stringify({ ...shipped, api, client_id: String(clientId) }) + '\n');
   return target;
+}
+
+// Turns plugins on in the simulated reader's settings at `sdRoot`, and hides
+// Plugin Hub's install entry, keeping its other settings. Since CrossPoint
+// 2.0.0, Settings > Connectivity > Plugins turns the plugin system on and
+// off, and a reader without a settings file starts with it off: no Plugins on
+// the home screen, and no card in the web UI. With plugins on and no Plugin
+// Hub installed, the plugin picker lists an entry to install it first, ahead
+// of Litres. A settings file that isn't a JSON object is replaced.
+export function enablePlugins(sdRoot) {
+  const file = path.join(sdRoot, READER_SETTINGS_FILE);
+  let settings = {};
+  try {
+    const read = JSON.parse(readFileSync(file, 'utf8'));
+    if (read && typeof read === 'object' && !Array.isArray(read)) settings = read;
+  } catch {
+    // Missing or unreadable: the reader starts from its defaults.
+  }
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ ...settings, pluginsEnabled: 1, pluginHubPromptHidden: 1 }, null, 2) + '\n');
+  return file;
 }
 
 // Runs the steps in order and stops at the first that throws. Returns the

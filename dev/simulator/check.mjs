@@ -19,7 +19,7 @@ import { createFakeLitres } from '../fake-litres/server.mjs';
 import { personsOn } from '../fake-litres/sites.mjs';
 import { ARCHIVED, FINISHED, NOT_STARTED, PDF_BOOK, READING, TEXT_BOOK, TEXT_BOOK_TYPES, readingState } from '../fake-litres/state.mjs';
 import { findChrome, launchBrowser } from './browser.mjs';
-import { PLUGIN_DIR, SESSION_FILE, SITE_FILE, cacheDir, installPlugin, layout, runSteps } from './lib.mjs';
+import { PLUGIN_DIR, SESSION_FILE, SITE_FILE, cacheDir, enablePlugins, installPlugin, layout, runSteps } from './lib.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -276,13 +276,13 @@ async function loadLibrary(page) {
   return Number(count.trim().split(' ')[0]);
 }
 
-// Opens the card at /settings#litres-dev, so it shows the API address
-// editor, once the web UI's plugin list answers, and resolves to its account
-// text. The simulator's web server now and then mishandles the page's first
-// requests: the card's script never arrives, the card can't read its
-// settings, the site it keeps or its session, or its first relay fails. So a
-// card that isn't ready within 10 s, rendered with the fake's address and its
-// session checked, is loaded once more.
+// Opens the card on the Plugins page at /plugins#litres-dev, so it shows the
+// API address editor, once the web UI's plugin list answers, and resolves to
+// its account text. The simulator's web server now and then mishandles the
+// page's first requests: the card's script never arrives, the card can't read
+// its settings, the site it keeps or its session, or its first relay fails.
+// So a card that isn't ready within 10 s, rendered with the fake's address and
+// its session checked, is loaded once more.
 async function openCard(page) {
   await waitFor(() => fetch(webUi + '/api/plugins').then((r) => r.ok, () => false), 'the simulator\'s web UI', 20000);
   let shows = '';
@@ -295,7 +295,7 @@ async function openCard(page) {
   for (let load = 1; ; load++) {
     // Going to the same address with a hash wouldn't load the page again.
     if (load > 1) await page.goto('about:blank');
-    await page.goto(webUi + '/settings#litres-dev');
+    await page.goto(webUi + '/plugins#litres-dev');
     try {
       return await waitFor(ready, 'the card to load', load === 1 ? 10000 : 20000);
     } catch {
@@ -754,6 +754,7 @@ const readerSignedIn = {
 };
 
 installPlugin(sd, { api: fake.baseUrl, clientId: PLACEHOLDER_CLIENT_ID }, values.plugin && path.resolve(values.plugin));
+enablePlugins(sd);
 // No site kept from an earlier run: every run starts with litres.ru.
 rmSync(path.join(sd, SITE_FILE), { force: true });
 console.log(`Simulator check against the fake API at ${fake.baseUrl}`);

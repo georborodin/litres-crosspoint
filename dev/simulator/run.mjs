@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util';
 
 import { CONNECT_PATH, PLACEHOLDER_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
-import { PRODUCTION_API, SESSION_FILE, cacheDir, installPlugin, layout } from './lib.mjs';
+import { PRODUCTION_API, SESSION_FILE, cacheDir, enablePlugins, installPlugin, layout } from './lib.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -60,6 +60,7 @@ if (values.production) {
 
 const sd = paths.sd(target.name);
 installPlugin(sd, target);
+enablePlugins(sd);
 if (fake) {
   // A fresh fake doesn't know the session an earlier run signed in with;
   // give it the stored one, so the reader stays signed in across runs.
@@ -80,7 +81,7 @@ console.log(`Simulator running against ${target.name === 'fake' ? 'the fake API 
   (generatedBooks ? `, with ${generatedBooks} generated books` : '') + '.');
 console.log('  Keys: arrows move, Return selects, Escape goes back.');
 console.log('  The plugin: Down, Down, Return for Plugins, then Return for Litres.');
-console.log(`  Web UI: open File Transfer > Create Hotspot, then http://127.0.0.1:${webPort}/settings`);
+console.log(`  Web UI: open File Transfer > Create Hotspot, then http://127.0.0.1:${webPort}/plugins`);
 console.log(`  SD card: ${path.join(sd, 'fs_')}`);
 console.log(`  Log: ${logFile}`);
 
