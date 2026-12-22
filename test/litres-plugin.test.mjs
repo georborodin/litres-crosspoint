@@ -43,7 +43,7 @@ const SPEEDUP = 100;
 // reads of each path, and `card.readFailures` can be changed as the test goes.
 // `card.writes` lists the paths the card writes, in order. The device refuses
 // writes to the paths in `refuseWrites`, which `card.refused` holds as a Set
-// the test can change. The Settings page opens with `hash`, such as
+// the test can change. The Plugins page opens with `hash`, such as
 // '#litres-dev'.
 async function withCard(fn, { fakeOptions, config, sid, prepare, readFailures = {}, refuseWrites = [], hash = '' } = {}) {
   const fake = createFakeLitres(fakeOptions);
@@ -944,7 +944,7 @@ test('docs/development.md lists each site\'s API address, the developer switch, 
     assert.ok(section.includes(`| ${label} | \`${host}\` | \`${PRODUCTION_APIS[i]}\` |`), label);
   });
   const text = section.replace(/\s+/g, ' ');
-  assert.ok(text.includes('open the web UI\'s Settings page as `/settings#litres-dev`'));
+  assert.ok(text.includes('open the web UI\'s Plugins page as `/plugins#litres-dev`'));
   assert.ok(text.includes('"This plugin is using a test server at <address>, not Litres." with **Restore default**'));
   assert.ok(text.includes('Choosing a site on the card keeps a test address'));
   assert.ok(text.includes('Updating the plugin installs `config.json` again, with litres.ru and its address'));

@@ -42,7 +42,7 @@ const PRODUCTION_APIS = [PRODUCTION, ...['litres.com', 'litres.pl', 'litres.az',
 // session by default; none when `sid` is null), with config.json pointing at
 // `api(fake)` (the fake itself by default) with `site` (litres.ru by default).
 // With `api` set to one of production's addresses, the device sends the
-// card's requests on to the fake. The Settings page opens with `hash`, such
+// card's requests on to the fake. The Plugins page opens with `hash`, such
 // as '#litres-dev'.
 // `prepare(fake, sd)` runs before the card renders. `card.calls` records in
 // order each relay() as {relay: url, headers}, each fetchToSd() as {fetch:

@@ -27,8 +27,8 @@
   // Where the card also keeps the chosen site, outside the plugin folder: a
   // plugin update installs config.json again, and leaves this file alone.
   const SITE_FILE = '/.crosspoint/litres-site.json';
-  // The Settings page's hash that shows the API address editor, for
-  // developers: /settings#litres-dev.
+  // The Plugins page's hash that shows the API address editor, for
+  // developers: /plugins#litres-dev.
   const DEV_HASH = '#litres-dev';
   const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';

@@ -261,7 +261,7 @@ Seeded session id: 472c72de7712ef198c6e7672ff318f3d
 ```
 
 Set the plugin's API address to one of the printed base URLs on the plugin's card, with the
-web UI's Settings page opened as `/settings#litres-dev` (see "API address"). Then open the
+web UI's Plugins page opened as `/plugins#litres-dev` (see "API address"). Then open the
 plugin on the reader. It shows a code and a QR code. Scan the QR code with a phone on the
 same network, or open the printed approval page and type the code, and tap Approve. The reader then signs in as
 the seeded user. The link in the QR code uses the address the reader reached the fake
@@ -339,8 +339,8 @@ and the card counts any other address as a test server:
 Production goes by `Client-Host` today: each of these addresses answers for the site in the
 header. Covers come from Litres' cover host for every one of them.
 
-To change the address, open the web UI's Settings page as `/settings#litres-dev`, such as
-`http://<the reader's address>/settings#litres-dev`. The card then shows the API address
+To change the address, open the web UI's Plugins page as `/plugins#litres-dev`, such as
+`http://<the reader's address>/plugins#litres-dev`. The card then shows the API address
 field with **Save** and **Restore default**, and adding or removing `#litres-dev` shows or
 hides it without reloading the page. **Restore default** goes back to the chosen site's
 address. Saving an address signs both sides out when it moves to or from a test server,
