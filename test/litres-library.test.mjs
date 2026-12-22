@@ -1707,7 +1707,7 @@ async function signInOnCard(card) {
 }
 
 for (const site of ['www.litres.ru', 'litres.pl']) {
-  test(`with ${site} chosen, every request of a session on the card carries it in Client-Host, and the book's file none`, async () => {
+  test(`with ${site} chosen, every request of a session on the card carries it in Client-Host and the plugin's identity, and the book's file neither`, async () => {
     await withLibrary(async (card) => {
       const { fake } = card;
       await signInOnCard(card);
@@ -1722,7 +1722,7 @@ for (const site of ['www.litres.ru', 'litres.pl']) {
 
       const files = fake.requests.filter((r) => r.path.startsWith('/files/'));
       assert.equal(files.length, 1);
-      assert.equal(files[0].headers['client-host'], undefined);
+      for (const name of ['client-host', 'app-id', 'device-type']) assert.equal(files[0].headers[name], undefined, name);
       const api = fake.requests.filter((r) => !r.path.startsWith('/files/'));
       assert.equal(api.length + files.length, fake.requests.length);
       // Each kind of request the card sends to Litres.
@@ -1732,6 +1732,7 @@ for (const site of ['www.litres.ru', 'litres.pl']) {
         assert.ok(api.some((r) => r.path === '/foundation/api' + path), path);
       }
       assert.deepEqual(api.filter((r) => r.headers['client-host'] !== site).map((r) => r.path), []);
+      assert.deepEqual(api.filter((r) => r.headers['app-id'] !== '196' || r.headers['device-type'] !== 'CROSSPOINT').map((r) => r.path), []);
     }, { sid: null, site, fakeOptions: { deviceInterval: 0 } });
   });
 }

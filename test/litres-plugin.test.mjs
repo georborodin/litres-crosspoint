@@ -195,6 +195,20 @@ test('the card sends the site config.json holds in Client-Host, and litres.ru fo
   }
 });
 
+test('the plugin\'s identity isn\'t a setting: config.json can\'t change what the card sends', async () => {
+  await withCard(async (card) => {
+    assert.match(card.account(), /Signed in as/);
+    assert.deepEqual(card.fake.requests.map((r) => [r.path, r.headers['app-id'], r.headers['device-type']]),
+      [['/foundation/api/users/me', '196', 'CROSSPOINT']]);
+  }, {
+    sid: (fake) => fake.seededSession,
+    prepare: (fake, sd) => sd.write(CONFIG_FILE, JSON.stringify({
+      api: fake.baseUrl, client_id: '0', site: 'www.litres.ru',
+      app_id: '115', device_type: 'OTHER', 'App-Id': '115', 'Device-Type': 'OTHER',
+    })),
+  });
+});
+
 // --- Settings and a session the card can't read --------------------------------------
 
 test('a settings file that is missing or holds no valid address sends nothing, until an address is saved', async () => {

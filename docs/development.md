@@ -340,6 +340,15 @@ and the card counts any other address as a test server:
 Production goes by `Client-Host` today: each of these addresses answers for the site in the
 header. Covers come from Litres' cover host for every one of them.
 
+Every request to the API address, from the reader and the card, sign-in and sign-out
+included, also carries `App-Id: 196` and `Device-Type: CROSSPOINT`. They tell Litres that
+the plugin sent it: a request without `App-Id` counts as Litres' own website. A book's file
+and the covers are fetched without them. They aren't settings: `device.json` names both in
+each of its requests, `IDENTITY` in `plugin.js` holds them for the card, and `config.json`
+can't change them. Write a header's value in `device.json` as a string, `"196"` and not
+`196`: the reader sends any other value empty. The tests fail when a request to the API in
+`device.json` lacks either header, or when the two files differ.
+
 To change the address, open the web UI's Plugins page as `/plugins#litres-dev`, such as
 `http://<the reader's address>/plugins#litres-dev`. The card then shows the API address
 field with **Save** and **Restore default**, and adding or removing `#litres-dev` shows or

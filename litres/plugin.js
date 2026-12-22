@@ -31,6 +31,10 @@
   // developers: /plugins#litres-dev.
   const DEV_HASH = '#litres-dev';
   const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  // What tells Litres that the plugin sent a request, the same on the reader
+  // (device.json): the plugin's own app id and device type. The contract check
+  // keeps a copy (dev/contract-check/registry.mjs). Tests hold both to this one.
+  const IDENTITY = { 'App-Id': '196', 'Device-Type': 'CROSSPOINT' };
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
   const MAY_STAY_ACTIVE = 'The session may stay active on Litres until you revoke it from your Litres account.';
 
@@ -512,8 +516,8 @@
     }
 
     // A request's headers for Litres: `extra`, with the card's site in
-    // Client-Host, as the reader sends it.
-    const litresHeaders = (extra) => Object.assign({}, extra, { 'Client-Host': settings.site });
+    // Client-Host and the plugin's identity, as the reader sends them.
+    const litresHeaders = (extra) => Object.assign({}, extra, { 'Client-Host': settings.site }, IDENTITY);
 
     // The stored session id: '' when there is none, null when the session
     // file couldn't be read.
