@@ -64,7 +64,7 @@ No task here talks to production. The requests the reader sends Litres are the s
 
 ## 5. Superseding `fix-simulator-request-race`
 
-- [ ] 5.1 Remove `openspec/changes/fix-simulator-request-race/`, in a commit that says why (design §8). Verify that `openspec list` no longer shows it, and that its branches are untouched.
+- [x] 5.1 Remove `openspec/changes/fix-simulator-request-race/`, in a commit that says why (design §8). Verify that `openspec list` no longer shows it, and that its branches are untouched.
 
 ## 6. Checks
 
