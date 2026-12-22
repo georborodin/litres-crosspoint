@@ -3,7 +3,7 @@
 An unofficial plugin that connects a CrossPoint reader to your [Litres](https://www.litres.ru)
 account. It isn't an official Litres product.
 
-This release shows your Litres books on the reader in four lists, and downloads the one
+This release shows your Litres books on the reader in three lists, and downloads the one
 you select as an EPUB file. In the CrossPoint web UI, it shows your whole library with
 covers and how far you've read, sorts it onto shelves, lets you search it and see a book's
 details, and sends any book you choose to the reader.
@@ -17,14 +17,13 @@ details, and sends any book you choose to the reader.
 - Signs the reader in to your Litres account with a short code that you approve on Litres.
   You never type your Litres password into the plugin, so it works however you sign in to
   Litres, including with VK ID, Yandex ID or Sber ID.
-- On the reader, shows your text books in four lists: **Recent**, **Reading now**,
-  **Finished** and **Archive**, 16 books a page. The lists hold books in Litres' own format
-  and EPUB books, the two kinds Litres delivers as EPUB files, so audiobooks and PDF books
-  aren't listed.
+- On the reader, shows your text books in three lists: **Recent**, **Reading now** and
+  **Finished**, 16 books a page. The lists hold books in Litres' own format and EPUB books,
+  the two kinds Litres delivers as EPUB files, so audiobooks and PDF books aren't listed.
 - Selecting a book downloads it as an EPUB file into the `/Litres` folder on the SD card.
 - On the plugin's card in the CrossPoint web UI, shows who is signed in and lets you sign
   in, sign out and choose your Litres site.
-- On the same card, lists every text book in your Litres library, archived ones included,
+- On the same card, lists every text book in your Litres library but the archived ones,
   with its cover, series and progress. It sorts them onto shelves, searches them, shows a
   book's details, and sends the book you choose to the reader.
 
@@ -53,7 +52,7 @@ both.
    phone: it opens Litres' approval page with the code already filled in. Or open the link
    on any device and type the code.
 3. Approve the request on Litres. You need to be signed in to Litres on that device. The
-   reader signs in by itself and shows the four lists.
+   reader signs in by itself and shows the three lists.
 
 If you deny the request on Litres, press Back on the reader. Otherwise the reader keeps
 waiting until the code expires, which takes up to 15 minutes. Back takes you to a screen
@@ -91,14 +90,17 @@ card after an update before you download books on the reader.
 
 ## Your books
 
-Once you're signed in, opening the plugin offers four lists of your text books:
+Once you're signed in, opening the plugin offers three lists of your text books:
 
-- **Recent**: the books you got most recently. Books you moved to the archive on Litres
-  are in Archive instead.
+- **Recent**: the books you got most recently.
 - **Reading now**: the books you've started and not finished, the most recently read first.
 - **Finished**: the books you've finished, the most recently read first.
-- **Archive**: the books you moved to the archive on Litres, the most recently archived
-  first.
+
+Books you moved to the archive on Litres don't show in the plugin: not in any of the
+three lists, Reading now and Finished included, and not on the web UI card. Litres leaves
+them out of all three lists, so a book you're reading leaves Reading now once you archive
+it. To get a book back, take it out of the archive on Litres. It shows again the next time
+you open a list, or load your books on the card.
 
 The lists hold your books in Litres' own format and your EPUB books, the two kinds Litres
 delivers as EPUB files. PDF books and audiobooks aren't listed on the reader. The web UI
@@ -107,12 +109,12 @@ card's library lists your PDF books too, marked **Not available as EPUB** (see
 
 Each list shows 16 books a page. While more books follow, **Next Page** comes after them,
 and from the second page on, **Previous Page** comes before them. Back from a list returns
-to the four lists.
+to the three lists.
 
 The reader asks Litres for one page at a time. If a list changes while you page through
 it, for example when you buy a book, or read one on another device and it moves to the top
 of Reading now, a book can show up twice or be skipped where two pages meet. Back to the
-four lists and opening the list again starts it from its first page.
+three lists and opening the list again starts it from its first page.
 
 ## Downloading books
 
@@ -144,8 +146,9 @@ answered with. A copy already on the SD card stays as it was, and you stay signe
 ## Your whole library in the web UI
 
 The reader's lists show 16 books a page and can't search. The Litres card in the
-CrossPoint web UI lists all your text books on one page instead, PDF books and archived ones
-included, searches them, and sends the ones it can to the reader.
+CrossPoint web UI lists all your text books on one page instead, PDF books included,
+searches them, and sends the ones it can to the reader. Like the reader, it leaves out the
+books you moved to the archive on Litres.
 
 1. On the reader, open **File Transfer**, then open the CrossPoint web UI in your browser at
    the address the reader shows. The Litres card is on the **Plugins** page.
@@ -156,9 +159,9 @@ included, searches them, and sends the ones it can to the reader.
 3. To find a book, type part of its title or author in the search box. Case doesn't matter,
    and ё matches е. The search runs in your browser and asks Litres for nothing.
 
-Each book shows its cover, its title and author, and archived books say "(archived)". Under
-the title come the book's series, with its number there when it has one, and how far you've
-read it: "43% read", or "Finished". **Refresh** loads the library again.
+Each book shows its cover, its title and author. Under the title come the book's series,
+with its number there when it has one, and how far you've read it: "43% read", or
+"Finished". **Refresh** loads the library again.
 
 The browser loads the covers from Litres itself, not through the reader, and without your
 Litres session or the reader's address. So covers show only when the browser has internet
@@ -176,15 +179,12 @@ holds:
 
 - **All**: every book.
 - **Reading now**: the books in your Reading now list on Litres, as on the reader.
-- **Not started**: the books outside the archive that are in neither your Reading now nor
-  your Finished list.
+- **Not started**: the books in neither your Reading now nor your Finished list.
 - **Finished**: the books in your Finished list on Litres.
-- **Archive**: the books you moved to the archive on Litres, whatever you've read of them.
 
 The **Sort** menu puts the books in order:
 
-- **Recently acquired**: the books you got most recently first, then the archive, as Litres
-  lists them.
+- **Recently acquired**: the books you got most recently first, as Litres lists them.
 - **Recently read**: the books you're reading, the most recently read first, then the books
   you've finished, the same way, then the rest. So a book you finished yesterday comes after
   one you've been reading since last year.

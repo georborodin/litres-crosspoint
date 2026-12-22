@@ -36,7 +36,7 @@ Two tasks talk to production. 7.3 is the default contract check for litres.ru, r
 
 ## 4. The README and the version
 
-- [ ] 4.1 Update `litres/README.md` (design §4). Verify with tests in `test/manifest.test.mjs`:
+- [x] 4.1 Update `litres/README.md` (design §4). Verify with tests in `test/manifest.test.mjs`:
   - the README names the three lists `device.json` offers, and no Archive list;
   - "Your books" says plainly that books moved to the archive on Litres show in none of the lists, Reading now and Finished included, nor on the card, and that taking a book out of the archive brings it back;
   - "Your whole library in the web UI" says archived books aren't listed, names the four shelves the card offers and no Archive shelf, and doesn't say "(archived)";
