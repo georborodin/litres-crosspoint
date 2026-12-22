@@ -82,6 +82,7 @@ No task here talks to production. The requests the reader sends Litres are the s
   - For comparison, at the old pins without a fix, 4 of 9 runs passed (`move-library-refresh-upstream`), each failure a request the simulator lost.
 - [x] 6.4 After the main specs are synced, run `openspec validate --specs --strict` and record the outcome here.
   - Outcome on 2026-12-22: all nine specs passed, `supported-firmware` among them.
+- Rebased on 2026-12-22 onto `main` at `4f4e0fc`, which has `rename-to-litres-crosspoint`, with no conflict; its new cache and session paths stay, and the note on the old cache no longer promises a setup without a build. After it: `npm test` passed offline, all 460 tests; `openspec validate --specs --strict` passed all nine specs; and `npm run simulator:check` at firmware 2.1.0 and simulator `841f1db` passed all thirteen steps in 146 seconds, with no other simulator running. The rebase didn't touch the check's logic, so the ten-run series stands.
 
 ## 7. For the developer
 
