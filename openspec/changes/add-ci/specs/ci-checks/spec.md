@@ -51,8 +51,12 @@ The checks SHALL run `npm test` once, on the Node release the GitHub runner ship
 - **WHEN** GitHub updates the Node release its runners ship
 - **THEN** the checks run on the new release, with no change to the workflow
 
+#### Scenario: Node release in the log
+- **WHEN** the test job runs
+- **THEN** its log shows the Node release the tests ran on
+
 ### Requirement: OpenSpec validation
-The checks SHALL validate the main specs in strict mode, every archived change, and in strict mode each active change that has delta specs. They SHALL use the OpenSpec CLI at the version `docs/updating-dev-dependencies.md` records, and SHALL NOT validate an active change without delta specs.
+The checks SHALL validate the main specs in strict mode, every archived change, and in strict mode each active change that has delta specs. They SHALL use the OpenSpec CLI at the version `docs/updating-dev-dependencies.md` records, and SHALL NOT validate an active change without delta specs. The CLI's warning that a requirement's text is too long SHALL be shown without failing the check.
 
 #### Scenario: Invalid main spec
 - **WHEN** a requirement in a main spec has no scenario
@@ -70,6 +74,10 @@ The checks SHALL validate the main specs in strict mode, every archived change, 
 - **WHEN** an active change has a proposal and no delta specs
 - **THEN** the OpenSpec check doesn't validate it, and passes when everything else is valid
 
+#### Scenario: Long requirement
+- **WHEN** a main spec's requirement is longer than the CLI's 500 characters, and the spec has no other issue
+- **THEN** the OpenSpec check passes, and names the requirement with the CLI's warning
+
 #### Scenario: CLI version differs from the documented one
 - **WHEN** the OpenSpec version the checks install differs from the one `docs/updating-dev-dependencies.md` records
 - **THEN** `npm test` fails and names both versions
@@ -78,11 +86,11 @@ The checks SHALL validate the main specs in strict mode, every archived change, 
 On a pull request, when a file under `litres/` other than `litres/README.md` is added, changed, removed or renamed relative to the base branch, the checks SHALL fail unless the version in `litres/manifest.json` is the next version after the base branch's: one part raised by one, and the parts after it set to 0. Versions SHALL compare part by part, as numbers.
 
 #### Scenario: Plugin changed without a new version
-- **WHEN** a pull request changes `litres/plugin.js` and leaves the version at 0.7.0, as it is on the base branch
-- **THEN** the plugin version check fails, names `litres/plugin.js`, and names 0.7.1, 0.8.0 and 1.0.0 as the versions that would pass
+- **WHEN** a pull request changes `litres/plugin.js` and leaves the version at 0.10.0, as it is on the base branch
+- **THEN** the plugin version check fails, names `litres/plugin.js`, and names 0.10.1, 0.11.0 and 1.0.0 as the versions that would pass
 
 #### Scenario: Plugin changed with a new version
-- **WHEN** a pull request changes `litres/device.json` and raises the version from 0.7.0 to 0.8.0
+- **WHEN** a pull request changes `litres/device.json` and raises the version from 0.10.0 to 0.11.0
 - **THEN** the plugin version check passes
 
 #### Scenario: Each part raised
@@ -94,11 +102,11 @@ On a pull request, when a file under `litres/` other than `litres/README.md` is 
 - **THEN** the plugin version check passes
 
 #### Scenario: Version skipped
-- **WHEN** the base branch has 0.7.0, and a pull request changes a plugin file and has 0.9.0
-- **THEN** the plugin version check fails and names 0.7.1, 0.8.0 and 1.0.0 as the versions that would pass
+- **WHEN** the base branch has 0.10.0, and a pull request changes a plugin file and has 0.12.0
+- **THEN** the plugin version check fails and names 0.10.1, 0.11.0 and 1.0.0 as the versions that would pass
 
 #### Scenario: Two parts raised
-- **WHEN** the base branch has 0.7.0, and a pull request changes a plugin file and has 0.8.1
+- **WHEN** the base branch has 0.10.0, and a pull request changes a plugin file and has 0.11.1
 - **THEN** the plugin version check fails
 
 #### Scenario: Version lowered
@@ -110,8 +118,8 @@ On a pull request, when a file under `litres/` other than `litres/README.md` is 
 - **THEN** the move counts as a change to the plugin and needs a new version
 
 #### Scenario: Base branch moved on
-- **WHEN** another pull request raised `main` to 0.8.0 after this one raised its version from 0.7.0 to 0.8.0
-- **THEN** once rebased onto `main`, this pull request fails the plugin version check until its version is the next one after 0.8.0
+- **WHEN** another pull request raised `main` to 0.11.0 after this one raised its version from 0.10.0 to 0.11.0
+- **THEN** once rebased onto `main`, this pull request fails the plugin version check until its version is the next one after 0.11.0
 
 #### Scenario: Push to main
 - **WHEN** the checks run for a push to `main` or for another workflow
@@ -159,11 +167,15 @@ The checks' workflow SHALL run with a read-only repository token, use no secrets
 - **THEN** `npm test` fails and names the action
 
 ### Requirement: No requests to Litres
-The checks SHALL NOT send any request to Litres. They SHALL NOT run the contract check or the simulator check.
+The checks SHALL NOT send any request to Litres. They SHALL NOT run the contract check or the simulator check. The tests SHALL run behind a proxy that refuses every connection, so a request to anywhere but the runner's loopback address fails.
 
 #### Scenario: Checks run
 - **WHEN** the checks run
 - **THEN** every request the tests send goes to a fake on the runner's loopback address, and neither the contract check nor the simulator check runs
+
+#### Scenario: A test reaches out
+- **WHEN** a test sends a request to a host other than the runner's loopback address
+- **THEN** the request fails rather than leaving the runner
 
 ### Requirement: Updates to the pinned actions
 Updates to the pinned actions SHALL arrive as pull requests that move each pin to the commit of a new release, so the checks run on an update before it merges.
@@ -173,7 +185,7 @@ Updates to the pinned actions SHALL arrive as pull requests that move each pin t
 - **THEN** a pull request moves the pin to that release's commit, and the checks run on it
 
 ### Requirement: Same checks locally
-`npm run ci` SHALL run the plugin version, tracked-paths and OpenSpec checks on the developer's machine as the workflow runs them, and report every check that fails. The plugin version check SHALL compare with `origin/main` unless the developer names another base.
+`npm run ci` SHALL run the plugin version, tracked-paths and OpenSpec checks on the developer's machine as the workflow runs them, and report every check that fails. The plugin version check SHALL compare with `origin/main` unless the developer names another base. The OpenSpec check SHALL run only with the CLI version the workflow installs.
 
 #### Scenario: Before pushing
 - **WHEN** the developer runs `npm run ci` on a branch that changes `litres/plugin.js` without raising the version above `origin/main`'s
@@ -187,13 +199,18 @@ Updates to the pinned actions SHALL arrive as pull requests that move each pin t
 - **WHEN** the developer names another base for the plugin version check
 - **THEN** the check compares the version and the changed files with that base
 
+#### Scenario: Another OpenSpec CLI
+- **WHEN** the `openspec` on the developer's PATH is another version than the workflow's, or there is none
+- **THEN** the OpenSpec check fails, names both versions, and gives the command that installs the workflow's
+
 ### Requirement: Checks explained in the development docs
 `docs/development.md` SHALL describe the checks:
 - what runs on each pull request and each push to `main`;
 - the plugin version rule, which accepts only the next version, and its README exception;
 - how to run the checks locally, and how to add a top-level path;
+- the OpenSpec CLI version the checks need;
 - that the contract check and the simulator check stay local.
 
 #### Scenario: Reading the docs
 - **WHEN** a developer reads the continuous integration section of `docs/development.md`
-- **THEN** it names each check, the plugin version rule with its README exception, that the rule accepts only the next version, `npm run ci`, how to add a top-level path, and why the contract check and the simulator check don't run there
+- **THEN** it names each check, the plugin version rule with its README exception, that the rule accepts only the next version, `npm run ci`, the OpenSpec version, how to add a top-level path, and why the contract check and the simulator check don't run there
