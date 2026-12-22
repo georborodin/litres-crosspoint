@@ -2,7 +2,7 @@
 
 ## Context
 
-- The tooling needs no packages, and uses nothing newer than Node 22. `npm test` runs offline: the fake runs in-process, and the harness refuses hosts other than loopback. On `main` at `bc086df` it has 444 tests. They took about 5 seconds on the developer's machine in October; on 2026-12-22, with four agents building and testing on the same machine, a run took several minutes.
+- The tooling needs no packages, and uses nothing newer than Node 22. `npm test` runs offline: the fake runs in-process, and the harness refuses hosts other than loopback. On `main` at `8a54be2` it has 460 tests. They take about 5 seconds on the developer's machine; on 2026-12-22, with four agents building and testing on the same machine, some runs took several minutes.
 - The tests run on the developer's Mac with Node 26. Linux and Node 22 are untested, but there are reasons to expect them to work:
   - A scan for language and library features newer than Node 22 found none.
   - Tests that depend on the host OS pass it in explicitly (`sampleFor`, `findChrome`).
@@ -26,20 +26,21 @@
   - It needs Node 20.19 or newer and has no install scripts.
   - It turns off its telemetry and its update check when `CI` is set.
   - `openspec validate --changes` fails every backlog proposal for lack of deltas, as expected until a change is planned.
-  - With 1.14.1, `--archived` and this change with `--strict` pass. `--specs --strict` fails on five requirements longer than 500 characters: four in `fake-litres-api` (both page-number requirements and both `art_types` requirements) and one in `simulator-check` (the scripted device check). 1.14.1 rates that a warning, which strict mode fails on. 1.6.0 rated it a note, and has no `--archived`.
+  - With 1.14.1, this change with `--strict` passes. `--specs --strict` fails on six requirements longer than 500 characters: four in `fake-litres-api` (both page-number requirements and both `art_types` requirements), one in `simulator-check` (the scripted device check), and, since `move-to-crosspoint-2-1`, one in `supported-firmware` (the oldest supported firmware in the README). 1.14.1 rates that a warning, which strict mode fails on. 1.6.0 rated it a note, and has no `--archived`.
+  - `--archived` fails on `move-to-crosspoint-2-1`, whose task 7.1, a check on a real reader, stays open under `## 7. For the developer`. Recording what only the developer can do as an open task in `tasks.md` is how this project's changes now leave it for them.
 - The workflows need one action, `actions/checkout`, whose latest release is v7.0.1 (2026-07-20), at `3d3c42e5aac5ba805825da76410c181273ba90b1`.
 - Plugin versions, as the firmware reads them (`PluginLocations.h`, the same at 2.0.0rc and 2.1.0):
   - exactly MAJOR.MINOR.PATCH, three runs of digits that each fit in 32 bits, with no sign, prefix or suffix;
   - the store shows Update only for a catalog version higher than the installed one, and never offers a version it can't parse.
-- Every change that shipped so far raised MINOR, from 0.2.0 to 0.10.0, the version on `main` since `exclude-pdf-books`.
+- Every change that shipped so far raised MINOR, from 0.2.0 to 0.11.0, the version on `main` since `move-to-crosspoint-2-1`.
 - An update restores the defaults of the plugin's settings file. Only the Litres site comes back, from the copy the card keeps outside the plugin folder (`plugin-settings`).
 - CrossPoint releases (`crosspoint-reader/crosspoint-reader`):
   - Most come with a pre-release first, such as `2.1.0rc` before `2.1.0`.
   - Tags aren't uniform: `v1.5.0` and `v1.5.0-rc-4` have a `v`, later tags such as `1.6.0`, `2.0.0rc`, `2.0.0`, `2.1.0rc` and `2.1.0` don't. Release names have a `v` more often than tags do: the release tagged `2.0.0rc` is named `v2.0.0rc`.
   - 2.0.0rc (2026-10-19) was the first release with plugins, 2.0.0 (2026-11-01) the first stable one. The latest is 2.1.0 (2026-12-15), at `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50`.
-  - The pin, `83f9cc0`, is a `develop` commit from 2026-10-16. It contains 1.6.5 and every release before it, and is 35 commits behind 2.0.0rc, 124 behind 2.0.0 and 301 behind 2.1.0. `move-to-crosspoint-2-1` moves it to 2.1.0's commit.
+  - The pin, `83f9cc0`, is a `develop` commit from 2026-10-16. It contains 1.6.5 and every release before it, and is 35 commits behind 2.0.0rc, 124 behind 2.0.0 and 301 behind 2.1.0. `move-to-crosspoint-2-1` moved it to 2.1.0's commit, `67cd59b`, and `test/harness/firmware.mjs` now names the release too, as `FIRMWARE_RELEASE`.
   - `v1.5.0-rc-4`, from July 2026, has one commit that no later release has: a comparison with either pin, `83f9cc0` or 2.1.0's commit, says `diverged`. Every other release is `behind` 2.1.0's commit, or `identical` to it.
-- At 2.1.0, one of the files the re-check diffs, `src/network/html/shared/PluginHost.js.inc`, no longer exists. `move-to-crosspoint-2-1` updates the re-check's list as part of moving the pin.
+- At 2.1.0, one of the files the re-check diffed, `src/network/html/shared/PluginHost.js.inc`, no longer exists. `move-to-crosspoint-2-1` rewrote the re-check: it compares the pin with the newest release's tag, and names 15 firmware files, `PluginCatalogPaging.h` and `js/plugin-host.js` among them, and the same three `freeink-sdk` files.
 - Since 2.0.0, a catalog entry can declare the firmware it needs (a minimum plugin API and required capabilities), and the store hides an entry the reader's firmware can't meet. The pin `83f9cc0` predates this.
 
 ## Goals / Non-Goals
@@ -63,7 +64,7 @@
 - Choosing the part a change raises from its commit types. One change's commits mix `feat`, `fix`, `docs` and `test`. The author chooses, and the check makes sure it's one step.
 - Moving the firmware pin automatically. The harness needs the developer's reading of the firmware diff, and the simulator check runs locally.
 - Watching the simulator. `crosspoint-simulator` publishes no releases. Its pin moves when a firmware pin needs it, as the re-check describes.
-- Shortening the five long requirements, or upgrading the OpenSpec CLI. Both are the developer's call (decision 6).
+- Shortening the six long requirements, or upgrading the OpenSpec CLI. Both are the developer's call (decision 6).
 - Release tags, a changelog, and the catalog entry's firmware requirements. They belong to the release workflow and to `prepare-release`.
 
 ## Decisions
@@ -151,11 +152,14 @@
   - `openspec validate --specs --strict --no-interactive`;
   - `openspec validate --archived --no-interactive`;
   - `openspec validate <name> --type change --strict --no-interactive`, for each folder in `openspec/changes/`, other than `archive`, that has a `specs/` folder.
-- **Which issues fail it:** every error, and every warning but one: "Requirement text is very long". The check prints that one with the spec and the requirement, and passes.
-  - Why: under 1.14.1, five requirements on `main` fail strict mode on length alone, and nothing else. They state the fake's and the simulator check's behaviour in full, as the project writes requirements; the CLI's earlier releases rated the length a note.
+- **Which issues fail it:** every error and every warning, with two exceptions that the check prints by name:
+  - "Requirement text is very long" for a requirement that `LONG_REQUIREMENTS` in `dev/ci/openspec.mjs` lists, by spec and name. Any other long requirement fails, and the failure says to shorten it, moving detail into its scenarios, or to list it in the same pull request.
+  - An archived change's open tasks, when all of them sit under a `## ` heading that says they are for the developer, such as `## 7. For the developer`. Any other open task fails.
+  - Why the list: under 1.14.1, six requirements on `main` fail strict mode on length alone, and nothing else. They state the fake's, the simulator check's and the README's behaviour in full, as the project wrote requirements before; the CLI's earlier releases rated the length a note. Listing them by name, rather than letting the warning through for every requirement, keeps a new long requirement from passing unnoticed. The sixth, in `supported-firmware`, came with `move-to-crosspoint-2-1`; keeping the list at five would mean rewording that change's requirement.
+  - Why the developer's section: the project leaves what needs a real reader or the developer's phone as an open task in the change's `tasks.md`, and `move-to-crosspoint-2-1` was archived that way. A forgotten task elsewhere in `tasks.md` still fails.
   - Strict mode stays for everything else, such as a requirement without a scenario, which the CLI also rates a warning.
   - The check reads the CLI's JSON, so a change of the warning's wording in another CLI version fails the check rather than passing silently. The version is pinned, so that only happens with an upgrade.
-  - Alternatives considered: shortening the five requirements in this change, which rewrites two other capabilities' specs for a CI change and sets a length rule the project hasn't adopted; and validating the main specs without `--strict`, which lets a requirement without a scenario through. If the developer adopts the CLI's length rule, removing the exception is one line in `dev/ci/openspec.mjs` and its test.
+  - Alternatives considered: shortening the six requirements in this change, which rewrites three other capabilities' specs for a CI change; letting the length warning through for every requirement, which this change first did, and which let `supported-firmware`'s pass unnoticed; validating the main specs without `--strict`, which lets a requirement without a scenario through; and dropping `--archived`, which stops catching a forgotten task. Shortening a listed requirement means removing it from the list in the same pull request, and a test fails while the list names a requirement no spec has.
 - **The same CLI locally:** the check compares `openspec --version` with the pinned version, and fails if it differs or there is none, naming both and the install command. Two releases of the CLI judge the same specs differently: 1.6.0 has no `--archived` and passes the long requirements, so a local pass with another version means nothing for the pull request.
 - **Why a global install rather than `npx`:** the command is then `openspec` both on the runner and on the developer's machine, so the check calls one command in both places.
 - **The pin:** it lives in `ci.yml`, in the install step. The check reads it there at runtime, and a test compares it with `docs/updating-dev-dependencies.md`, so upgrading the CLI means changing both. The docs' OpenSpec section says so.
@@ -264,7 +268,8 @@
 - [The first run on Linux or the runner's Node fails in a way nobody has seen] → The scan and the tests' explicit platforms make it unlikely. Task 5.1 runs the workflow before merging and fixes whatever it shows.
 - [Timing-sensitive tests fail on a loaded runner] → On 2026-12-22, one sign-in test that lets a code expire after 100 ms failed on the developer's machine under a load average above 100, and passes otherwise. A 2-vCPU runner runs one job at a time. If it shows up in CI, the test gets more slack rather than a retry.
 - [The OpenSpec CLI's dependencies aren't locked: a global install resolves its dependencies afresh] → `--ignore-scripts` keeps install scripts from running. The job's token is read-only and it has no secrets, so a bad dependency can only read what the job checked out.
-- [Tolerating the length warning hides overlong requirements] → The check prints each one on every run, so they stay visible, and the developer can remove the exception (decision 6).
+- [The listed long requirements stay long] → The check prints each one on every run, and a new one fails until someone shortens it or lists it on purpose (decision 6).
+- [A task marked for the developer is never done] → The check prints it on every run, so it stays in sight until the developer checks it off.
 - [A developer's `openspec` is another version, and `npm run ci` fails] → The failure names both versions and the install command. `npm run ci -- plugin-version tracked-paths` runs the other two meanwhile.
 - [GitHub moves its runners past Node 22, and nothing tests older releases any more] → The plugin itself never runs on Node. The tooling uses nothing newer than Node 22 today, and a break on an older release shows up for whoever runs it there.
 - [The runner's Node won't take a global install without elevated rights] → Task 5.1's first run shows it. The OpenSpec job then installs into a prefix inside the workspace and puts its `bin` on the PATH.

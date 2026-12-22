@@ -4,9 +4,9 @@
 
 Every check in this repository runs only on the developer's machine, and only when someone remembers to run it. OpenSpec validation is manual. Raising the plugin's version with every change that ships is a habit nobody checks, and a change merged without it reaches readers under a version number that already names other files.
 
-Nothing says what the version's three parts mean, either. Every change so far has raised MINOR, from 0.2.0 to 0.10.0. Once the plugin is public, the number is what a reader sees when deciding whether to update, and it should tell them whether the update asks anything of them.
+Nothing says what the version's three parts mean, either. Every change so far has raised MINOR, from 0.2.0 to 0.11.0. Once the plugin is public, the number is what a reader sees when deciding whether to update, and it should tell them whether the update asks anything of them.
 
-The test harness and the simulator model CrossPoint at one pinned commit, and the pin moves by hand. Nothing tells the developer when CrossPoint publishes a release, so the harness can drift from the firmware readers run without anyone noticing. It already has: CrossPoint 2.0.0, the first stable release with plugins, shipped on 2026-11-01, and 2.1.0 on 2026-12-15, while the pin stayed on a `develop` commit from 2026-10-16, 301 commits behind 2.1.0. `move-to-crosspoint-2-1` moves the pin to 2.1.0's commit. This change makes sure the next release doesn't go unnoticed.
+The test harness and the simulator model CrossPoint at one pinned commit, and the pin moves by hand. Nothing tells the developer when CrossPoint publishes a release, so the harness can drift from the firmware readers run without anyone noticing. It already has: CrossPoint 2.0.0, the first stable release with plugins, shipped on 2026-11-01, and 2.1.0 on 2026-12-15, while the pin stayed on a `develop` commit from 2026-10-16, 301 commits behind 2.1.0. `move-to-crosspoint-2-1` moved the pin to 2.1.0's commit. This change makes sure the next release doesn't go unnoticed.
 
 GitHub Actions is already enabled for this private repository, and the plan includes 2,000 Linux minutes a month. The checks need far less: the tests run offline, with no packages to install. The release workflow planned after this change needs the same checks as its gate.
 
@@ -14,7 +14,7 @@ GitHub Actions is already enabled for this private repository, and the plan incl
 
 - A GitHub Actions workflow, `.github/workflows/ci.yml`. It runs on every pull request, on every push to `main`, and when another workflow in this repository calls it. Its jobs:
   - `npm test` on Linux, on the Node the runner ships, as sd-plugins' workflows do, behind a closed proxy so that a request leaving the runner fails. The plugin runs on readers and in browsers, so Node matters only to the tooling.
-  - OpenSpec validation: the main specs in strict mode, the archived changes, and each active change that has delta specs. It uses the CLI version that `docs/updating-dev-dependencies.md` records. Backlog proposals, which have no deltas yet, are skipped. The CLI's warning that a requirement is longer than 500 characters is shown, and doesn't fail the check: the project's specs have five such requirements, and the CLI's earlier releases rated it a note.
+  - OpenSpec validation: the main specs in strict mode, the archived changes, and each active change that has delta specs. It uses the CLI version that `docs/updating-dev-dependencies.md` records. Backlog proposals, which have no deltas yet, are skipped. Two things the CLI rejects pass, and the check prints each: a requirement longer than 500 characters that the check lists by name, since the project's specs have six and the CLI's earlier releases rated the length a note; and an archived change's open tasks, when all are in a section for the developer.
   - On pull requests, the plugin version rule:
     - A change to any file under `litres/` other than `litres/README.md` needs the next version after the base branch's in `litres/manifest.json`: one part raised by one, and the parts after it set to 0.
     - A README change alone needs no new version.
@@ -60,7 +60,7 @@ None. The contract check's refusal to run in CI, and the simulator check's place
 
 - New files: `.github/workflows/ci.yml`, `.github/workflows/firmware-watch.yml`, `.github/dependabot.yml`, `dev/ci/` and `dev/firmware-watch/` with their tests, plus `ci` and `firmware-watch` scripts in `package.json`, which also drops `engines`.
 - Changed docs: `docs/development.md` and `docs/updating-dev-dependencies.md`. `test/manifest.test.mjs` also refuses leading zeros.
-- No file under `litres/` changes, so the plugin keeps its version, 0.10.0.
+- No file under `litres/` changes, so the plugin keeps its version, 0.11.0.
 - Running `npm run ci` locally needs the OpenSpec CLI at the documented version, 1.14.1, on the PATH. The check names the version it found and the install command.
 - GitHub usage while the repository is private: each push to a pull request uses about 5 runner minutes of the 2,000 included each month (five short jobs, each billed per started minute). The watch uses about one minute a day, some 30 a month. Public repositories run free. Dependabot opens a pull request when a pinned action has a new release, and the watch opens an issue, labelled `firmware-release`, when CrossPoint publishes one.
 
