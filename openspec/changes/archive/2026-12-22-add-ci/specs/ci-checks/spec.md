@@ -56,15 +56,19 @@ The checks SHALL run `npm test` once, on the Node release the GitHub runner ship
 - **THEN** its log shows the Node release the tests ran on
 
 ### Requirement: OpenSpec validation
-The checks SHALL validate the main specs in strict mode, every archived change, and in strict mode each active change that has delta specs. They SHALL use the OpenSpec CLI at the version `docs/updating-dev-dependencies.md` records, and SHALL NOT validate an active change without delta specs. The CLI's warning that a requirement's text is too long SHALL be shown without failing the check.
+The checks SHALL validate the main specs in strict mode, every archived change, and in strict mode each active change that has delta specs. They SHALL use the OpenSpec CLI at the version `docs/updating-dev-dependencies.md` records, and SHALL NOT validate an active change without delta specs. A requirement over the CLI's length limit SHALL fail unless the check lists it by name, and an archived change's open tasks SHALL fail unless all are in a section for the developer.
 
 #### Scenario: Invalid main spec
 - **WHEN** a requirement in a main spec has no scenario
 - **THEN** the OpenSpec check fails and names the spec
 
 #### Scenario: Archived change with an open task
-- **WHEN** an archived change has an unchecked task
+- **WHEN** an archived change has an unchecked task outside a section for the developer
 - **THEN** the OpenSpec check fails and names the change
+
+#### Scenario: Task left for the developer
+- **WHEN** an archived change's only unchecked tasks are under a heading such as `## 7. For the developer`
+- **THEN** the OpenSpec check passes, and names the change and the tasks
 
 #### Scenario: Active change with invalid deltas
 - **WHEN** an active change has a delta spec that fails strict validation
@@ -74,9 +78,13 @@ The checks SHALL validate the main specs in strict mode, every archived change, 
 - **WHEN** an active change has a proposal and no delta specs
 - **THEN** the OpenSpec check doesn't validate it, and passes when everything else is valid
 
-#### Scenario: Long requirement
-- **WHEN** a main spec's requirement is longer than the CLI's 500 characters, and the spec has no other issue
-- **THEN** the OpenSpec check passes, and names the requirement with the CLI's warning
+#### Scenario: Listed long requirement
+- **WHEN** a main spec's requirement that the check lists is longer than the CLI's 500 characters, and the spec has no other issue
+- **THEN** the OpenSpec check passes, and names the requirement
+
+#### Scenario: New long requirement
+- **WHEN** a pull request adds a requirement longer than 500 characters that the check doesn't list
+- **THEN** the OpenSpec check fails, names the requirement, and says to shorten it or add it to the list
 
 #### Scenario: CLI version differs from the documented one
 - **WHEN** the OpenSpec version the checks install differs from the one `docs/updating-dev-dependencies.md` records
