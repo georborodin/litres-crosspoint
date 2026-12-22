@@ -21,10 +21,10 @@ The reader and the web UI SHALL build every Litres API request from the configur
 - **THEN** sign-in, the catalog and sign-out on both sides go to that address
 
 ### Requirement: Changing the API address from the web UI
-On the Settings page opened as `/settings#litres-dev`, the web UI card SHALL let a developer view and change the API base URL and restore the default, the chosen site's API address. Without `#litres-dev`, the card SHALL offer no way to enter an address. Moving between production and a test address, or between two test addresses, SHALL clear the stored session, because a session from one server is meaningless on another. Moving between production's addresses SHALL keep it.
+On the web UI's Plugins page opened as `/plugins#litres-dev`, the web UI card SHALL let a developer view and change the API base URL and restore the default, the chosen site's API address. Without `#litres-dev`, the card SHALL offer no way to enter an address. Moving between production and a test address, or between two test addresses, SHALL clear the stored session, because a session from one server is meaningless on another. Moving between production's addresses SHALL keep it.
 
 #### Scenario: Change the address
-- **WHEN** a developer saves a different API base URL on the card at `/settings#litres-dev`
+- **WHEN** a developer saves a different API base URL on the card at `/plugins#litres-dev`
 - **THEN** the settings file holds the new URL, the session file is cleared, and both sides show as signed out
 
 #### Scenario: Restore the default
@@ -40,11 +40,11 @@ On the Settings page opened as `/settings#litres-dev`, the web UI card SHALL let
 - **THEN** the settings file holds the new address, and the session file is unchanged
 
 #### Scenario: Without the developer switch
-- **WHEN** the Settings page is opened without `#litres-dev`
+- **WHEN** the Plugins page is opened without `#litres-dev`
 - **THEN** the card shows no field for the API address
 
 #### Scenario: Switch added to an open page
-- **WHEN** the Settings page is open without `#litres-dev` and the developer adds `#litres-dev` to its address
+- **WHEN** the Plugins page is open without `#litres-dev` and the developer adds `#litres-dev` to its address
 - **THEN** the card shows the field for the API address without the page being reloaded
 
 ### Requirement: Plugin updates reset the settings
@@ -59,7 +59,7 @@ Installing a new version of the plugin SHALL restore the settings file's default
 - **THEN** the settings file holds `www.litres.ru` and `https://api.litres.ru/foundation/api` until the card is next opened, and `litres.com` and `https://api.litres.com/foundation/api` from then on
 
 ### Requirement: No address the settings file lacks
-The web UI card SHALL send Litres requests only to an address the settings file holds. When the card can't read the settings file, it SHALL try twice more, a second apart, and then say it couldn't read its settings, offer to try again, and leave the settings file as it is. When the settings file is missing, isn't JSON, isn't an object, or holds no valid API address, the card SHALL say so and offer to restore the default, and at `/settings#litres-dev` also to save an address.
+The web UI card SHALL send Litres requests only to an address the settings file holds. When the card can't read the settings file, it SHALL try twice more, a second apart, and then say it couldn't read its settings, offer to try again, and leave the settings file as it is. When the settings file is missing, isn't JSON, isn't an object, or holds no valid API address, the card SHALL say so and offer to restore the default, and at `/plugins#litres-dev` also to save an address.
 
 #### Scenario: A read that fails once
 - **WHEN** reading the settings file fails once and then succeeds
@@ -141,7 +141,7 @@ The card SHALL also keep the chosen site in `/.crosspoint/litres-site.json`, out
 When the settings file holds an API address other than production's six, the card SHALL show that address, say that the plugin is using a test server, and offer **Restore default**, which goes back to the chosen site's API address, also when the page has no `#litres-dev`.
 
 #### Scenario: Test address in the settings
-- **WHEN** the settings file holds a fake API's address and the Settings page is opened without `#litres-dev`
+- **WHEN** the settings file holds a fake API's address and the Plugins page is opened without `#litres-dev`
 - **THEN** the card shows that address with **Restore default**, and no field to change it
 
 #### Scenario: Production address
@@ -161,4 +161,4 @@ The README SHALL describe the **Litres site** setting: the six sites, that the p
 
 #### Scenario: Reading the developer docs
 - **WHEN** a developer reads `docs/development.md`
-- **THEN** it lists the six sites' API addresses, says how to change the API address at `/settings#litres-dev`, and says that a plugin update resets the address
+- **THEN** it lists the six sites' API addresses, says how to change the API address at `/plugins#litres-dev`, and says that a plugin update resets the address
