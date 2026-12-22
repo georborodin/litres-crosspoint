@@ -607,7 +607,8 @@ provide yet, and then the build fails. If it does:
 
 1. Move `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs` to a simulator commit that builds
    the new firmware.
-2. Update the simulator commit named in "Running in the simulator".
+2. Update the simulator commit named in "Running in the simulator" and in
+   `docs/updating-dev-dependencies.md`.
 
 The setup also stops, naming the cause, if `dev/simulator/software-renderer.patch` no
 longer applies, or if the simulator's sample build settings no longer have the lines that
@@ -639,8 +640,10 @@ what is already there, and only rebuild what changed. The setup uses:
 
 - the firmware at `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50` (`FIRMWARE_COMMIT`), the
   CrossPoint 2.1.0 release, with its `freeink-sdk` submodule;
-- the simulator at `a4397d28fad79066d598c16f7ab9c13d341710cc` (`SIMULATOR_COMMIT` in
-  `dev/simulator/lib.mjs`);
+- the simulator at `841f1db957b4210a9807fb6f4d8fdaef4fd499e5` (`SIMULATOR_COMMIT` in
+  `dev/simulator/lib.mjs`), crosspoint-simulator's `main` on 2026-12-21. Like the device,
+  it runs each web request's handler on the firmware's main loop, inside `handleClient()`,
+  since [crosspoint-simulator#48](https://github.com/crosspoint-reader/crosspoint-simulator/pull/48);
 - PlatformIO 6.2.0 on Python 3.13, run through `uvx`, with its packages in the cache.
 
 It leaves the firmware's tracked files as they are:

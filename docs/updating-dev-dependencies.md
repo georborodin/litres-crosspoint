@@ -7,6 +7,14 @@ updated automatically, so refresh them by hand when upstream changes.
 |---|---|---|---|
 | `create-plugin` Claude Code skill | `.claude/skills/create-plugin/` | [itsthisjustin/sd-plugins](https://github.com/itsthisjustin/sd-plugins/tree/main/.claude/skills/create-plugin) | `389a89f` |
 | OpenSpec skills and commands | `.claude/skills/openspec-*`, `.claude/commands/` | [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) | CLI 1.14.1 |
+| CrossPoint firmware, which the test harness models and the simulator builds | `FIRMWARE_COMMIT` in `test/harness/firmware.mjs` | [crosspoint-reader](https://github.com/crosspoint-reader/crosspoint-reader) | release 2.1.0, `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50` |
+| CrossPoint simulator | `SIMULATOR_COMMIT` in `dev/simulator/lib.mjs`, with `dev/simulator/software-renderer.patch` | [crosspoint-simulator](https://github.com/crosspoint-reader/crosspoint-simulator) | `841f1db957b4210a9807fb6f4d8fdaef4fd499e5` |
+
+The two CrossPoint pins aren't copies: the harness models the firmware, and
+`npm run simulator:setup` fetches both into a cache outside the repository. They move
+together, to a CrossPoint release and a simulator commit that builds it. "Re-checking
+against newer firmware" in [development.md](development.md#re-checking-against-newer-firmware)
+says how, and what to check before the pin moves.
 
 ## `create-plugin` skill
 
