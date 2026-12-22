@@ -26,7 +26,7 @@ No task here talks to production. The requests the reader sends Litres are the s
 
 ## 2. The plugin
 
-- [ ] 2.1 In `litres/device.json`, ask for each of the four lists with `limit=17` instead of `limit={limit}` (design §2). Verify with tests in `test/litres-device-json.test.mjs`:
+- [x] 2.1 In `litres/device.json`, ask for each of the four lists with `limit=17` instead of `limit={limit}` (design §2). Verify with tests in `test/litres-device-json.test.mjs`:
   - every list URL holds `page_size=16&limit=17` with `browse.page_size` 16, and no `{limit}`;
   - the checker sends each list's page 1 and Recent's page 2 with `limit=17`, as before;
   - a list of exactly 16 books shows no next page, and one of 17 shows one;

@@ -313,19 +313,24 @@ test('a list of exactly 16 books of the two types has no next page, and one of 1
   }, { generatedBooks: 40 });
 });
 
-test('every list asks for as many books a page as the reader shows', () => {
+test('every list asks for as many books a page as the reader shows, and one more', () => {
   // The firmware has no {page_size} placeholder, so page_size is written in
-  // each URL. A larger one than the reader's gets 422 for {limit} below it,
-  // and a smaller one makes pages overlap.
+  // each URL. A larger one than the reader's gets 422 for limit below it,
+  // and a smaller one makes pages overlap. limit is written too: with {page}
+  // and {limit}, CrossPoint 2.0.0 and later make {limit} page_size and offer
+  // a next page after every full page, so a list of 16 books would end in an
+  // empty page. With {page} alone, the 17th book shows that a next page
+  // exists, as {limit} did before 2.0.0.
   const device = JSON.parse(MANIFEST);
   assert.ok(device.browse.page_size >= 1 && device.browse.page_size <= MAX_PAGE_SIZE, String(device.browse.page_size));
   const urls = [device.browse.url, ...device.browse.lists.map((list) => list.url).filter(Boolean)];
   assert.equal(urls.length, 4);
   for (const url of urls) {
+    assert.ok(!url.includes('{limit}'), url);
     const query = new URL(url.replace('{cfg.api}', 'https://api.invalid')).searchParams;
     assert.equal(query.get('page_size'), String(device.browse.page_size), url);
     assert.equal(query.get('page'), '{page}', url);
-    assert.equal(query.get('limit'), '{limit}', url);
+    assert.equal(query.get('limit'), String(device.browse.page_size + 1), url);
   }
 });
 
