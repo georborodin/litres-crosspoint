@@ -778,15 +778,22 @@ the `CI` environment variable is set.
 ### Your session file
 
 Requests that need a signed-in user use your own Litres session id, read from
-`~/.config/litres-sd-plugins/sid`. Copy the id from a signed-in litres.ru browser
+`~/.config/litres-crosspoint/sid`. Copy the id from a signed-in litres.ru browser
 session (the `Session-Id` header its API requests carry, visible in the browser's
 developer tools), then store it without echoing it or leaving it in your shell
 history:
 
 ```bash
-mkdir -p ~/.config/litres-sd-plugins
-(umask 077; read -rs sid && printf '%s' "$sid" > ~/.config/litres-sd-plugins/sid)
-chmod 600 ~/.config/litres-sd-plugins/sid
+mkdir -p ~/.config/litres-crosspoint
+(umask 077; read -rs sid && printf '%s' "$sid" > ~/.config/litres-crosspoint/sid)
+chmod 600 ~/.config/litres-crosspoint/sid
+```
+
+If you stored it before the project was renamed to litres-crosspoint, it is in
+`~/.config/litres-sd-plugins/sid`, where the check no longer looks. Move it:
+
+```bash
+mkdir -p ~/.config/litres-crosspoint && mv ~/.config/litres-sd-plugins/sid ~/.config/litres-crosspoint/sid
 ```
 
 `--sid-file <path>` or `LITRES_SID_FILE` picks another file. The check refuses a file
