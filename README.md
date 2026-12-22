@@ -1,2 +1,2 @@
-# litres-sd-plugin
+# litres-crosspoint
 Unofficial Litres plugin for Crosspoint OS

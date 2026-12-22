@@ -11,7 +11,7 @@ export const PRODUCTION = SITES[DEFAULT_SITE];
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-const USER_AGENT = 'litres-sd-plugin contract-check';
+const USER_AGENT = 'litres-crosspoint contract-check';
 // How the reader follows a file's redirects (freeink-sdk ResumableFetch.h).
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
