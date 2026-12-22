@@ -4,11 +4,11 @@ import path from 'node:path';
 
 // The developer's own Litres session id lives in a file outside the
 // repository, readable by its owner only.
-export const DEFAULT_SID_FILE = path.join('.config', 'litres-sd-plugins', 'sid');
+export const DEFAULT_SID_FILE = path.join('.config', 'litres-crosspoint', 'sid');
 
 export class SidFileError extends Error {}
 
-// --sid-file, then LITRES_SID_FILE, then ~/.config/litres-sd-plugins/sid.
+// --sid-file, then LITRES_SID_FILE, then ~/.config/litres-crosspoint/sid.
 export function sidFilePath({ option, env = process.env, home = os.homedir() } = {}) {
   return path.resolve(option || env.LITRES_SID_FILE || path.join(home, DEFAULT_SID_FILE));
 }
