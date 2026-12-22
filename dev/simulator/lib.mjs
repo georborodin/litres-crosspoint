@@ -12,7 +12,7 @@ import { FIRMWARE_COMMIT, FIRMWARE_REPO } from '../../test/harness/firmware.mjs'
 
 export { FIRMWARE_COMMIT, FIRMWARE_REPO };
 export const SIMULATOR_REPO = 'crosspoint-reader/crosspoint-simulator';
-export const SIMULATOR_COMMIT = 'a4397d28fad79066d598c16f7ab9c13d341710cc';
+export const SIMULATOR_COMMIT = '841f1db957b4210a9807fb6f4d8fdaef4fd499e5';
 export const PLATFORMIO_VERSION = '6.2.0';
 export const PYTHON_VERSION = '3.13';
 

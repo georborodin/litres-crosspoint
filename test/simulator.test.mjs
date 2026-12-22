@@ -104,6 +104,12 @@ test('docs/development.md names the pinned firmware and simulator commits', () =
   assert.ok(section.includes(FIRMWARE_COMMIT), 'the section should name ' + FIRMWARE_COMMIT);
 });
 
+test('docs/updating-dev-dependencies.md names the pinned firmware and simulator commits', () => {
+  const docs = readFileSync(new URL('../docs/updating-dev-dependencies.md', import.meta.url), 'utf8');
+  assert.ok(docs.includes(FIRMWARE_COMMIT), 'it should name ' + FIRMWARE_COMMIT);
+  assert.ok(docs.includes(SIMULATOR_COMMIT), 'it should name ' + SIMULATOR_COMMIT);
+});
+
 // litres/config.json as the plugin ships it.
 const SHIPPED_CONFIG = JSON.parse(readFileSync(new URL('../litres/config.json', import.meta.url), 'utf8'));
 
