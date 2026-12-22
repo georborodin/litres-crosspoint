@@ -521,3 +521,22 @@ test('the continuous integration docs name each check, npm run ci, the OpenSpec 
   assert.ok(flat.includes(`the workflow installs, ${pinned}`), 'the section names OpenSpec ' + pinned);
   assert.ok(section.includes(installCommand(pinned)));
 });
+
+test('the continuous integration docs name the workflow\'s jobs, and say what stays local and why', () => {
+  const section = ciSection();
+  const flat = section.replace(/\s+/g, ' ');
+  const jobs = entries(topLevelBlock(read('.github/workflows/ci.yml'), 'jobs')).map((entry) => entry.replace(/:.*$/, ''));
+  for (const job of jobs) assert.match(section, new RegExp(`^- \\*\\*${job}\\*\\*: `, 'm'), job);
+  assert.ok(flat.includes('for every pull request, on the result of merging it into its base branch, for every push to `main`, and when another workflow'));
+  assert.ok(flat.includes('on the Node release the runner ships'));
+  assert.ok(flat.includes('It\'s the one job a ruleset needs to require.'));
+  assert.ok(flat.includes('cancels the run for its previous commit, and every job stops after 10 minutes'));
+  assert.ok(flat.includes('show on each pull request without being required'));
+  assert.ok(flat.includes('The contract check needs your Litres session, and refuses to run when `CI` is set.'));
+  assert.ok(flat.includes('The simulator check needs a native build, SDL2 and Chrome'));
+});
+
+test('the project names no Node version: package.json has no engines, and the docs ask for any supported release', () => {
+  assert.equal(JSON.parse(read('package.json')).engines, undefined);
+  assert.match(read('docs/development.md'), /^Everything here runs on any supported Node release, with no packages to install\.$/m);
+});
