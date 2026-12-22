@@ -43,7 +43,8 @@ No task here talks to production. The requests the reader sends Litres are the s
   - a list of exactly 16 books shows no next page, and one of 17 shows one;
   - `reader.issues` stays empty.
 - [ ] 2.2 In `litres/plugin.js`, say in the comments that the developer switch is on the Plugins page, `/plugins#litres-dev`, and that the relay takes 64 KB. Bump `litres/manifest.json` to 0.11.0 (design §10). Verify that `npm test` passes, the manifest contract test included.
-- [ ] 2.3 In `litres/README.md`, add "What you need", send the user to the **Plugins** page for the card, and say what a failed download shows from 2.1.0 on (design §4). Verify the wording against the firmware: the menu paths and labels in 2.0.0's and 2.1.0's English strings, and the web UI's home page.
+- [x] 2.3 In `litres/README.md`, add "What you need", send the user to the **Plugins** page for the card, and say what a failed download shows from 2.1.0 on (design §4). Verify the wording against the firmware: the menu paths and labels in 2.0.0's and 2.1.0's English strings, and the web UI's home page.
+  - Outcome on 2026-12-22: both releases' `english.yaml` name the sections **System** (`STR_SETTINGS_GENERAL`) and **Connectivity** (`STR_SETTINGS_NETWORK`), with **About** and **Plugins** in them, and the Plugins setting's values **Enabled** and **Disabled**. `AboutActivity` shows `CROSSPOINT_VERSION` as the firmware, and the web UI's home page shows **Version** from `/api/status`. A reader without a settings file starts with plugins off (`CrossPointSettings.h`, and `fromJson()` turns them on only for a settings file without the key and with a plugin installed). 1.6.5 has no `src/activities/plugins/` and no plugin endpoints.
 
 ## 3. The simulator
 
