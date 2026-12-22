@@ -40,7 +40,7 @@ No task here talks to production. The requests the reader sends Litres are the s
   - the old patch doesn't apply at `841f1db`, and the new one does;
   - `npm run simulator:setup` builds firmware 2.1.0, and a second run finds both checkouts at their pins and the patch applied, and compiles nothing;
   - `npm test` passes, including the tests that the docs name the pinned simulator commit.
-- [ ] 3.2 Add `enablePlugins(sdRoot)` to `dev/simulator/lib.mjs`, and call it from `run.mjs` and `check.mjs` before the simulator starts (design §6). Verify with tests in `test/simulator.test.mjs` that it creates the settings file with plugins on, turns them on in a file that has them off and keeps its other keys, and replaces a file that isn't JSON.
+- [ ] 3.2 Add `enablePlugins(sdRoot)` to `dev/simulator/lib.mjs`, and call it from `run.mjs` and `check.mjs` before the simulator starts (design §6). Verify with tests in `test/simulator.test.mjs` that it creates the settings file with plugins on and Plugin Hub's entry hidden, sets both in a file that has them off and keeps its other keys, and replaces a file that isn't JSON.
 - [ ] 3.3 In `dev/simulator/check.mjs`, have `openCard()` load `/plugins#litres-dev` once and wait up to 20 seconds, then fail naming what the card shows (design §7). Verify that `npm run simulator:check` passes.
 
 ## 4. The docs
