@@ -19,10 +19,10 @@ When the `CI` environment variable is set, the check SHALL exit with a non-zero 
 - **THEN** it exits with an error saying it is local-only, and sends no request
 
 ### Requirement: Session file outside the repository
-The check SHALL read the developer's Litres session id from a file outside the repository. The default is `~/.config/litres-sd-plugins/sid`, overridable by a command-line option or an environment variable.
+The check SHALL read the developer's Litres session id from a file outside the repository. The default is `~/.config/litres-crosspoint/sid`, overridable by a command-line option or an environment variable.
 
 #### Scenario: Default location
-- **WHEN** no session file is specified and `~/.config/litres-sd-plugins/sid` exists
+- **WHEN** no session file is specified and `~/.config/litres-crosspoint/sid` exists
 - **THEN** the check uses the session id from that file
 
 #### Scenario: File inside the repository
