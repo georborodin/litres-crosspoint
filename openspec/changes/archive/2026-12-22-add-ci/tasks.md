@@ -132,11 +132,23 @@ No task here talks to Litres. The firmware watch reads CrossPoint's public relea
     3. 0.12.0: it failed, naming `litres/manifest.json` and `litres/plugin.js`, "0.12.0 here and 0.10.0 on HEAD^1", and 0.10.1, 0.11.0 or 1.0.0.
     4. `notes.md`: the tracked-paths check failed, naming `notes.md` and how to add an entry, and the plugin version check passed.
 
+## Rebase onto `rename-to-litres-crosspoint` and `move-to-crosspoint-2-1`
+
+- Rebased on 2026-12-22 onto `main` at `8a54be2`, which has both changes, after #33 and #34 merged.
+  - Two conflicts, both resolved by hand. In `docs/updating-dev-dependencies.md`, the GitHub Actions row follows the two new CrossPoint rows. In "Re-checking against newer firmware", the watch's paragraphs open the section `move-to-crosspoint-2-1` rewrote, and its paragraph on moving the pin now says the pull request references the watch's issue. That change's commands stay as they are: the pin against the newest release's tag, 15 firmware files and the same three `freeink-sdk` files.
+  - The watch's run tests had read the real docs, and expected `PluginHost.js.inc` among the watched files. They now read a re-check that matches their recorded trees, and the real docs keep their own tests. The docs test accepts any tag after the pin.
+  - The pin needed no change: the watch imports `FIRMWARE_REPO` and `FIRMWARE_COMMIT`, now `67cd59b`, and doesn't use `FIRMWARE_RELEASE`. `npm run firmware-watch` said "Pinned firmware: crosspoint-reader/crosspoint-reader at 67cd59b, which contains 2.1.0." and "No release is past the pin.", and opened nothing. It reads all 15 firmware files and the three SDK files from the new commands.
+  - The OpenSpec check met two new things, and changed for them (design decision 6):
+    - `supported-firmware`'s "Oldest supported firmware in the README" is a sixth requirement over 500 characters. The check had let it through unnamed, as it let every long requirement through. It now lets through only the six that `LONG_REQUIREMENTS` names, the sixth included, and fails on any other. Keeping the list at five would mean rewording that requirement, which belongs to `move-to-crosspoint-2-1`.
+    - `--archived` failed on `move-to-crosspoint-2-1`, whose task 7.1, a check on a real reader, stays open under "7. For the developer". The check now lets an archived change's open tasks through when all are in a section for the developer, and prints them.
+  - "Plugin versions" starts its examples from `main`'s 0.11.0. The spec's scenarios keep 0.10.0, as examples.
+  - Outcome: `npm test` passed offline, all 524 tests, 64 of them this change's, in 6.1 s. `npm run ci` passed with OpenSpec 1.14.1: 12 main specs valid with the six listed long requirements named, and 14 archived changes valid, with task 7.1 of `move-to-crosspoint-2-1` named as left for the developer. `openspec validate --specs --strict` passed all 12 specs with 1.6.0; with 1.14.1 it failed only `fake-litres-api`, `simulator-check` and `supported-firmware`, on the six long requirements.
+
 ## Workflow follow-up
 
 - After merging, confirm the run on `main`: every job but `plugin-version` ran, and `checks` passed. Check that Dependabot's status page shows no configuration errors.
 - Optionally, repeat 5.2's four cases on GitHub from a scratch branch and a draft pull request, then close it and delete the branch.
-- Merge this change after `move-to-crosspoint-2-1`. Merged first, the watch's first scheduled run, the next morning at 06:17 UTC, opens issues for 2.0.0rc, 2.0.0, 2.1.0rc and 2.1.0, which that change already handles; close them once it lands.
+- `move-to-crosspoint-2-1` landed first, as planned, so the watch's first scheduled run, at 06:17 UTC after the merge, finds nothing past the pin.
 - Start the firmware watch by hand from the Actions tab. With the pin at 2.1.0's commit, confirm the run passes and opens nothing. The next day, confirm the scheduled run passed. The next CrossPoint release gets the first issue, labelled `firmware-release`; moving the pin is that issue's own pull request.
 - Install `actionlint` if it isn't, and run it on `.github/workflows/`.
 - Decide whether to keep tolerating the OpenSpec CLI's long-requirement warning, or to shorten the five requirements and drop the exception (design decision 6).
