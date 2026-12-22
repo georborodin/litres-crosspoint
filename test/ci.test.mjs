@@ -495,3 +495,29 @@ test('every action in .github/workflows/ is pinned to a full commit SHA, with it
   assert.deepEqual(unpinnedActions('    steps:\n      - uses: actions/checkout@v7\n      - uses: ./local\n'), ['actions/checkout@v7']);
   assert.deepEqual(unpinnedActions(`      - uses: actions/checkout@${'a'.repeat(40)}\n`), [`actions/checkout@${'a'.repeat(40)}`]);
 });
+
+// ---------------------------------------------------------------------------
+// The continuous integration section of docs/development.md.
+
+function ciSection() {
+  const docs = read('docs/development.md');
+  const start = docs.indexOf('\n## Continuous integration\n');
+  assert.ok(start > 0, 'docs/development.md has a "Continuous integration" section');
+  const end = docs.indexOf('\n## ', start + 1);
+  return docs.slice(start, end < 0 ? undefined : end);
+}
+
+test('the continuous integration docs name each check, npm run ci, the OpenSpec version and the README exception', () => {
+  const section = ciSection();
+  const flat = section.replace(/\s+/g, ' ');
+  for (const check of ['plugin-version', 'tracked-paths', 'openspec']) assert.ok(section.includes(`**${check}**`), check);
+  assert.match(section, /^npm run ci$/m);
+  assert.ok(flat.includes('`npm run ci -- <check> ...`'));
+  assert.ok(flat.includes('`--base <ref>`'));
+  assert.ok(flat.includes('other than `litres/README.md` needs the next version'));
+  for (const entry of TOP_LEVEL) assert.ok(section.includes('`' + entry + '`'), entry);
+  assert.ok(flat.includes('add it to `TOP_LEVEL` in `dev/ci/tracked-paths.mjs`'));
+  const pinned = pinnedVersion(read('.github/workflows/ci.yml'));
+  assert.ok(flat.includes(`the workflow installs, ${pinned}`), 'the section names OpenSpec ' + pinned);
+  assert.ok(section.includes(installCommand(pinned)));
+});
