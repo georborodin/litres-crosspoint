@@ -534,9 +534,32 @@ through every step, search included.
 
 ### Re-checking against newer firmware
 
-The pin moves by hand, from one CrossPoint release to a newer one. Users run releases, so
-the pin is always the commit a release tag points at, never a `develop` commit. To compare
-the pinned release with a newer one:
+The firmware watch, `.github/workflows/firmware-watch.yml`, looks at CrossPoint's releases
+once a day. For each release, pre-releases included, that is newer than every release the
+pinned commit contains and has commits the pin lacks, it opens an issue titled
+`Check the plugin against CrossPoint <version>`, labelled `firmware-release`. The issue
+lists which of the files below changed, and gives the diff commands below filled in with
+the pin and the release's commit. The watch reads the pin from `FIRMWARE_COMMIT`, and the
+files from these diff commands, so a file added here is one it looks for too.
+
+The pin moves by hand, from one CrossPoint release to a newer one, in a pull request that
+references the watch's issue. Users run releases, so the pin is always the commit a release
+tag points at, never a `develop` commit. To skip a release, close its issue: the watch
+never opens a second one for it.
+
+To see what the watch would open, without opening anything, run it with the GitHub CLI,
+`gh`, signed in:
+
+```bash
+npm run firmware-watch
+```
+
+To run the workflow itself, open the repository's **Actions** tab on GitHub, choose
+**Firmware watch**, then **Run workflow**. Once the repository is public, GitHub turns
+scheduled workflows off after 60 days without activity in the repository, and emails
+before it does. To turn the watch back on, choose **Enable workflow** on the same page.
+
+To compare the pinned release with a newer one:
 
 ```bash
 git clone --recurse-submodules https://github.com/crosspoint-reader/crosspoint-reader.git /tmp/crosspoint
@@ -1188,3 +1211,10 @@ the command for this one:
 ```bash
 npm install --global --ignore-scripts @fission-ai/openspec@1.14.1
 ```
+
+### The firmware watch
+
+A second workflow, `.github/workflows/firmware-watch.yml`, opens an issue for each
+CrossPoint release past the pinned firmware. It runs daily and by hand, never for a pull
+request, and its token can only read the repository and write issues. See "Re-checking
+against newer firmware".
