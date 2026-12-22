@@ -306,6 +306,8 @@ test('a default run sends only side-effect-free requests; a named one is sent on
     assert.equal(await runContractCheck({ ...options, out: () => {} }), 0);
     // A resolved request first lists the books it picks from.
     assert.deepEqual(target.requests.map((r) => r.method), DEFAULT_RUN.flatMap((r) => (r.resolve ? ['GET', r.method] : [r.method])));
+    // Every request names the project.
+    assert.deepEqual(new Set(target.requests.map((r) => r.headers['user-agent'])), new Set(['litres-crosspoint contract-check']));
 
     target.clearRequests();
     const lines = [];

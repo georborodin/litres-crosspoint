@@ -78,7 +78,7 @@ test('the sample file matches the host OS', () => {
 
 test('the build environment points at the local simulator and keeps the sample\'s build flags', () => {
   const env = simulatorEnvironment(SAMPLE, '/cache/simulator');
-  assert.match(env, /^; Written by npm run simulator:setup/);
+  assert.match(env, /^; Written by npm run simulator:setup in litres-crosspoint;/);
   assert.match(env, /\n\[env:simulator\]\n/);
   assert.doesNotMatch(env, /simulator_x3/);
   assert.match(env, /\n {2}simulator=symlink:\/\/\/cache\/simulator\n/);
