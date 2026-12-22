@@ -27,7 +27,7 @@ None.
 
 ## Impact
 
-- Changes `litres/device.json` (one more list), `litres/README.md`, the fake API, the contract check and the simulator check.
+- Changes `litres.crosspoint-plugin/device.json` (one more list), `litres.crosspoint-plugin/README.md`, the fake API, the contract check and the simulator check.
 - `device.json` stays well under the firmware's 8 KB limit.
 
 ## Roadmap position

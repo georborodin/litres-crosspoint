@@ -3,10 +3,10 @@
 ## ADDED Requirements
 
 ### Requirement: OAuth clients the fake knows
-The fake SHALL know a set of OAuth clients, each with the grant types it may use. By default it SHALL register the `client_id` the plugin ships in `litres/config.json` with the device-code grant, read from that file, so the plugin's defaults sign in against the fake.
+The fake SHALL know a set of OAuth clients, each with the grant types it may use. By default it SHALL register the `client_id` the plugin ships in `litres.crosspoint-plugin/config.json` with the device-code grant, read from that file, so the plugin's defaults sign in against the fake.
 
 #### Scenario: The plugin's client
-- **WHEN** a device-code request uses the `client_id` in `litres/config.json`
+- **WHEN** a device-code request uses the `client_id` in `litres.crosspoint-plugin/config.json`
 - **THEN** the fake accepts it
 
 #### Scenario: Unknown client

@@ -29,7 +29,7 @@ None.
 
 ## Impact
 
-- Changes `litres/plugin.js`, `litres/README.md`, the fake API and the contract check.
+- Changes `litres.crosspoint-plugin/plugin.js`, `litres.crosspoint-plugin/README.md`, the fake API and the contract check.
 - No Litres API change, provided the reading-position request Litres' web reader sends also works with the plugin's session (to confirm in production).
 - Overlaps with `enrich-web-library` on how a row shows progress. Whichever lands second builds on the first.
 
