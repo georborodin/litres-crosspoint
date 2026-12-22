@@ -36,6 +36,7 @@ The one production request here is task 2.3's: a read-only `users.me` through th
   - Outcome on 2026-12-22, rebased onto `main` at `bc086df`, after `exclude-pdf-books`: all 444 tests passed, with `NODE_USE_ENV_PROXY=1`, both proxies at `http://127.0.0.1:9`, and `NO_PROXY` covering `127.0.0.1` and `localhost` only. The run took about 203 s, with the machine's load average above 110 from other work; an earlier run on the same base took about 54 s. The rebase had no conflicts.
 - [x] 4.2 Run `git grep -n 'litres-sd-plugin\|litres-sd-plugins' -- ':!openspec/changes/archive'` and confirm it finds only the leftovers design §3 lists. Record the outcome here.
   - Outcome on 2026-12-22, before the sync of the main specs: outside this change's own folder, the grep found `DEFAULT_SEED` in `dev/fake-litres/server.mjs`, the fake's startup line in `docs/development.md`, the two move notes in `docs/development.md` (five lines), and two lines of `openspec/specs/contract-check/spec.md`, which the sync replaces. Nothing in `dev/` or `test/` names the old paths.
+  - After the sync and the archive: the grep finds only `dev/fake-litres/server.mjs:20` (`DEFAULT_SEED`), `docs/development.md:257` (the fake's startup line), and lines 609, 612 and 618 (the cache's move note) and 805 and 808 (the session file's move note) of `docs/development.md`.
 
 ## Developer follow-up
 
@@ -43,5 +44,5 @@ The one production request here is task 2.3's: a read-only `users.me` through th
 
 ## Workflow follow-up
 
-- Open a PR for this change, titled `chore: rename the project to litres-crosspoint`. It lands before `move-to-crosspoint-2-1`, `add-ci` and `drop-archive`, which rebase onto it. `drop-archive` runs the simulator in the default cache, so after its rebase it needs `LITRES_SIM_DIR=$HOME/.cache/litres-sd-plugin/simulator`.
-- Sync the delta spec into `openspec/specs/`, confirm `openspec validate --specs --strict` passes, and archive the change in the same PR.
+- Open a PR for this change, titled `chore: rename the project to litres-crosspoint`: #33. It lands after `exclude-pdf-books` (#32) and before `move-to-crosspoint-2-1`, `add-ci` and `drop-archive`, which rebase onto it. `drop-archive` runs the simulator in the default cache, so after its rebase it needs `LITRES_SIM_DIR=$HOME/.cache/litres-sd-plugin/simulator`.
+- Sync the delta spec into `openspec/specs/`, confirm `openspec validate --specs --strict` passes, and archive the change in the same PR. Done in #33: the sync changed "Session file outside the repository" in `contract-check`, and all eight specs pass.
