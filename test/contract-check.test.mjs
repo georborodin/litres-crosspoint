@@ -223,13 +223,9 @@ test('the registry covers the requests the plugin relies on', () => {
     ['users.me.arts.finished', 'GET', '/users/me/arts/finished?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, false],
     ['users.me.arts.finished.signed-out', 'GET', '/users/me/arts/finished?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
     ['users.me.arts.finished.page-2', 'GET', '/users/me/arts/finished?art_types=0&art_types=24&page=2&page_size=16&limit=17', true, false],
-    ['users.me.arts.archive', 'GET', '/users/me/arts/archive?art_types=0&art_types=24&page=1&page_size=16&limit=17', true, false],
-    ['users.me.arts.archive.signed-out', 'GET', '/users/me/arts/archive?art_types=0&art_types=24&page=1&page_size=16&limit=17', false, false],
-    ['users.me.arts.archive.page-2', 'GET', '/users/me/arts/archive?art_types=0&art_types=24&page=2&page_size=16&limit=17', true, false],
     ['users.me.arts.page-zero', 'GET', '/users/me/arts?art_groups=1&limit=1&page=0&page_size=16', true, false],
     ['users.me.arts.unknown-art-type', 'GET', '/users/me/arts?art_types=maybe&limit=1', true, false],
     ['users.me.arts.library', 'GET', '/users/me/arts?art_groups=1&limit=100', true, false],
-    ['users.me.arts.archive.library', 'GET', '/users/me/arts/archive?art_groups=1&limit=100', true, false],
     ['users.me.arts.library.next-page', 'GET', 'from /users/me/arts?art_groups=1&limit=1', true, false],
     ['users.me.arts.in-progress.library', 'GET', '/users/me/arts/in-progress?art_groups=1&limit=100', true, false],
     ['users.me.arts.finished.library', 'GET', '/users/me/arts/finished?art_groups=1&limit=100', true, false],
@@ -247,6 +243,8 @@ test('the registry covers the requests the plugin relies on', () => {
   assert.equal(device.body, 'client_id=1');
   assert.deepEqual(device.headers, { 'Content-Type': 'application/x-www-form-urlencoded' });
   assert.match(selectRequests(REQUESTS, ['nope']).error, /Unknown request: nope/);
+  // Neither the reader nor the card asks for the archive.
+  assert.deepEqual(REQUESTS.filter((r) => (r.path || r.resolve.list).includes('/archive')).map((r) => r.name), []);
 });
 
 test('no registered request signs out with a session', () => {
@@ -614,7 +612,7 @@ test('a followed link that redirects more than five times, or to something else 
 
 // --- The card's library pages ---------------------------------------------------------
 
-const LIBRARY_REQUESTS = ['users.me.arts.library', 'users.me.arts.archive.library', 'users.me.arts.library.next-page'];
+const LIBRARY_REQUESTS = ['users.me.arts.library', 'users.me.arts.library.next-page'];
 // The library requests a fake received: [path, query, session].
 const libraryRequests = (fake) => fake.requests
   .filter((r) => r.path.startsWith('/foundation/api/users/me/arts'))
@@ -648,13 +646,12 @@ test('the card\'s library pages and a next page match, each server paging with i
   for (const name of LIBRARY_REQUESTS) {
     assert.match(output, new RegExp(`^${name.replace(/\./g, '\\.')} +production 200 +fake 200 +match \\(\\d+ key paths compared\\)$`, 'm'));
   }
-  assert.match(output, /^3 requests: 3 match, 0 fail$/m);
+  assert.match(output, /^2 requests: 2 match, 0 fail$/m);
   const cursors = [await firstCursor({ seed: 'production-standin' }, audiobookFirst), await firstCursor()];
   assert.notEqual(cursors[0], cursors[1]);
   for (const [fake, cursor] of [[target, cursors[0]], [local, cursors[1]]]) {
     assert.deepEqual(libraryRequests(fake), [
       ['/foundation/api/users/me/arts', { art_groups: '1', limit: '100' }, fake.seededSession],
-      ['/foundation/api/users/me/arts/archive', { art_groups: '1', limit: '100' }, fake.seededSession],
       ['/foundation/api/users/me/arts', { art_groups: '1', limit: '1' }, fake.seededSession],
       ['/foundation/api/users/me/arts', { art_groups: '1', limit: '100', after: cursor }, fake.seededSession],
     ]);
@@ -902,6 +899,8 @@ test('every request to both servers carries the site in Client-Host, litres.ru b
       const api = fake.requests.filter((r) => r.path.startsWith('/foundation/api/'));
       assert.ok(api.length > DEFAULT_RUN.length, String(site));
       assert.deepEqual([...new Set(api.map((r) => r.headers['client-host']))], [site || 'www.litres.ru'], String(site));
+      // Nothing from the archive, which the plugin never asks for.
+      assert.deepEqual(api.filter((r) => r.path.endsWith('/archive')), [], String(site));
       // The cover is fetched as a browser does.
       const covers = fake.requests.filter((r) => r.path.startsWith('/pub/c/'));
       assert.equal(covers.length, 1, String(site));
