@@ -4,7 +4,7 @@
   "token": { "file": "/.crosspoint/litres-session.json", "path": "sid" },
   "browse": {
     "url": "{cfg.api}/users/me/arts?art_types=0&art_types=24&page={page}&page_size=16&limit=17",
-    "headers": { "Session-Id": "{token}", "Client-Host": "{cfg.site}" },
+    "headers": { "Session-Id": "{token}", "Client-Host": "{cfg.site}", "App-Id": "196", "Device-Type": "CROSSPOINT" },
     "items": "payload.data",
     "page_size": 16,
     "fields": { "title": "title", "author": "persons.0.full_name", "id": "release_file_id" },
@@ -16,7 +16,7 @@
   },
   "download": {
     "url": "{cfg.api}/arts/files/{id}/link?extension=epub",
-    "headers": { "Session-Id": "{token}", "Client-Host": "{cfg.site}" },
+    "headers": { "Session-Id": "{token}", "Client-Host": "{cfg.site}", "App-Id": "196", "Device-Type": "CROSSPOINT" },
     "url_path": "payload.data.link",
     "dest_dir": "/Litres",
     "filename": "{author} - {title}.epub"
@@ -26,13 +26,13 @@
     "request": {
       "method": "POST",
       "url": "{cfg.api}/oauth/authorize-device",
-      "headers": { "Content-Type": "application/x-www-form-urlencoded", "Client-Host": "{cfg.site}" },
+      "headers": { "Content-Type": "application/x-www-form-urlencoded", "Client-Host": "{cfg.site}", "App-Id": "196", "Device-Type": "CROSSPOINT" },
       "body": "client_id={cfg.client_id}"
     },
     "poll": {
       "method": "POST",
       "url": "{cfg.api}/oauth/token",
-      "headers": { "Content-Type": "application/x-www-form-urlencoded", "Client-Host": "{cfg.site}" },
+      "headers": { "Content-Type": "application/x-www-form-urlencoded", "Client-Host": "{cfg.site}", "App-Id": "196", "Device-Type": "CROSSPOINT" },
       "body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code={device_code}&client_id={cfg.client_id}"
     },
     "code_path": "payload.data.user_code",
