@@ -49,7 +49,7 @@ function pluginVersionsGaps(docs) {
     'MINOR in place of MAJOR below 1.0.0': /below 1\.0\.0, and a change that would raise MAJOR raises MINOR instead/,
     'digits only': /A version has digits only/,
     'the one-step rule': /accepts only the next version after the base branch's: one part raised by one/,
-    'the README exception': /changes only the README in the plugin's folder keeps the version/,
+    'the README exception': /changes only the READMEs in the plugin's folder keeps the version/,
   };
   return Object.keys(wanted).filter((name) => !wanted[name].test(section));
 }
@@ -78,7 +78,7 @@ test('the plugin\'s README explains installing, updating and removing with Plugi
   assert.ok(text.includes('[what plugins need](#what-you-need)'));
   // On the reader: the Hub first, then Litres from it.
   assert.ok(text.includes('open **Plugins**, then **Plugin Hub**. The first time, the reader offers to install the Hub itself: choose **Install**'));
-  assert.ok(text.includes('Open **Community Plugins**.') && text.includes('choose **Continue**'));
+  assert.ok(text.includes('haven\'t vetted these community plugins: choose **Continue**'));
   assert.ok(text.includes('Select **Litres**, then **Install**.'));
   // In the web UI, whose plugin cards are on its Plugins page since 2.0.0.
   assert.ok(text.includes('on the **Plugins** page, find the Plugin Hub card and press **Install** next to **Litres**'));
@@ -289,12 +289,23 @@ test('the plugin\'s README explains signing out and how long the reader stays si
   assert.ok(signingOut.includes('You can\'t end it from your Litres account'));
   assert.ok(signingOut.includes('removing it there doesn\'t sign the reader out'));
   assert.ok(signingOut.includes('Litres support can end it sooner by ending all of your account\'s sessions'));
+  // Who can read the session's file, which the firmware doesn't protect.
+  assert.ok(signingOut.includes('The reader keeps the session in a file on the SD card, unencrypted'));
+  assert.ok(signingOut.includes('So can anyone on the same network while **File Transfer** is open on the reader'));
+  assert.ok(signingOut.includes('Sign out before you lend, sell or give away the reader or its card.'));
   const lasting = section('## How long you stay signed in');
   assert.ok(lasting.includes('Litres keeps up to 20 sessions per account'));
   assert.ok(lasting.includes('Litres ends a session that hasn\'t been renewed for a year'));
   assert.ok(lasting.includes('Opening the Litres card in the web UI renews the reader\'s session; the reader\'s own requests don\'t'));
   assert.ok(lasting.includes('the reader shows the sign-in screen'));
   assert.doesNotMatch(readme, /revoke/i);
+});
+
+// The fonts of CrossPoint 2.0.0, the oldest firmware the plugin supports, have
+// Cyrillic letters.
+test('the plugin\'s README asks for no font to show Russian titles', async () => {
+  const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
+  assert.doesNotMatch(readme, /\bfonts?\b|Cyrillic/i);
 });
 
 // Changing the API address is left to docs/development.md.
