@@ -19,7 +19,7 @@ Download the books from your Litres account to the reader.
 - You need CrossPoint 2.0.0 or later, Wi-Fi and a Litres account.
 - Each download uses one of the book's downloads on Litres.
 - Audiobooks, PDF books and DRM-protected books can't be downloaded.
-- Your sign-in is kept on the SD card, unencrypted. Sign out on the Litres card in the web UI before you give the reader or the SD card away.
+- Sign out on the Litres card in the web UI before you hand the reader or its SD card over to someone else.
 - Full guide: github.com/georborodin/litres-crosspoint
 
 # Литрес
@@ -43,5 +43,5 @@ Download the books from your Litres account to the reader.
 - Нужны CrossPoint 2.0.0 или новее, Wi-Fi и аккаунт Литрес.
 - Каждое скачивание расходует одно из доступных скачиваний книги на Литрес.
 - Аудиокниги, книги в PDF и книги с DRM-защитой скачать нельзя.
-- Данные сеанса хранятся на карте памяти в незашифрованном виде. Прежде чем отдать кому-то ридер или карту, выйдите из аккаунта на карточке Litres в веб-интерфейсе.
+- Прежде чем передать ридер или его карту памяти другому человеку, выйдите из аккаунта на карточке Litres в веб-интерфейсе.
 - Полное руководство: github.com/georborodin/litres-crosspoint

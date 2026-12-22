@@ -187,6 +187,8 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
     - `npm test` offline, with the command in "Releasing": all 560 tests passed.
     - `npm run ci` passed its three checks with OpenSpec 1.14.1, and so did the workflow on pull request #37.
     - `npm run simulator:check`, on CrossPoint 2.1.0: 3 of 3 runs passed all fourteen steps. They ran at the same time, five seconds apart, on ports 18180, 18190 and 18200.
+- [x] 7.12 Shorten what the guides and `DETAILS.md` say about the stored session to when to sign out (design §7), after looking at what the Hub's other plugins do and say. This replaces the warning 7.7 added. Verify with `npm test`, and `DETAILS.md` with the Hub's `markdown_details_to_html`.
+  - Outcome on 2026-12-22: 560 tests passed, and the Hub's converter left no Markdown in `DETAILS.md`. Only text changed, so the simulator check wasn't run again.
 
 ## 8. For the developer
 

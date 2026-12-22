@@ -61,7 +61,7 @@ test('DETAILS.md keeps to what Plugin Hub shows, in English and Russian', () => 
   const shape = (text) => text.split('\n').map((line) => /^(#+|-)? ?/.exec(line)[1] ?? (line ? 'text' : '')).join(' ').trim();
   assert.equal(shape(russian), shape(english));
   assert.match(english, /uses one of the book's downloads/);
-  assert.match(english, /Sign out .* before you give the reader or the SD card away/);
+  assert.match(english, /Sign out .* before you hand the reader or its SD card over to someone else/);
 });
 
 // The Hub shows these in its list, and before an install.
