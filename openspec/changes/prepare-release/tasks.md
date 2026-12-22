@@ -189,6 +189,8 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
     - `npm run simulator:check`, on CrossPoint 2.1.0: 3 of 3 runs passed all fourteen steps. They ran at the same time, five seconds apart, on ports 18180, 18190 and 18200.
 - [x] 7.12 Shorten what the guides and `DETAILS.md` say about the stored session to when to sign out (design §7), after looking at what the Hub's other plugins do and say. This replaces the warning 7.7 added. Verify with `npm test`, and `DETAILS.md` with the Hub's `markdown_details_to_html`.
   - Outcome on 2026-12-22: 560 tests passed, and the Hub's converter left no Markdown in `DETAILS.md`. Only text changed, so the simulator check wasn't run again.
+- [x] 7.13 Say in both guides, where they open the web UI, to use a Wi-Fi network the user trusts (design §7). Verify with a test in `test/manifest.test.mjs`.
+  - Outcome on 2026-12-22: 560 tests passed. Only text changed, so the simulator check wasn't run again.
 
 ## 8. For the developer
 

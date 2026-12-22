@@ -68,7 +68,7 @@ The firmware does keep a random secret in its flash, `deviceSecret()`, but a plu
 - Making the repository public, setting its topic, or publishing the release. These are the developer's, after this change.
 - The Plugin Store of `itsthisjustin/sd-plugins`, and a catalog of our own.
 - Translating the plugin's own words. The card could follow the browser's language, in a change of its own. The reader shows `device.json`'s list titles as they are written, whatever its language.
-- Protecting the session file. The firmware would have to, or Litres could give the client a session that does less. The guide only says when to sign out.
+- Protecting the session file. The firmware would have to, or Litres could give the client a session that does less. The guide says when to sign out, and to use a trusted Wi-Fi network.
 - Guides in more languages than English and Russian. The developer expects readers of Litres' other sites to manage with English.
 
 ## Decisions
@@ -184,7 +184,7 @@ A later release can't rely on a new default in `config.json`: readers updated fr
 
 Both guides change in three more places:
 - "Russian titles" goes, since the reader shows them with its own fonts.
-- "Signing out" says to sign out before handing the reader or its SD card over to someone else. It doesn't say how the session is stored: the developer chose this on 2026-12-22 over a paragraph on who can read the file.
+- "Signing out" says to sign out before handing the reader or its SD card over to someone else. It doesn't say how the session is stored: the developer chose this on 2026-12-22 over a paragraph on who can read the file. Where the guides open the web UI, they say to use a Wi-Fi network you trust, since anyone else on it can open the web UI too.
 - Opening Plugin Hub leads straight to its notice about community plugins, the first time only. There is no list to open first.
 
 ### 8. The release gate
@@ -213,7 +213,7 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 - [The Hub changes its rules, or leaves the plugin out] → The catalog's workflow log says why it skipped a repository. The plugin can still be copied to the SD card by hand.
 - [Someone else publishes a plugin named `litres` first] → The Hub leaves both out until its maintainers settle it. `name` was free on 2026-12-22; look again before the release.
 - [A user removes the plugin while signed in] → `/.crosspoint/litres-session.json` stays on the SD card, and the session stays active on Litres for up to a year. The README says to sign out first.
-- [Someone else reads the session file, from the SD card or over the network while File Transfer is open] → They can use the whole Litres account until the user signs out. The plugin can't prevent it. The guide and `DETAILS.md` say to sign out before handing the reader or the card over. They don't mention the network.
+- [Someone else reads the session file, from the SD card or over the network while File Transfer is open] → They can use the whole Litres account until the user signs out. The plugin can't prevent it. The guide and `DETAILS.md` say to sign out before handing the reader or the card over, and the guide says to use a trusted Wi-Fi network. A later contribution to CrossPoint could give plugins protected storage for secrets.
 - [A user's session lapses unseen] → The README says how sessions end, and the reader asks to sign in again as it already does for a rejected session.
 - [`--sign-in` prints a live user code] → It is the same code the reader shows, useful only to someone signed in to Litres within 15 minutes, and the approver's account is the one signed in. No device code or session is printed.
 - [Each default contract check asks production for a device code] → One short-lived, unused code per run, as a reader opening the plugin gets.

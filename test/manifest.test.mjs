@@ -192,6 +192,7 @@ test('the plugin\'s README explains the library on the web UI card', async () =>
   const section = readme.slice(start, readme.indexOf('\n## ', start + 1));
   assert.ok(section.includes('**Show my books**'));
   assert.ok(plugin.includes('>Show my books</button>'), 'the card has the button the README names');
+  assert.match(section, /Use a Wi-Fi\s+network you trust: anyone else on it can open the web UI too\./);
   assert.ok(section.includes('`' + device.download.dest_dir + '`'), 'the section names ' + device.download.dest_dir);
   assert.match(section, /\*\*Each send uses one of the book's downloads on Litres\*\*/);
   for (const reason of ['Not available as EPUB', 'DRM-protected', 'No file yet', 'Not your own book']) {
