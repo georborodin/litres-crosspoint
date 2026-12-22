@@ -1,0 +1,195 @@
+// The repository checks in dev/ci/ and the workflows that run them. All of it
+// runs offline: git runs on temporary repositories, and the OpenSpec CLI is
+// replaced by recorded output.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after } from 'node:test';
+
+import { checkPluginVersion, countedFiles, nextVersions, parseVersion, pluginVersionVerdict } from '../dev/ci/plugin-version.mjs';
+
+const root = new URL('../', import.meta.url);
+const read = (file) => readFileSync(new URL(file, root), 'utf8');
+
+const tempDirs = [];
+after(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ci-test-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+// ---------------------------------------------------------------------------
+// The plugin version rule, on path lists and version strings.
+
+const verdict = (changed, base, head) =>
+  pluginVersionVerdict({ changed, baseRef: 'main', versions: () => ({ base, head }) });
+const text = (result) => result.lines.join('\n');
+
+test('a plugin file changed without a new version fails, naming the file and the three next versions', () => {
+  const result = verdict(['litres/plugin.js'], '0.10.0', '0.10.0');
+  assert.equal(result.ok, false);
+  assert.match(text(result), /litres\/plugin\.js/);
+  assert.match(text(result), /0\.10\.1, 0\.11\.0 or 1\.0\.0/);
+  assert.match(text(result), /0\.10\.0 here and 0\.10\.0 on main/);
+});
+
+test('a plugin file changed with the next version passes, for each part', () => {
+  assert.equal(verdict(['litres/device.json'], '0.10.0', '0.11.0').ok, true);
+  for (const head of ['1.2.4', '1.3.0', '2.0.0']) assert.equal(verdict(['litres/plugin.js'], '1.2.3', head).ok, true, head);
+  assert.match(text(verdict(['litres/plugin.js'], '1.2.3', '1.3.0')), /the next MINOR/);
+});
+
+test('versions compare as numbers: 0.10.0 follows 0.9.0', () => {
+  assert.equal(verdict(['litres/plugin.js'], '0.9.0', '0.10.0').ok, true);
+});
+
+test('a skipped version, two parts raised, or a lower version fails', () => {
+  const skipped = verdict(['litres/plugin.js'], '0.10.0', '0.12.0');
+  assert.equal(skipped.ok, false);
+  assert.match(text(skipped), /0\.10\.1, 0\.11\.0 or 1\.0\.0/);
+  assert.equal(verdict(['litres/plugin.js'], '0.10.0', '0.11.1').ok, false);
+  assert.equal(verdict(['litres/plugin.js'], '0.10.0', '0.9.0').ok, false);
+  assert.equal(verdict(['litres/plugin.js'], '0.10.0', '0.10.0-rc.1').ok, false);
+});
+
+test('a base branch that moved on needs the version after its own', () => {
+  // main went to 0.11.0 while this branch also went from 0.10.0 to 0.11.0.
+  const result = verdict(['litres/plugin.js'], '0.11.0', '0.11.0');
+  assert.equal(result.ok, false);
+  assert.match(text(result), /0\.11\.1, 0\.12\.0 or 1\.0\.0/);
+});
+
+test('the README alone needs no new version, and nothing under litres/ passes without reading the versions', () => {
+  const unread = () => assert.fail('the versions should not be read');
+  for (const changed of [['litres/README.md'], [], ['docs/development.md']]) {
+    const result = pluginVersionVerdict({ changed, baseRef: 'main', versions: unread });
+    assert.equal(result.ok, true, changed.join());
+  }
+  assert.equal(verdict(['litres/README.md', 'litres/plugin.js'], '0.10.0', '0.10.0').ok, false);
+  assert.deepEqual(countedFiles(['litres/README.md', 'litres/plugin.js', 'docs/x.md']), ['litres/plugin.js']);
+});
+
+test('a base version that isn\'t MAJOR.MINOR.PATCH fails, saying so', () => {
+  const result = verdict(['litres/plugin.js'], '0.10', '0.11.0');
+  assert.equal(result.ok, false);
+  assert.match(text(result), /"0\.10", which isn't MAJOR\.MINOR\.PATCH/);
+});
+
+test('versions have digits only, without leading zeros, and each part steps on its own', () => {
+  assert.deepEqual(parseVersion('0.10.0'), [0, 10, 0]);
+  for (const bad of ['0.010.0', '01.0.0', 'v1.0.0', '1.0.0-rc.1', '1.0', '1.0.0.0', ' 1.0.0']) assert.equal(parseVersion(bad), null, bad);
+  assert.deepEqual(nextVersions('0.10.0'), ['0.10.1', '0.11.0', '1.0.0']);
+  assert.deepEqual(nextVersions('1.2.3'), ['1.2.4', '1.3.0', '2.0.0']);
+});
+
+// ---------------------------------------------------------------------------
+// The plugin version check's git side, on a temporary repository.
+
+function git(cwd, ...args) {
+  const result = spawnSync('git', ['-c', 'user.name=CI test', '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgsign=false',
+    '-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8' });
+  assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function write(dir, file, content) {
+  mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  writeFileSync(path.join(dir, file), content);
+}
+
+const manifest = (version) => JSON.stringify({ title: 'Litres', mount: 'settings', version }) + '\n';
+
+function pluginRepo() {
+  const dir = tempDir();
+  git(dir, 'init', '-q', '-b', 'main');
+  write(dir, 'litres/manifest.json', manifest('0.10.0'));
+  write(dir, 'litres/plugin.js', '// card\n');
+  write(dir, 'litres/README.md', '# Litres\n');
+  write(dir, 'docs/development.md', '# Development\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'main');
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  return dir;
+}
+
+const commit = (dir, message) => {
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', message);
+};
+
+test('on a branch, a committed plugin change without a new version fails and names the file', () => {
+  const dir = pluginRepo();
+  write(dir, 'litres/plugin.js', '// card, changed\n');
+  commit(dir, 'change the card');
+  const result = checkPluginVersion({ base: 'main', cwd: dir });
+  assert.equal(result.ok, false);
+  assert.match(text(result), /litres\/plugin\.js/);
+  assert.match(text(result), /0\.10\.1, 0\.11\.0 or 1\.0\.0/);
+
+  write(dir, 'litres/manifest.json', manifest('0.11.0'));
+  commit(dir, 'bump');
+  assert.equal(checkPluginVersion({ base: 'main', cwd: dir }).ok, true);
+});
+
+test('on a branch, uncommitted edits and README changes don\'t count', () => {
+  const dir = pluginRepo();
+  write(dir, 'litres/README.md', '# Litres, reworded\n');
+  commit(dir, 'reword');
+  write(dir, 'litres/plugin.js', '// not committed\n');
+  assert.equal(checkPluginVersion({ base: 'main', cwd: dir }).ok, true);
+});
+
+test('moving a file out of litres/ counts as a plugin change', () => {
+  const dir = pluginRepo();
+  mkdirSync(path.join(dir, 'dev'));
+  renameSync(path.join(dir, 'litres/plugin.js'), path.join(dir, 'dev/plugin.js'));
+  commit(dir, 'move');
+  const result = checkPluginVersion({ base: 'main', cwd: dir });
+  assert.equal(result.ok, false);
+  assert.match(text(result), /litres\/plugin\.js/);
+});
+
+test('a branch behind main counts only its own changes, and needs the version after main\'s', () => {
+  const dir = pluginRepo();
+  write(dir, 'litres/plugin.js', '// card, changed here\n');
+  write(dir, 'litres/manifest.json', manifest('0.11.0'));
+  commit(dir, 'feature at 0.11.0');
+  git(dir, 'checkout', '-q', 'main');
+  write(dir, 'litres/device.json', '{}\n');
+  write(dir, 'litres/manifest.json', manifest('0.11.0'));
+  commit(dir, 'another change takes 0.11.0');
+  git(dir, 'checkout', '-q', 'feature');
+  // Against the merge base, only the branch's own file counts; against main's
+  // version, 0.11.0 is no longer the next one.
+  const result = checkPluginVersion({ base: 'main', cwd: dir });
+  assert.equal(result.ok, false);
+  assert.match(text(result), /litres\/plugin\.js/);
+  assert.doesNotMatch(text(result), /litres\/device\.json/);
+  assert.match(text(result), /0\.11\.1, 0\.12\.0 or 1\.0\.0/);
+});
+
+test('on a merge commit, HEAD^1 is the base, as in the pull request\'s job', () => {
+  const dir = pluginRepo();
+  write(dir, 'litres/plugin.js', '// card, changed\n');
+  commit(dir, 'change the card');
+  git(dir, 'checkout', '-q', 'main');
+  git(dir, 'merge', '-q', '--no-ff', '--no-edit', 'feature');
+  const result = checkPluginVersion({ base: 'HEAD^1', cwd: dir });
+  assert.equal(result.ok, false);
+  assert.match(text(result), /0\.10\.0 here and 0\.10\.0 on HEAD\^1/);
+});
+
+test('a manifest the check can\'t read fails, naming where', () => {
+  const dir = pluginRepo();
+  write(dir, 'litres/plugin.js', '// card, changed\n');
+  rmSync(path.join(dir, 'litres/manifest.json'));
+  commit(dir, 'drop the manifest');
+  assert.throws(() => checkPluginVersion({ base: 'main', cwd: dir }), /Can't read litres\/manifest\.json at HEAD/);
+});
+
