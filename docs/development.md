@@ -808,6 +808,7 @@ card's "my books" spans two pages, and Recent on the reader nine:
 | Library after the send | opening Library rebuilds its index, which lists the sent book, and the marker is gone |
 | web UI site | choosing litres.pl on the card writes it into `config.json`, which keeps the fake's address, and into `/.crosspoint/litres-site.json`, keeps the session and sends nothing. Loading the library again then sends every request with `Client-Host: litres.pl`, and each row shown names its author as litres.pl does |
 | reader opens to the lists | opening the plugin requests no code, and opening Recent requests it with the card's session and `Client-Host: litres.pl` |
+| plugin identity | over every request of the run, each API request, from the reader, the card and the check itself, carried `App-Id: 196` and `Device-Type: CROSSPOINT`, and no file or cover request carried either. The run must have sent an API request, fetched a file and loaded a cover. A failure names the paths |
 
 The check looks at the fake's request log, the session file, the card's rows, the saved
 files and Library's index, not at pixels. A book's file name comes from its author and title
@@ -832,7 +833,8 @@ book at its root, and Library's index in `sd/fs_/.crosspoint`. The check exits w
 
 - `--reader-only` runs the reader steps alone, without a browser: reader sign-in, reader
   lists, Library before downloads, reader download, Library after the download, and the
-  reader opening to the lists, all with `Client-Host: www.litres.ru`.
+  reader opening to the lists, all with `Client-Host: www.litres.ru`. Plugin identity then
+  looks at the reader's requests alone, with no cover among them.
 - `--plugin <dir>` checks another copy of the plugin's files instead of `litres/`.
 - `$CHROME` points at the browser when it isn't in the usual place.
 - The check's web UI uses port 18080, so an interactive simulator on 8080 can keep running.
