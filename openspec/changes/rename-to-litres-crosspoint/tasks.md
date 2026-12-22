@@ -15,7 +15,7 @@ The one production request here is task 2.3's: a read-only `users.me` through th
 - [x] 2.1 In `dev/contract-check/sid-file.mjs`, make `~/.config/litres-crosspoint/sid` the default, with no lookup of the old path (design §2). Verify with tests in `test/contract-check.test.mjs`:
   - with a file at `~/.config/litres-crosspoint/sid` in a temporary home, the check resolves and reads it;
   - `--sid-file` and `LITRES_SID_FILE` still win.
-- [ ] 2.2 In "Your session file" in `docs/development.md`, name the new path in the text and the commands, and give developers with a file at `~/.config/litres-sd-plugins/sid` the one-line `mkdir -p` and `mv` that move it (design §6). Verify the documented commands as written, in temporary homes.
+- [x] 2.2 In "Your session file" in `docs/development.md`, name the new path in the text and the commands, and give developers with a file at `~/.config/litres-sd-plugins/sid` the one-line `mkdir -p` and `mv` that move it (design §6). Verify the documented commands as written, in temporary homes.
 - [ ] 2.3 On the developer's machine, where only `~/.config/litres-sd-plugins/sid` exists, run `npm run contract-check -- users.me`, and confirm it stops before any request, naming the new path. Then run it with `--sid-file ~/.config/litres-sd-plugins/sid` against production, and confirm production answers the new `User-Agent` as before. Record the verdicts here, without values.
 
 ## 3. The simulator cache
