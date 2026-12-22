@@ -39,6 +39,7 @@ test('litres/README.md names the reader\'s lists, the download folder and file n
   const titles = device.browse.lists.map((list) => list.title);
   assert.deepEqual(titles, ['Recent', 'Reading now', 'Finished']);
   for (const title of titles) assert.ok(readme.includes(`**${title}**`), `the README names the ${title} list`);
+  assert.ok(!readme.includes('**Archive**'), 'the README names an Archive list or shelf');
   assert.ok(readme.includes('`' + device.download.dest_dir + '`'), 'the README names ' + device.download.dest_dir);
   const example = device.download.filename.replace('{author}', 'Leo Tolstoy').replace('{title}', 'War and Peace');
   assert.ok(readme.includes(example), 'the README shows a file name like ' + example);
@@ -61,7 +62,22 @@ test('litres/README.md says the reader lists books in Litres\' own format and EP
       heading + ': ' + text);
   }
   assert.ok(section(readme, '## Your books').includes('The web UI card\'s library lists your PDF books too, marked **Not available as EPUB**'));
-  assert.ok(section(readme, '## Your whole library in the web UI').includes('PDF books and archived ones included'));
+  assert.ok(section(readme, '## Your whole library in the web UI').includes('PDF books included'));
+});
+
+// The README says plainly that archived books show nowhere in the plugin, on
+// the reader or on the card, and how to get one back.
+test('litres/README.md says archived books don\'t show in the plugin, and that taking one out of the archive brings it back', async () => {
+  const readme = await readFile(new URL('litres/README.md', root), 'utf8');
+  const books = section(readme, '## Your books');
+  assert.ok(books.includes('Books you moved to the archive on Litres don\'t show in the plugin: not in any of the three ' +
+    'lists, Reading now and Finished included, and not on the web UI card.'), books);
+  assert.ok(books.includes('To get a book back, take it out of the archive on Litres.'), books);
+  const card = section(readme, '## Your whole library in the web UI');
+  assert.ok(card.includes('it leaves out the books you moved to the archive on Litres'), card);
+  assert.ok(section(readme, '## What it does').includes('every text book in your Litres library but the archived ones'));
+  const flat = readme.replace(/\s+/g, ' ');
+  assert.doesNotMatch(flat, /four lists|then the archive|outside the archive|archived ones included|\(archived\)/);
 });
 
 // The README says how the reader's lists page: as many books a page as
