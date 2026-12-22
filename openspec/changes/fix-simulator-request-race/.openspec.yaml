@@ -1,5 +1,0 @@
-schema: spec-driven
-created: 2026-10-12
-goal: "Backlog, unscheduled. Depends on: add-simulator-check. The simulator
-  check passes on every run: the simulator's web server answers each request on
-  the firmware's main loop, as the device does."
