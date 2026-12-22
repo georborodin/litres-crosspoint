@@ -77,8 +77,13 @@ test('litres/README.md explains installing and updating from the Plugin Store', 
   assert.ok(start > 0 && start < readme.indexOf('## What it does'), 'the README opens with "Installing"');
   const section = readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
   assert.ok(section.includes('**Plugin Store**'));
+  // Plugin cards are on the web UI's Plugins page since CrossPoint 2.0.0, the
+  // oldest version with plugins, not on its Settings page.
+  assert.ok(section.includes('[what plugins need](#what-you-need)'));
+  assert.ok(section.includes('In the CrossPoint web UI, open the **Plugins** page'));
+  assert.doesNotMatch(section, /Settings/);
   assert.ok(section.includes('Press **Install** next to **Litres**'));
-  assert.ok(section.includes('`https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json`'));
+  assert.ok(section.includes('`https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json`'));
   assert.ok(section.includes('An update keeps you signed in'));
   assert.ok(section.includes('set the Litres site back to litres.ru until you next open the card'));
 });

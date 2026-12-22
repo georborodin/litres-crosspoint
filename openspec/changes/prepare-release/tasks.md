@@ -1,6 +1,6 @@
 # Tasks
 
-Group 1 swaps in the registered client and can ship on its own. Four tasks are the developer's: 5.3 and 5.4 talk to production with the developer's account, 5.4 on a real reader; 5.6 needs the repository public and the tag pushed. Only 5.4's download uses one of a book's downloads.
+Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 were done in October 2026 on 0.7.0, and group 6 brought them onto 0.13.0. Group 7 is the developer's: 7.1 and 7.2 talk to production with the developer's account, 7.2 on a real reader, and 7.4 needs the repository public and the tag pushed. Only 7.2's download uses one of a book's downloads.
 
 ## 1. The registered client
 
@@ -68,18 +68,18 @@ Group 1 swaps in the registered client and can ship on its own. Four tasks are t
 - [x] 4.1 Set `litres/manifest.json` to version `1.0.0`, with the description "Unofficial: download your Litres books to the reader.". Add `catalog.json` at the repository root as design §5 gives it. Add `test/catalog.test.mjs`. Verify with tests:
   - the entry's title, description, author and version equal the manifest's;
   - `files` lists exactly the files in `litres/`;
-  - `base` is `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/refs/tags/v<version>/litres/` for the manifest's version;
+  - `base` is `https://raw.githubusercontent.com/georborodin/litres-crosspoint/refs/tags/v<version>/litres/` for the manifest's version;
   - `name` is `litres`, and the catalog has a `name` and a `plugins` array of one entry;
   - the manifest's and the entry's descriptions and the README's opening paragraph say "unofficial";
   - adding a scratch file to a copy of `litres/` makes the files test fail.
 - [x] 4.2 Add "Installing" to `litres/README.md`, after the opening and before "What it does". It covers:
   - getting the Plugin Store, per sd-plugins' install section;
   - installing Litres from it;
-  - adding `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json` as a store until the store's own catalog lists Litres;
+  - adding `https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json` as a store until the store's own catalog lists Litres;
   - where the plugin then shows on the reader and in the web UI;
   - what an update does: it keeps the sign-in, and resets the site until the card is opened.
 
-  Verify with tests in `test/manifest.test.mjs` that the section names the Plugin Store, **Install**, the catalog URL, which equals `raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json`, and that an update keeps the sign-in.
+  Verify with tests in `test/manifest.test.mjs` that the section names the Plugin Store, **Install**, the catalog URL, which equals `raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json`, and that an update keeps the sign-in.
 - [x] 4.3 Add "Releasing" to `docs/development.md`, covering:
   - the release gate, with who runs each check and what it costs (design §7);
   - the publishing steps, with step 5 held for 1.0.0 (design §6);
@@ -124,19 +124,42 @@ Group 1 swaps in the registered client and can ship on its own. Four tasks are t
   - reopen Litres on the reader.
 
   Record what was seen here, without titles or ids: whether and how the reader showed in the devices, and whether the reader asked to sign in again.
-  - Outcome on 2026-10-22: the developer ran the check on a real reader and reported all good. What the account's devices showed wasn't recorded here: 5.5 is the developer's, before this branch merges.
-- [ ] 5.5 Replace the README's draft device-list clause with what 5.4 saw (design §4), and adjust its test. If 5.3 showed `refresh_token` as `string` and Litres hasn't turned refresh off, add the README line about refresh families. Run `npm test`.
-  - Left to the developer, before this branch merges. Refresh tokens are off (5.3), so no refresh-families line is needed, and the account's list of devices gets no entry for this client.
-- [ ] 5.6 After the repository is public and `v1.0.0` is pushed, the developer adds this repository's catalog URL as a store on a real reader and installs Litres. The installed files must equal the tag's, and one sign-in must succeed. Record the outcome here.
-
+  - Outcome on 2026-10-22: the developer ran the check on a real reader and reported all good. What the account's devices showed wasn't recorded here, so 7.2 looks again.
 - [x] 5.7 Drop `following_content` from the fake's `GET /users/me`, as production did on 2026-10-16. Have `--sign-in` print `refresh_token`'s type on each server under `oauth.token`, since a `null` on one side matches silently (design §3). Then, once production showed `null`, have the fake's token answer send `refresh_token: null` as well. Verify with `npm test`, where the sign-in test asserts the line.
   - Done 2026-10-22: 421 tests pass.
+
+## 6. Rebase onto 0.13.0
+
+- [x] 6.1 Rebase `feat/prepare-release` onto `main` at `101b26a`, keeping both sides of each conflict. `--sign-in` goes through the contract check's `call()`, so its requests carry `App-Id` and `Device-Type`, and `plugin-identity`'s tests use the plugin's client. Verify with `npm test`.
+  - Outcome on 2026-12-22: 553 tests passed.
+- [x] 6.2 Correct what `main` made untrue since October (design, "Since October"):
+  - the repository's name in `catalog.json`, `litres/README.md`, `docs/development.md`, their tests and this change;
+  - "Installing" in `litres/README.md`: the web UI's **Plugins** page instead of Settings, and a link to "What you need";
+  - `docs/development.md`: three lists, `--sign-in` as what checks a whole sign-in, the sample output's `oauth.authorize-device` row, and CI in the release gate;
+  - `catalog.json` in `TOP_LEVEL` in `dev/ci/tracked-paths.mjs`;
+  - the delta specs, so that OpenSpec 1.14.1 accepts them.
+
+  Verify that `npm test` passes, with a test in `test/manifest.test.mjs` that "Installing" names the Plugins page and not Settings, and that `npm run ci` passes.
+  - Outcome on 2026-12-22: 553 tests passed. `npm run ci` passed its three checks with OpenSpec 1.14.1, with 0.13.0 to 1.0.0 as the next MAJOR.
+- [x] 6.3 Run the parts of the release gate that need neither production nor a real reader: `npm test` offline, and `npm run simulator:check` three times. Record the outcomes here.
+  - Outcome on 2026-12-22, offline with the command in "Releasing": all 553 tests passed.
+  - Outcome on 2026-12-22 for the simulator check, at firmware `67cd59b` and simulator `841f1db`, with `LITRES_SIM_DIR=$HOME/.cache/litres-crosspoint/simulator-2.1.0`: 3 of 3 runs passed all fourteen steps. They ran at the same time, a few seconds apart, with `CROSSPOINT_SIM_HTTP_PORT` at 18180, 18190 and 18200. An earlier start of the three in the same millisecond failed in "reader sign-in" and doesn't count: a run's folder is named by its start time, so all three wrote to one SD card.
+
+## 7. For the developer
+
+5.3 and 5.4 passed on 0.7.0's code, with four lists and firmware `83f9cc0`. The gate asks for each check at the commit that sets the version, so they run again.
+
+- [ ] 7.1 Run 5.3 again: the contract check against production with `--sign-in`, then once with `--site` for each of the six sites, with your session file. Every request must match. Record the verdicts here, without values.
+- [ ] 7.2 Run 5.4 again on a real reader with CrossPoint 2.0.0 or later, following "Releasing". Record here what your account's list of devices showed before and after signing out.
+- [ ] 7.3 Replace the README's draft device-list clause with what 7.2 saw (design §4), and adjust its test. Run `npm test`. Refresh tokens are off (5.3), so no line about refresh families is needed, and Litres' list most likely doesn't show the reader. This was 5.5.
+- [ ] 7.4 After the repository is public and `v1.0.0` is pushed, add this repository's catalog URL as a store on a real reader and install Litres. The installed files must equal the tag's, and one sign-in must succeed. Record the outcome here. This was 5.6.
 
 ## Workflow follow-up
 
 - Open a PR for the implementation. Group 1 may go first as its own PR.
-- Publishing, in "Releasing": make the repository public, tag and push `v1.0.0`, then 5.6.
+- Publishing, in "Releasing": make the repository public, require CI's `checks` before a merge, which needs a public repository, tag and push `v1.0.0`, then 7.4.
 - Held: the sd-plugins pull request adding the entry. The developer opens it when ready.
+- Decide on the Plugin Hub (design, Open Questions).
 - Ask Litres to rename client `1334724024` to "CrossPoint e-reader (unofficial plugin)" (design, Open Questions).
-- Archive `prepare-release` after 5.6.
+- Archive `prepare-release` after 7.4.
 - On archiving, add the new `plugin-distribution` spec's Purpose: deltas can't write one.

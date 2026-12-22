@@ -11,15 +11,16 @@ details, and sends any book you choose to the reader.
 ## Installing
 
 Litres installs from the CrossPoint **Plugin Store**, a plugin that installs other plugins.
+First check that your reader has [what plugins need](#what-you-need).
 
 1. If your SD card doesn't have the Plugin Store yet, install it as the
    [sd-plugins README](https://github.com/itsthisjustin/sd-plugins#install) explains.
-2. In the CrossPoint web UI, open **Settings** and find the Plugin Store card. Until the
-   store's own catalog lists Litres, add this plugin's catalog as a store: enter
-   `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json`
+2. In the CrossPoint web UI, open the **Plugins** page and find the Plugin Store card. Until
+   the store's own catalog lists Litres, add this plugin's catalog as a store: enter
+   `https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json`
    under **Stores**, press **Add store**, then **Save & refresh**.
 3. Press **Install** next to **Litres**.
-4. Open Settings again: the Litres card is on the page. On the reader, Litres is under
+4. Open the Plugins page again: the Litres card is on it. On the reader, Litres is under
    **Plugins** on the home screen.
 
 When a newer version is out, the Plugin Store says "Update available" next to Litres, and

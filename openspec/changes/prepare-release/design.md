@@ -29,7 +29,16 @@ A `--sign-in` run on 2026-10-22 then showed the token answer: `refresh_token` is
 - It offers an update when the catalog's version is newer than the installed `manifest.json`'s.
 - `base` may be any `http(s)` address. `monthwallpaper` already points at another repository.
 - Users can add catalogs of their own as more stores.
-- `georborodin/litres-sd-plugin` answers 404 to anonymous requests today, so its raw files can't be fetched yet.
+- `georborodin/litres-crosspoint` is private, so its raw files answer 404 to anonymous requests and can't be fetched yet.
+
+**Since October.** This change was written on 2026-10-22 on top of 0.7.0, and rebased on 2026-12-22 onto `main` at 0.13.0, which had moved on:
+- The repository is `georborodin/litres-crosspoint`.
+- The plugin needs CrossPoint 2.0.0, where the web UI shows plugins' cards on its **Plugins** page instead of Settings, and plugins can be turned off. The Plugin Store's card mounts on `settings`, as Litres' does, so it is on that page too.
+- The reader offers three lists, without the archive.
+- Every Litres request identifies the plugin. `--sign-in` sends its requests the way the check sends the others, so they do too.
+- `plugin-versioning` numbers the versions, so this change's own "Release version" requirement is gone.
+- CI checks each pull request and `main`, so its `checks` job joins the release gate, and `catalog.json` joins the tracked paths.
+- The firmware has an installer of its own, the Plugin Hub (Open Questions).
 
 ## Goals / Non-Goals
 
@@ -96,7 +105,7 @@ Alternative considered: leave the check alone and let the real-reader sign-in st
 - Litres ends a session no one has renewed for a year. Opening the Litres card renews the reader's session; the reader's own requests don't. So open the card now and then.
 - When the session has ended, the reader shows the sign-in screen at the next list, and the card offers **Sign in**.
 
-The device-list clause is a draft. The real-reader sign-in (task 5.4) looks at the account's devices before and after, and task 5.5 replaces "may show the reader as an unknown device" with what was seen. With refresh tokens off, that is most likely "doesn't list the reader". The clause that removing it doesn't sign the reader out stays either way.
+The device-list clause is a draft. The real-reader sign-in (task 7.2) looks at the account's devices before and after, and task 7.3 replaces "may show the reader as an unknown device" with what was seen. With refresh tokens off, that is most likely "doesn't list the reader". The clause that removing it doesn't sign the reader out stays either way.
 
 ### 5. Version and catalog
 
@@ -111,7 +120,7 @@ The device-list clause is a draft. The real-reader sign-in (task 5.4) looks at t
     "description": "Unofficial: download your Litres books to the reader.",
     "author": "georborodin",
     "version": "1.0.0",
-    "base": "https://raw.githubusercontent.com/georborodin/litres-sd-plugin/refs/tags/v1.0.0/litres/",
+    "base": "https://raw.githubusercontent.com/georborodin/litres-crosspoint/refs/tags/v1.0.0/litres/",
     "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md"]
   }
   ```
@@ -127,9 +136,9 @@ Alternatives considered:
 
 `docs/development.md` gets a "Releasing" section:
 1. The release gate (§7) passes at the commit that sets the version.
-2. Once: make `georborodin/litres-sd-plugin` public, so the raw URLs answer.
+2. Once: make `georborodin/litres-crosspoint` public, so the raw URLs answer.
 3. Tag `v<version>` and push the tag.
-4. On a real reader, add `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json` as a store and install Litres. Then check the installed files against the tag and sign in once.
+4. On a real reader, add `https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json` as a store and install Litres. Then check the installed files against the tag and sign in once.
 5. Add the entry to sd-plugins' `catalog.json`, in alphabetical order, run its `npm test`, and open the pull request. For 1.0.0 this step is held until the developer decides.
 
 Each later release repeats steps 1 and 3 to 5, with a version bump in `catalog.json`.
@@ -137,12 +146,13 @@ Each later release repeats steps 1 and 3 to 5, with a version bump in `catalog.j
 ### 7. The release gate
 
 The gate is listed in "Releasing", each check with who runs it and what it costs:
+- The CI workflow's `checks`, green on the commit once it is on `main`.
 - `npm test`, offline (with `NODE_USE_ENV_PROXY=1` and every proxy at `127.0.0.1:9`).
 - `npm run simulator:check`.
 - `npm run contract-check -- --sign-in`: the developer approves on their phone, and every request must match. Then one run with `--site` for each of the six sites, with the session file. Neither costs a download.
 - A real reader with the release's files copied to its SD card through the web UI's Files page, since the store can't install before the tag. The developer then:
   - scans the QR code and notes where `lit.to/connect` leads;
-  - approves, and sees the four lists;
+  - approves, and sees the three lists;
   - downloads one book, which uses one of its downloads;
   - opens the card and sees who is signed in;
   - looks at the account's devices;
@@ -153,7 +163,7 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 ## Risks / Trade-offs
 
 - [The client might have had refresh on] → Settled on 2026-10-22: `--sign-in` showed `refresh_token` `null`. A reader sign-in uses up none of the account's refresh tokens, and the account's list of devices gets no entry for it. The fake now sends `null` too.
-- [`realm` null, as `GET /oauth/clients` reports] → With refresh off it changes nothing the plugin relies on. Only the README's draft clause touches the device list, and task 5.5 settles that clause against what 5.4 sees.
+- [`realm` null, as `GET /oauth/clients` reports] → With refresh off it changes nothing the plugin relies on. Only the README's draft clause touches the device list, and task 7.3 settles that clause against what 7.2 sees.
 - [The client's title, "Crosspoint App", doesn't say unofficial] → Only `GET /oauth/clients` shows it today: the approval page can't name the app. Ask Litres to rename it "CrossPoint e-reader (unofficial plugin)". Release doesn't wait on it.
 - [Litres disables the client] → Sign-in fails on both sides with "Sign-in failed", and sessions already issued keep working. The default `oauth.authorize-device` request catches it at the next contract check.
 - [The repository stays private] → `catalog.json`'s URLs answer 404, and nothing can be installed from the store. Step 2 of publishing is a precondition, and the gate's real-reader check installs by hand.
@@ -171,4 +181,10 @@ The gate is listed in "Releasing", each check with who runs it and what it costs
 
 - Does `1334724024` have refresh on? No: task 5.3's `--sign-in` run showed `refresh_token` `null`.
 - Will Litres rename the client? That is a request to Litres, and it doesn't block the release. With refresh off, `realm` changes nothing the plugin relies on.
+- Should Litres also be in CrossPoint's **Plugin Hub**, and before 1.0.0? Since 2.0.0 the reader offers to install the Hub under **Plugins**, so it is the first store a user meets, while the Plugin Store has to be put on the SD card by hand. As its documentation stood on 2026-12-22, the Hub finds plugins by itself, with no pull request:
+  - a public GitHub repository with the topic `crosspoint-plugin`;
+  - one top-level folder named `<name>.crosspoint-plugin/` that holds the plugin, with `name` in its manifest;
+  - a GitHub release whose tag is the manifest's version.
+
+  The release and tag fit this plan. The folder doesn't: it means renaming `litres/`, or publishing from a second repository. It is the developer's decision, and nothing here depends on it.
 - When to make the repository public, and when to open the sd-plugins pull request: the developer's call, after this change.

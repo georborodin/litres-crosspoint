@@ -1,11 +1,6 @@
+# Spec Delta
+
 ## ADDED Requirements
-
-### Requirement: Release version
-`litres/manifest.json` SHALL give the plugin's version as MAJOR.MINOR.PATCH. The first version published to the Plugin Store SHALL be `1.0.0`, and every later release SHALL take a higher version than the one before.
-
-#### Scenario: First release
-- **WHEN** the plugin is first published to the Plugin Store
-- **THEN** its manifest and its catalog entry both give version `1.0.0`
 
 ### Requirement: Catalog entry
 The repository SHALL hold a Plugin Store catalog, `catalog.json` at its root, in the format of sd-plugins' `CATALOG.md`, with one entry for the plugin. The entry SHALL hold `name` `litres`, the manifest's title, description, author and version, a `base` at the raw files of `litres/` under the release's tag `v<version>` in this repository, and `files` naming every file in `litres/` and nothing else.
@@ -20,7 +15,7 @@ The repository SHALL hold a Plugin Store catalog, `catalog.json` at its root, in
 
 #### Scenario: Base pinned to the release
 - **WHEN** the tests run
-- **THEN** they fail unless `base` is `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/refs/tags/v<version>/litres/` for the manifest's version
+- **THEN** they fail unless `base` is `https://raw.githubusercontent.com/georborodin/litres-crosspoint/refs/tags/v<version>/litres/` for the manifest's version
 
 ### Requirement: Installable from the Plugin Store
 Installing Litres from a Plugin Store catalog that holds the entry SHALL put the release's files in `/.crosspoint/plugins/litres/`. The reader then offers Litres under Plugins, and the web UI shows the Litres card.
@@ -60,13 +55,15 @@ The plugin SHALL say that it is unofficial and not a Litres product in the READM
 - **THEN** the README no longer says that sign-in doesn't work with Litres
 
 ### Requirement: Release gate
-A version SHALL be published, by tagging it, only after these checks pass for it, each recorded in the change that releases it:
-- `npm test`, offline;
-- `npm run simulator:check`;
-- the contract check against production, once with `--sign-in` and once for each of the six sites;
-- a sign-in on a real reader with the shipped settings: the QR code scanned with a phone, the code approved on Litres, the lists shown, one book downloaded, then sign-out on the card and the reader asking to sign in again.
+A version SHALL be published, by tagging it, only after these have passed for it, each recorded in the change that releases it: the CI workflow's `checks`, `npm test` offline, `npm run simulator:check`, the contract check against production, and a sign-in on a real reader. `docs/development.md` SHALL describe each check and the steps that publish a version once they pass.
 
-`docs/development.md` SHALL describe these checks, and the steps that publish a version once they pass.
+#### Scenario: Contract check
+- **WHEN** the gate's contract check runs
+- **THEN** it runs against production once with `--sign-in` and once for each of the six sites, and every request matches
+
+#### Scenario: Real reader
+- **WHEN** the gate's sign-in runs on a real reader, with the shipped settings
+- **THEN** the QR code is scanned with a phone and the code approved on Litres, the lists show, one book downloads, and after sign-out on the card the reader asks to sign in again
 
 #### Scenario: Documented
 - **WHEN** a developer prepares a release

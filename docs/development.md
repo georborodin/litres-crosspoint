@@ -763,10 +763,11 @@ npm run simulator -- --production
 signs in with the plugin's own OAuth client, the one in `litres/config.json`. To try a
 test client Litres gave you instead, pass `--client-id <id>` or set `LITRES_CLIENT_ID`.
 That id goes only into the production SD card's `config.json` in the cache, never into
-the repository. Sign in as above, approving the code on Litres from your phone. Opening the lists and loading the library on the card cost nothing, but each book
-you select on the reader or send from the card uses one of its downloads on Litres. Books
-land in `sd/production/fs_/Litres`. Choosing a site on the card moves the address to that
-site's API address, as on a real reader, which `/plugins#litres-dev` shows.
+the repository. Sign in as above, approving the code on Litres from your phone. Opening
+the lists and loading the library on the card cost nothing, but each book you select on
+the reader or send from the card uses one of its downloads on Litres. Books land in
+`sd/production/fs_/Litres`. Choosing a site on the card moves the address to that site's
+API address, as on a real reader, which `/plugins#litres-dev` shows.
 
 The production card keeps its own session, apart from the fake's. It is a live session
 for your Litres account. When you're done, sign out on the plugin's card in the
@@ -943,9 +944,9 @@ production answers the check as it answers the plugin, and Litres counts the che
 requests as the plugin's. The check's own `User-Agent`, `litres-crosspoint contract-check`,
 tells them from real use.
 
-Sign-out is never sent with your session, because it would end that session. A
-successful device-code sign-in isn't checked until Litres registers the plugin's OAuth
-client.
+Sign-out is never sent with your session, because it would end that session. A whole
+sign-in, and sign-out with the session it got, are checked only with `--sign-in` (see
+"Signing in with the plugin's client").
 
 `arts.files.link.signed-out` needs a real file id, so the check first lists your Recent
 books with your session and takes the first one; the fake does the same with its own
@@ -1060,11 +1061,12 @@ arts.cover                             production 200  fake 200  match
 arts.files.link.unknown-file           production 404  fake 404  match (7 key paths compared)
 arts.files.link.signed-out             production 401  fake 401  match (7 key paths compared)
 auth.logout.signed-out                 production 403  fake 403  match (5 key paths compared)
+oauth.authorize-device                 production 200  fake 200  match (11 key paths compared)
 oauth.authorize-device.unknown-client  production 401  fake 401  match (5 key paths compared)
 oauth.token.unknown-client             production 401  fake 401  match (5 key paths compared)
 domains                                production 200  fake 200  match (10 key paths compared)
     6 of 6 of the plugin's sites listed
-26 requests: 25 match, 1 fail
+27 requests: 26 match, 1 fail
 ```
 
 A request fails when the statuses differ, when the fake has a key path production
@@ -1267,9 +1269,9 @@ runs the three repository checks the workflow runs, and reports each one:
   the branch a stacked pull request targets:
   `npm run ci -- plugin-version --base origin/<that branch>`.
 - **tracked-paths**: every tracked file sits under one of the project's top-level entries:
-  `.claude`, `.github`, `dev`, `docs`, `litres`, `openspec`, `test`, `LICENSE`, `README.md`
-  and `package.json`. To add an entry, add it to `TOP_LEVEL` in `dev/ci/tracked-paths.mjs`
-  in the same pull request.
+  `.claude`, `.github`, `dev`, `docs`, `litres`, `openspec`, `test`, `LICENSE`, `README.md`,
+  `catalog.json` and `package.json`. To add an entry, add it to `TOP_LEVEL` in
+  `dev/ci/tracked-paths.mjs` in the same pull request.
 - **openspec**: `openspec validate` on the main specs and on each change in
   `openspec/changes/` that has delta specs, in strict mode, and on the archived changes.
   Backlog proposals, without delta specs, are skipped. Two things pass that the CLI
@@ -1317,6 +1319,7 @@ each outcome in the change that releases it:
 
 | Check | Who runs it | What it costs |
 |---|---|---|
+| `checks` in the CI workflow, green on the commit once it is on `main` (see "Continuous integration") | GitHub | nothing |
 | `npm test`, offline (below) | anyone | nothing |
 | `npm run simulator:check` | anyone with the simulator set up | nothing: it talks only to a fake |
 | `NODE_USE_ENV_PROXY=1 npm run contract-check -- --sign-in`, approved on your phone, with every request matching | the developer | no download; it signs its session out at the end |
@@ -1338,8 +1341,8 @@ with the shipped `config.json`:
 
 1. Open Litres on the reader. Scan the QR code with your phone, note where `lit.to/connect`
    leads, and approve the code on Litres.
-2. The reader shows the four lists. Download one book from Recent.
-3. Open the Litres card in the web UI: it says who is signed in.
+2. The reader shows the three lists. Download one book from Recent.
+3. Open the Litres card on the web UI's Plugins page: it says who is signed in.
 4. Look at your Litres account's list of devices: is the reader there, and under what name?
 5. Press **Sign out** on the card, and look at the devices again.
 6. Open Litres on the reader: it must ask you to sign in again.
@@ -1351,7 +1354,7 @@ the README before tagging.
 
 Once the gate has passed:
 
-1. Once only: make `georborodin/litres-sd-plugin` public. Until then its raw addresses
+1. Once only: make `georborodin/litres-crosspoint` public. Until then its raw addresses
    answer 404, and the store can install nothing from it.
 2. Tag the release commit with the version in `litres/manifest.json`, and push the tag, as
    soon as the commit is on `main`: until then, `main`'s catalog points at a tag that
@@ -1361,7 +1364,7 @@ Once the gate has passed:
    git tag v1.0.0 && git push origin v1.0.0
    ```
 3. On a real reader, add
-   `https://raw.githubusercontent.com/georborodin/litres-sd-plugin/main/catalog.json` as a
+   `https://raw.githubusercontent.com/georborodin/litres-crosspoint/main/catalog.json` as a
    store in the Plugin Store and install Litres. Check that the installed files equal the
    tag's, and sign in once.
 4. Copy the entry into the `plugins` of `catalog.json` in
