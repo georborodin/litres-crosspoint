@@ -2,9 +2,9 @@
 
 ## Context
 
-What the plugin does with the archive, on `main` since `exclude-pdf-books` (#32):
+What the plugin does with the archive, on `main` since `exclude-pdf-books` (#32) and `move-to-crosspoint-2-1` (#34):
 
-- `litres/device.json` offers four lists. The fourth, Archive, asks for `{cfg.api}/users/me/arts/archive?art_types=0&art_types=24&page={page}&page_size=16&limit={limit}`.
+- `litres/device.json` offers four lists. The fourth, Archive, asks for `{cfg.api}/users/me/arts/archive?art_types=0&art_types=24&page={page}&page_size=16&limit=17`.
 - The web UI card in `litres/plugin.js` loads "my books" and then the archive, both at `art_groups=1&limit=100`, from `LISTS`, whose entries carry `archived: false` and `archived: true`. `toBook(item, archived, api)` keeps that flag on each book. Then Reading now and Finished, from `READING_LISTS`, mark the books already in the library by id, and skip any other.
 - `shelfOf()` puts an archived book on Archive whatever its reading state, and otherwise a finished one on Finished, one being read on Reading now and the rest on Not started. `SHELVES` offers All, Reading now, Not started, Finished and Archive. `rowHtml()` adds "(archived)" after the author. Recently acquired is the library's order: "my books", then the archive.
 - The README describes four lists, the Archive shelf, "(archived)", a library with archived books included, Not started as the books "outside the archive", and Recently acquired as "then the archive".
@@ -40,7 +40,7 @@ So a user who archives a book they are reading sees, by the fake's model, the bo
 
 ### 1. The reader offers three lists
 
-`browse.lists` in `device.json` keeps Recent, which uses `browse.url`, Reading now and Finished. The Archive entry goes, which makes the file 136 bytes smaller, 1,994 bytes in all. The three URLs stay exactly as `exclude-pdf-books` left them.
+`browse.lists` in `device.json` keeps Recent, which uses `browse.url`, Reading now and Finished. The Archive entry goes, which makes the file 131 bytes smaller, 1,979 bytes in all. The three URLs stay exactly as `move-to-crosspoint-2-1` left them, with a literal `limit=17`.
 
 ### 2. The card's library is "my books" alone
 
@@ -104,7 +104,7 @@ In `dev/simulator/check.mjs`:
 
 ### 8. Version
 
-`litres/manifest.json` goes to 0.11.0. The change touches `device.json` and `plugin.js`, and `exclude-pdf-books` took 0.10.0.
+`litres/manifest.json` goes to 0.12.0. The change touches `device.json` and `plugin.js`, and `move-to-crosspoint-2-1` took 0.11.0.
 
 ## Risks / Trade-offs
 
@@ -112,12 +112,12 @@ In `dev/simulator/check.mjs`:
 - [A user relied on the Archive list or shelf] → The README says how to get a book back: take it out of the archive on Litres. A reader with an older plugin keeps its Archive list until the update.
 - [The card's counts drop by the archived books] → All counts "my books" alone, which is what the card now lists.
 - [The generated library changes] → Tests and the simulator check work the fake's books out from its state, not from fixed titles or counts. The docs' counts move with it (§5).
-- [Edits the same files as `add-not-started-list`, `add-reader-search` and the other open changes] → They land one after the other, and whichever lands second rebases. `litres/manifest.json` takes the next minor version after 0.11.0.
+- [Edits the same files as `add-not-started-list`, `add-reader-search` and the other open changes] → They land one after the other, and whichever lands second rebases. `litres/manifest.json` takes the next minor version after 0.12.0.
 
 ## Migration Plan
 
-- Ships with the plugin's next version, 0.11.0. Nothing on the SD card changes, and the session and the chosen site are kept. The user's archive on Litres stays as it is.
-- Rollback: put the Archive entry back in `device.json`, and the card's archive list, shelf and mark back in `plugin.js`, as in 0.10.0.
+- Ships with the plugin's next version, 0.12.0. Nothing on the SD card changes, and the session and the chosen site are kept. The user's archive on Litres stays as it is.
+- Rollback: put the Archive entry back in `device.json`, and the card's archive list, shelf and mark back in `plugin.js`, as in 0.11.0.
 
 ## Open Questions
 
