@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util';
 
 import { sanitizeFilename } from '../../test/harness/device-json.mjs';
 import { LIBRARY_MARKER } from '../../test/harness/firmware.mjs';
+import { IDENTITY } from '../contract-check/registry.mjs';
 import { PLACEHOLDER_CLIENT_ID } from '../fake-litres/routes/oauth.mjs';
 import { createFakeLitres } from '../fake-litres/server.mjs';
 import { personsOn } from '../fake-litres/sites.mjs';
@@ -149,6 +150,14 @@ const sent = (endpoint) => fake.requests.filter((r) => r.path === api(endpoint))
 const listsSent = () => fake.requests.filter((r) => r.path.startsWith(api('/users/me/arts')));
 const linksSent = () => fake.requests.filter((r) => r.path.startsWith(api('/arts/files/')));
 const filesSent = () => fake.requests.filter((r) => r.path.startsWith('/files/'));
+
+// Clears the fake's log for a step, and keeps what it held for "plugin
+// identity", which looks at every request of the run.
+const cleared = [];
+function clearRequests() {
+  cleared.push(...fake.requests);
+  fake.clearRequests();
+}
 
 // The name the reader and the card give a book's file, through the
 // device.json checker's sanitizeFilename, and where they save it: in
@@ -302,7 +311,7 @@ async function openCard(page) {
 const readerSignIn = {
   name: 'reader sign-in',
   async run() {
-    fake.clearRequests();
+    clearRequests();
     // No key press for Sign in: the plugin asks for a code as it opens. Recent
     // opens at 15 s, once the reader is signed in and shows the lists.
     const sim = simulator('1-reader-sign-in', [...TO_PLUGIN, '15000:ENTER', '18500:QUIT'],
@@ -329,7 +338,7 @@ const readerLists = {
   async run() {
     const sid = storedSession();
     check(sid, 'no session is stored');
-    fake.clearRequests();
+    clearRequests();
     // Recent, then its next page: from the first book, Up wraps around to
     // Next Page, the last row. Page 2 opens on its first row, Previous Page,
     // which goes back to page 1. Then each other list in turn, with Back to
@@ -403,12 +412,12 @@ const readerDownload = {
     // The first book in Recent, as the fake serves it, and the name the reader
     // gives its file.
     const recent = await (await fetch(fake.baseUrl + '/users/me/arts?art_types=0&art_types=24&page=1&page_size=16&limit=17', {
-      headers: { 'Session-Id': sid },
+      headers: { 'Session-Id': sid, ...IDENTITY },
     })).json();
     const book = fake.state.library.find((b) => b.id === recent.payload.data[0].id);
     const file = bookFile(book);
     downloaded = book;
-    fake.clearRequests();
+    clearRequests();
     // Recent, then its first book.
     const sim = simulator('3-reader-download', [...TO_PLUGIN, '7000:ENTER', '9000:ENTER', '13000:QUIT'],
       [[8500, '3-reader-recent.bmp'], [12000, '3-reader-downloaded.bmp']]);
@@ -466,7 +475,7 @@ const webSignOut = {
 const readerSignedOut = {
   name: 'reader after the web UI sign-out',
   async run() {
-    fake.clearRequests();
+    clearRequests();
     // The reader asks for a new code as the plugin opens. The check leaves it
     // unapproved.
     const sim = simulator('5-reader-signed-out', [...TO_PLUGIN, '9500:QUIT'], [[8500, '5-reader-code.bmp']]);
@@ -514,7 +523,7 @@ const webLibrary = {
       const { page } = browser;
       check(/Signed in as/.test(await openCard(page)), 'the card does not show the sign-in');
       await page.screenshot(path.join(out, '8-web-offer.png'));
-      fake.clearRequests();
+      clearRequests();
       const count = await loadLibrary(page);
       await page.screenshot(path.join(out, '8-web-library.png'));
       // Each page of "my books", Reading now and Finished, at 100 with the
@@ -527,7 +536,7 @@ const webLibrary = {
         do {
           expected.push([api(endpoint), '1', '100', after, sid]);
           const res = await fetch(fake.baseUrl + endpoint + '?art_groups=1&limit=100' + (after ? '&after=' + after : ''), {
-            headers: { 'Session-Id': sid },
+            headers: { 'Session-Id': sid, ...IDENTITY },
           });
           const next = (await res.json()).payload.pagination.next_page;
           after = next ? new URL(next, 'http://next-page.invalid').searchParams.get('after') : '';
@@ -611,7 +620,7 @@ const webLibrary = {
       // session, no file link, and the size of the fake's EPUB.
       const book = books.find((b) => b.art_type === TEXT_BOOK && !b.is_drm && b.release_file_id !== null && b.my_art_status === 1);
       await findRow(page, book);
-      fake.clearRequests();
+      clearRequests();
       await page.clickSelector(`#litres-books-list button[data-action="details"][data-id="${book.id}"]`);
       const details = await waitFor(async () => {
         const row = await cardRow(page, book);
@@ -650,7 +659,7 @@ const webSend = {
       check(!existsSync(bookFile(book)), `${path.relative(sd, bookFile(book))} is on the simulated SD card already`);
       check((await findRow(page, book)).actions.join() === 'send', `the card offers no Send for "${book.title}"`);
       check(!existsSync(libraryMarker), 'the Library marker is on the simulated SD card before the send');
-      fake.clearRequests();
+      clearRequests();
       await page.clickSelector(`#litres-books-list button[data-action="send"][data-id="${book.id}"]`);
       await waitFor(async () => /On the reader\./.test((await cardRow(page, book))?.text || ''), 'the card to mark the sent book', 60000);
       await page.screenshot(path.join(out, '9-web-sent.png'));
@@ -707,7 +716,7 @@ const webSite = {
     try {
       const { page } = browser;
       check(/Signed in as/.test(await openCard(page)), 'the card does not show the sign-in');
-      fake.clearRequests();
+      clearRequests();
       await page.choose('litres-site', 'litres.pl');
       await page.waitForText('litres-site-msg', (t) => /keep the names they got on litres\.ru/.test(t) || /^Could not/.test(t.trim()),
         'the card to save the site', 20000);
@@ -722,7 +731,7 @@ const webSite = {
       site = 'litres.pl';
 
       // The library, dropped by the switch, loads anew for litres.pl.
-      fake.clearRequests();
+      clearRequests();
       await loadLibrary(page);
       const requests = fake.requests.filter((r) => r.path.startsWith(api('/')));
       // Two pages of "my books", then Reading now and Finished.
@@ -751,7 +760,7 @@ const readerSignedIn = {
   async run() {
     const sid = storedSession();
     check(sid, 'no session is stored');
-    fake.clearRequests();
+    clearRequests();
     const sim = simulator('7-reader-lists', [...TO_PLUGIN, '7000:ENTER', '10000:QUIT'],
       [[6500, '7-reader-lists.bmp'], [9000, '7-reader-recent.bmp']]);
     await sim.exited;
@@ -763,6 +772,27 @@ const readerSignedIn = {
   },
 };
 
+// Every request the fake got in the run, from the reader, the card, the
+// browser and the check itself: the API's with the plugin's identity, and the
+// files' and covers' without it.
+const pluginIdentity = {
+  name: 'plugin identity',
+  async run() {
+    const requests = [...cleared, ...fake.requests];
+    const isApi = (r) => r.path.startsWith(api('/'));
+    const identity = Object.entries(IDENTITY).map(([name, value]) => [name.toLowerCase(), value]);
+    const pathsOf = (list) => [...new Set(list.map((r) => r.path))].join(', ');
+    const without = requests.filter((r) => isApi(r) && identity.some(([name, value]) => r.headers[name] !== value));
+    check(without.length === 0, `sent without ${Object.entries(IDENTITY).map((pair) => pair.join(': ')).join(' and ')}: ${pathsOf(without)}`);
+    const others = requests.filter((r) => !isApi(r) && identity.some(([name]) => r.headers[name] !== undefined));
+    check(others.length === 0, `sent with ${Object.keys(IDENTITY).join(' or ')}, which only API requests carry: ${pathsOf(others)}`);
+    // The run had each kind of request to look at.
+    check(requests.some(isApi), 'the run sent no API request');
+    check(requests.some((r) => r.path.startsWith('/files/')), 'the run fetched no file');
+    check(values['reader-only'] || requests.some((r) => r.path.startsWith('/pub/c/')), 'the run loaded no cover');
+  },
+};
+
 installPlugin(sd, { api: fake.baseUrl, clientId: PLACEHOLDER_CLIENT_ID }, values.plugin && path.resolve(values.plugin));
 enablePlugins(sd);
 // No site kept from an earlier run: every run starts with litres.ru.
@@ -770,9 +800,9 @@ rmSync(path.join(sd, SITE_FILE), { force: true });
 console.log(`Simulator check against the fake API at ${fake.baseUrl}`);
 console.log(`Screenshots and simulator logs: ${out}`);
 const status = await runSteps(values['reader-only']
-  ? [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, readerSignedIn]
+  ? [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, readerSignedIn, pluginIdentity]
   : [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, webSignOut, readerSignedOut, webSignIn,
-    webLibrary, webSend, libraryAfterSend, webSite, readerSignedIn]);
+    webLibrary, webSend, libraryAfterSend, webSite, readerSignedIn, pluginIdentity]);
 await fake.close();
 console.log(status === 0 ? 'Every step passed.' : 'The check failed; see the screenshots and logs above.');
 process.exit(status);
