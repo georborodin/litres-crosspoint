@@ -49,7 +49,7 @@ const webUi = `http://127.0.0.1:${webPort}`;
 // Key presses, in milliseconds from start. From the home screen into the
 // plugin: Plugins, Litres, then the simulated Wi-Fi network the reader asks
 // for. The plugin then opens by itself, at about 5.2 s: to the sign-in code
-// when signed out, to the four lists otherwise.
+// when signed out, to the three lists otherwise.
 const TO_PLUGIN = ['1500:DOWN', '2000:DOWN', '2500:ENTER', '3500:ENTER', '5000:ENTER'];
 // From the home screen to File Transfer > Create Hotspot, which starts the web UI.
 const TO_WEB_UI = ['1500:DOWN', '2000:DOWN', '2500:DOWN', '3000:ENTER', '4500:DOWN', '5000:DOWN', '5500:ENTER'];
@@ -62,7 +62,6 @@ const LISTS = [
   ['Recent', '/users/me/arts'],
   ['Reading now', '/users/me/arts/in-progress'],
   ['Finished', '/users/me/arts/finished'],
-  ['Archive', '/users/me/arts/archive'],
 ];
 
 // The simulator's requests go through curl. Anything but the fake goes to a
@@ -198,14 +197,17 @@ async function visitLibrary(name) {
   await sim.exited;
 }
 
-// The fake's text books as the card lists them: "my books" in its order, then
-// the archive, the most recently archived first.
-function libraryBooks() {
-  const { state } = fake;
-  const at = (book) => readingState(state, book).at;
-  const archived = (book) => readingState(state, book).state === ARCHIVED;
-  const text = state.library.filter((book) => TEXT_BOOK_TYPES.includes(book.art_type));
-  return [...text.filter((b) => !archived(b)), ...text.filter(archived).sort((a, b) => at(b).localeCompare(at(a)))];
+// The fake's text books as the card lists them: "my books" in its order,
+// which leaves the archived ones out.
+const archived = (book) => readingState(fake.state, book).state === ARCHIVED;
+const isText = (book) => TEXT_BOOK_TYPES.includes(book.art_type);
+const libraryBooks = () => fake.state.library.filter((book) => isText(book) && !archived(book));
+
+// The fake's most recently archived text book, which neither the reader nor
+// the card lists.
+function lastArchived() {
+  const at = (book) => readingState(fake.state, book).at;
+  return fake.state.library.filter((book) => isText(book) && archived(book)).sort((a, b) => at(b).localeCompare(at(a)))[0];
 }
 
 // The rows the card shows, as {id, text, actions}. The actions leave out
@@ -221,7 +223,7 @@ const cardRows = (page) => page.evaluate(`[...document.querySelectorAll('#litres
 function shelfCounts() {
   const books = libraryBooks();
   const on = (wanted) => books.filter((book) => readingState(fake.state, book).state === wanted).length;
-  return { all: books.length, reading: on(READING), unread: on(NOT_STARTED), finished: on(FINISHED), archive: on(ARCHIVED) };
+  return { all: books.length, reading: on(READING), unread: on(NOT_STARTED), finished: on(FINISHED) };
 }
 
 // A book's place by title, as the card sorts: folded, Russian order, numbers
@@ -331,7 +333,9 @@ const readerLists = {
     // Recent, then its next page: from the first book, Up wraps around to
     // Next Page, the last row. Page 2 opens on its first row, Previous Page,
     // which goes back to page 1. Then each other list in turn, with Back to
-    // the picker in between. The picker returns to its first row.
+    // the picker in between. The picker returns to its first row. Last, Up
+    // from there wraps around to the picker's last row, which must be
+    // Finished: a list after it, such as an Archive list, fails the step.
     const keys = ['7000:ENTER', '9000:UP', '9500:ENTER', '11500:ENTER', '13500:BACK'];
     let at = 14500;
     for (let i = 1; i < LISTS.length; i++) {
@@ -339,9 +343,14 @@ const readerLists = {
       keys.push(`${at}:ENTER`, `${at + 2000}:BACK`);
       at += 3000;
     }
+    keys.push(`${at}:UP`, `${at + 500}:ENTER`, `${at + 2500}:BACK`);
+    at += 3500;
     const sim = simulator('2-reader-lists', [...TO_PLUGIN, ...keys, `${at}:QUIT`],
       [[6500, '2-reader-picker.bmp'], [8800, '2-reader-list.bmp'], [11300, '2-reader-page-2.bmp']]);
     await sim.exited;
+    // No list of the archive.
+    check(!listsSent().some((r) => r.path === api('/users/me/arts/archive')),
+      'the reader offers a list after Finished, and opening it asked Litres for the archive');
     // Each list asks for books in Litres' own format and EPUB books alone, as
     // device.json does: both art_types values, read from the log's search,
     // 0 first, and no art_groups.
@@ -357,10 +366,11 @@ const readerLists = {
     const opened = listsSent()
       .map((r) => [r.path, r.query.page, r.query.page_size, r.query.limit, r.headers['session-id']]);
     const expected = [asked(LISTS[0][1], '1'), asked(LISTS[0][1], '2'), asked(LISTS[0][1], '1'),
-      ...LISTS.slice(1).map(([, endpoint]) => asked(endpoint, '1'))];
+      ...LISTS.slice(1).map(([, endpoint]) => asked(endpoint, '1')), asked(LISTS.at(-1)[1], '1')];
     check(JSON.stringify(opened) === JSON.stringify(expected),
       `the reader requested ${opened.length ? opened.map(([p, page]) => `${p} ${page ? 'page ' + page : 'without a page number'}`).join(', ') : 'no list'}, ` +
-      'not Recent\'s pages 1, 2 and 1, then each other list\'s page 1, by page number with its session');
+      'not Recent\'s pages 1, 2 and 1, then each other list\'s page 1, and Finished\'s again as the last row, ' +
+      'by page number with its session');
     // Before any site is chosen, the reader sends litres.ru's.
     check(listsSent().every((r) => r.headers['client-host'] === 'www.litres.ru'),
       `the reader's lists carried Client-Host ${sitesOf(listsSent())}, not www.litres.ru`);
@@ -374,10 +384,9 @@ const readerLists = {
 const libraryBefore = {
   name: 'Library before downloads',
   async run() {
-    // The most recently archived book, which Recent leaves out, so neither
-    // side downloads it. At the card's root, outside /Litres, so the card
-    // doesn't count it as on the reader.
-    otherBook = libraryBooks().find((book) => readingState(fake.state, book).state === ARCHIVED);
+    // The most recently archived book, which neither side lists, so neither
+    // downloads it. At the card's root, outside /Litres.
+    otherBook = lastArchived();
     writeFileSync(path.join(sd, 'fs_', bookName(otherBook)), fake.files.epub(otherBook));
     await visitLibrary('10-library-before');
     check(existsSync(libraryIndex), `Library left no index on the simulated SD card; ${rebuildLog('10-library-before')}`);
@@ -508,11 +517,12 @@ const webLibrary = {
       fake.clearRequests();
       const count = await loadLibrary(page);
       await page.screenshot(path.join(out, '8-web-library.png'));
-      // Each page of the four lists, at 100 with the session, the way a
-      // client following each next_page's cursor pages them.
+      // Each page of "my books", Reading now and Finished, at 100 with the
+      // session, the way a client following each next_page's cursor pages
+      // them. Nothing from the archive.
       const sent = listsSent().map((r) => [r.path, r.query.art_groups, r.query.limit, r.query.after || '', r.headers['session-id']]);
       const expected = [];
-      for (const endpoint of ['/users/me/arts', '/users/me/arts/archive', '/users/me/arts/in-progress', '/users/me/arts/finished']) {
+      for (const endpoint of ['/users/me/arts', '/users/me/arts/in-progress', '/users/me/arts/finished']) {
         let after = '';
         do {
           expected.push([api(endpoint), '1', '100', after, sid]);
@@ -525,11 +535,18 @@ const webLibrary = {
       }
       check(JSON.stringify(sent) === JSON.stringify(expected),
         `the card requested ${sent.length ? sent.map(([p, , , a]) => p + (a ? ' (next page)' : '')).join(', ') : 'no list'}, ` +
-        `not ${expected.length} pages of my books, the archive, Reading now and Finished at 100 with the session`);
+        `not ${expected.length} pages of my books, Reading now and Finished at 100 with the session`);
       const books = libraryBooks();
-      check(count === books.length, `the card counts ${count} books, not the fake's ${books.length} text books`);
-      // The last archived book comes from the last page loaded.
+      check(count === books.length, `the card counts ${count} books, not the fake's ${books.length} text books in my books`);
+      // The last book of "my books" comes from its last page.
       await findRow(page, books.at(-1));
+      // No archived book is on the card: the last one archived, a seeded book
+      // whose title no other book has, matches nothing.
+      const archivedBook = lastArchived();
+      await page.type('litres-books-search', archivedBook.title);
+      const none = (await page.text('litres-books-count')).trim();
+      check(none === 'No book matches your search.' && !(await cardRow(page, archivedBook)),
+        `searching the card for "${archivedBook.title}", which is archived, says "${none}"`);
       const mark = await findRow(page, downloaded);
       check(/On the reader\./.test(mark.text), 'the book "reader download" saved is not marked as on the reader');
       await page.screenshot(path.join(out, '8-web-search.png'));
@@ -580,7 +597,7 @@ const webLibrary = {
       }
       const labels = await page.evaluate(`[...document.querySelectorAll('#litres-books-shelf option')].map((o) => o.textContent)`);
       check(JSON.stringify(labels) === JSON.stringify([`All (${counts.all})`, `Reading now (${counts.reading})`,
-        `Not started (${counts.unread})`, `Finished (${counts.finished})`, `Archive (${counts.archive})`]),
+        `Not started (${counts.unread})`, `Finished (${counts.finished})`]),
       `the shelves are ${labels.join(', ')}, not the fake's counts`);
 
       // Sorting by title puts the first title first.
@@ -708,7 +725,8 @@ const webSite = {
       fake.clearRequests();
       await loadLibrary(page);
       const requests = fake.requests.filter((r) => r.path.startsWith(api('/')));
-      check(listsSent().length > 4, `loading the library sent ${listsSent().length} list requests`);
+      // Two pages of "my books", then Reading now and Finished.
+      check(listsSent().length >= 4, `loading the library sent ${listsSent().length} list requests`);
       check(requests.every((r) => r.headers['client-host'] === 'litres.pl'),
         `the library's requests carried Client-Host ${sitesOf(requests)}, not litres.pl`);
       // Each row shown names its author as litres.pl does.
