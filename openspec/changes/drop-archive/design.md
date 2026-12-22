@@ -97,7 +97,7 @@ The test that holds the reader's requests to `device.json` then covers three lis
 
 In `dev/simulator/check.mjs`:
 
-- "reader lists" opens Recent, pages it to page 2 and back, and opens Reading now and Finished. It expects exactly those requests, each with both `art_types` values.
+- "reader lists" opens Recent, pages it to page 2 and back, and opens Reading now and Finished. Then Up from the picker's first row wraps around to its last row, which has to be Finished again: with an Archive list still there, the step fails, saying it asked for the archive. The firmware's lists wrap both ways, and the step expects exactly those requests, each with both `art_types` values.
 - "web UI library" expects every page of "my books", then Reading now and Finished, and no archive request. The card's count is the fake's text books in "my books". A search for the last book of "my books" finds it, from the last page loaded, and a search for the most recently archived text book finds no row. Four shelves, with the fake's counts, and four kinds the card can't send, all in "my books" (§5).
 - "web UI site" expects at least four list requests, two pages of "my books" and one each of Reading now and Finished, where it expected more than four.
 - "Library before downloads" still puts the most recently archived text book at the SD card's root, a book neither side downloads or sends. It now finds it in the fake's state, since the card's library holds no archived book.
