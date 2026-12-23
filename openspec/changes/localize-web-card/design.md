@@ -17,20 +17,20 @@ What the firmware does, read in the sources of 2.0.0 and 2.1.0:
 
 What tells the languages apart:
 
-- **The browser's.** `navigator.languages` lists the languages the user prefers, in order, without a request.
+- **The browser's.** `navigator.languages` lists the languages the user prefers, in order, without a request. Safari [lists only the first](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/languages), so that pages can't tell users apart by the list. WebKit on this Mac did the same on 2026-12-23: for Kazakh, then Russian, it gave `["kk"]`.
 - **The reader's.** The firmware has no request made for it, but there are two ways round. `/.crosspoint/settings.json` holds the language's code, such as `"RU"`, and `/download` serves that file, as it isn't one of the protected ones. It is the firmware's own file, in no document for plugins. And `GET /api/settings` names the settings in the reader's language, so the card could compare one name with the known Russian one. On 2.1.0, `?keys=` asks for one setting; 2.0.0 sends the whole list.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - A user sees the card in Russian or English without setting anything.
-- The English card stays as it is in 0.14.0, but for the four messages of §10, so the other existing tests pass with their expected text untouched.
+- The English card stays as it is in 0.14.0, but for the four messages of §10 and the two fields of §11, so the other existing tests pass with their expected text untouched.
 - A text can't ship in one language only.
 - The guides, the tests and the simulator check each know which language they look at.
 
 **Non-Goals:**
 - A framework for any number of languages. The table takes a third one, but nothing here is built for it.
-- Changing what the card says or does in English, other than §10.
+- Changing what the card says or does in English, other than §10 and §11.
 - Asking Litres for its data in the card's language. The Litres site decides that.
 
 ## Decisions
@@ -41,6 +41,7 @@ The card takes the first of the browser's preferred languages that is Russian or
 
 - Whoever reads the card reads it in this browser, and has already told it which languages they read. It costs no request, can't fail, and is known before the card shows its first word.
 - Going down the list, rather than looking at its first entry alone, gives Russian to a user who prefers Kazakh, then Russian, then English. A user who prefers English, then Russian, gets English.
+- In Safari the list has one entry, so the user who prefers Kazakh, then Russian, gets English there. A page has no other way to learn the rest, so both guides say that in Safari Russian has to come first.
 
 Alternatives considered:
 
@@ -55,7 +56,7 @@ Alternatives considered:
 - A value goes in by name, as in `{status}`. `t()` fills all of them in one pass, with a function as the replacement, so a book's title with `{n}` or `$&` in it comes out as it is.
 - Entries hold no markup. The code that writes HTML escapes each value, as today, and passes the markup around it in the value: `t('signedInAs', { name: '<strong>' + escapeHtml(name) + '</strong>' })`.
 - `t()` has no fallback to English for a missing key. The tests don't let one ship (§6), and a fallback would hide it.
-- The Russian text is written as it reads, in UTF-8, not as `\u` escapes.
+- The Russian text is written as it reads, in UTF-8, not as `\u` escapes. Only the no-break space is one, `\u00a0`, since it can't be told from a plain space.
 
 Moving the texts changes one thing in English: "your Litres account", shown when Litres gives no name, is no longer bold, since «Вы вошли в аккаунт Литрес.» can't be made from "Signed in as {name}."
 
@@ -145,13 +146,19 @@ What the card does stays the same. After `sessionUnreadable` it offers **Try aga
 
 Three checks look for "may stay active" to be absent: two in `test/litres-plugin.test.mjs` and one in `dev/simulator/check.mjs`. With the sentence gone they would pass whatever the card says, so they look for "on this reader" instead.
 
+### 11. Fields that fit a phone
+
+Task 6.4 found that the card was too wide for a phone, in either language and already in 0.14.0: at 375 px it made the page 435 px wide once the library or the API address was on it. CrossPoint's stylesheet makes a plugin's `text` fields as wide as the card, but not `search` and `url` ones, and `size="40"` kept both of ours at 369 px.
+
+The two fields get `width:100%;max-width:23em` in place of `size`: as wide as the card on a phone, and within a few pixels of before on a wide screen. `max-width:100%` alone doesn't help, because the browser leaves a percentage there out when it works out how narrow the card can be.
+
 ## Risks / Trade-offs
 
 - [Litres ends the reader's session, and the user doesn't know why] → The reader shows the sign-in screen and the card offers **Sign in**, as today. The guides no longer explain it.
 - [The card is in Russian without being asked] → It happens only where the browser prefers Russian to English. Both guides say so, and say what to change.
 - [A Russian card on an English page] → CrossPoint's pages are the firmware's. The Russian guide names their buttons in English, with a translation.
 - [A user follows the Russian guide with an English browser] → The names don't match the card. The introduction sends them to the English guide.
-- [Russian text is longer, and may not fit a phone] → Rows wrap already. Task 6.4 looks at each state at a phone's width.
+- [Russian text is longer, and may not fit a phone] → Rows wrap already. Task 6.4 looks at each state at a phone's width, and found only the fields of §11.
 - [The scan misses a text or reports something that isn't one] → It is a rule of thumb. The table's checks and the Russian run of the card cover the rest, and an exception is one line in the test.
 - [Other open changes edit the same lines] → Every line of `plugin.js` with a text changes. Whichever change lands second rebases, and adds its texts to the table in both languages.
 - [The translation reads badly to a native speaker] → The developer reads the table below before the change is built (task 1.1).
