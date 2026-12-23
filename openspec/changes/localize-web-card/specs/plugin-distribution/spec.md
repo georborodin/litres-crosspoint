@@ -3,11 +3,19 @@
 ## MODIFIED Requirements
 
 ### Requirement: User README
-The plugin's `README.md` SHALL tell users how to install, update and remove the plugin with Plugin Hub, how to sign in, what the per-book download limit costs, how to sign out, and what their Litres account can and can't do about the reader's session. It SHALL NOT say how long a session lasts, and neither SHALL the Russian guide. It SHALL also cover the known gaps. It SHALL NOT say that sign-in doesn't work with Litres.
+The plugin's `README.md` SHALL tell users how to install, update and remove the plugin with Plugin Hub, how to install and update it by hand, how to sign in, what the per-book download limit costs, how to sign out, and what their Litres account can and can't do about the reader's session. It SHALL NOT say how long a session lasts, and neither SHALL the Russian guide. It SHALL also cover the known gaps. It SHALL NOT say that sign-in doesn't work with Litres.
 
 #### Scenario: Installing
 - **WHEN** a user reads the README before installing
 - **THEN** it says how to get Plugin Hub, how to install Litres from it on the reader and in the web UI, and what an update keeps and resets each way
+
+#### Scenario: Installing by hand
+- **WHEN** a user without Plugin Hub follows either guide with the ZIP of the latest release, on a computer or in the web UI
+- **THEN** the plugin's files are in `/plugins/litres/` on the SD card, and the reader offers Litres under Plugins
+
+#### Scenario: Plugin Hub after installing by hand
+- **WHEN** a user who installed Litres by hand updates it from Plugin Hub on the reader
+- **THEN** the Hub updates the files in `/plugins/litres/`, as both guides say, and makes no second copy
 
 #### Scenario: Removing
 - **WHEN** a user reads how to remove the plugin
