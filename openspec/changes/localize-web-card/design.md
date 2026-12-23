@@ -24,13 +24,13 @@ What tells the languages apart:
 
 **Goals:**
 - A user sees the card in Russian or English without setting anything.
-- The English card stays as it is in 0.14.0, so the existing tests pass with their expected text untouched.
+- The English card stays as it is in 0.14.0, but for the sign-out message of §10, so the other existing tests pass with their expected text untouched.
 - A text can't ship in one language only.
 - The guides, the tests and the simulator check each know which language they look at.
 
 **Non-Goals:**
 - A framework for any number of languages. The table takes a third one, but nothing here is built for it.
-- Changing what the card says or does in English.
+- Changing what the card says or does in English, other than §10.
 - Asking Litres for its data in the card's language. The Litres site decides that.
 
 ## Decisions
@@ -57,7 +57,7 @@ Alternatives considered:
 - `t()` has no fallback to English for a missing key. The tests don't let one ship (§6), and a fallback would hide it.
 - The Russian text is written as it reads, in UTF-8, not as `\u` escapes.
 
-In English, one thing changes: "your Litres account", shown when Litres gives no name, is no longer bold, since «Вы вошли в аккаунт Литрес.» can't be made from "Signed in as {name}."
+Moving the texts changes one thing in English: "your Litres account", shown when Litres gives no name, is no longer bold, since «Вы вошли в аккаунт Литрес.» can't be made from "Signed in as {name}."
 
 Alternatives considered:
 
@@ -114,8 +114,25 @@ An error's sentence is in the card's language, and what comes from elsewhere goe
 
 So the release gate runs at this change's commit. Its production and real-reader checks are group 8 of `prepare-release`'s tasks.
 
+### 10. How long a session lasts
+
+On 2026-12-23 the developer decided that the plugin's texts don't say how long a session lasts on Litres. That goes for the card and for both guides. `DETAILS.md` never said it.
+
+- **The card**, when sign-out can't reach Litres: "Signed out on this reader." In 0.14.0, two more sentences followed: "The session may stay active on Litres for up to a year. Litres support can end it sooner." The message stays apart from "Signed out.", which means that Litres ended the session too.
+- **The guides** lose the section "How long you stay signed in" («Сколько действует вход»): the 20 sessions per account, the year without renewal, and the advice to open the card now and then. No link leads to it.
+- **"Signing out"** keeps what a user can do about the session, without its length. The last paragraph becomes:
+
+> If Litres can't be reached when you sign out, the plugin still forgets the session, and the card says that you are signed out on this reader. You can't end the session from your Litres account: its list of devices may show the reader as an unknown device, but removing it there doesn't sign the reader out. Litres support can end it by ending all of your account's sessions, which signs you out everywhere.
+
+> Если при выходе связаться с Литрес не удастся, плагин всё равно забудет сеанс, а карточка сообщит, что вы вышли из аккаунта на этом ридере. Завершить сеанс в аккаунте Литрес нельзя: в списке устройств ридер может значиться как неизвестное устройство, но если удалить его оттуда, ридер из аккаунта не выйдет. Завершить сеанс может поддержка Литрес, закрыв все сеансы вашего аккаунта: тогда вы выйдете из него на всех устройствах.
+
+Task 8.3 of `prepare-release` still settles the clause on the list of devices.
+
+Three checks look for "may stay active" to be absent: two in `test/litres-plugin.test.mjs` and one in `dev/simulator/check.mjs`. With the sentence gone they would pass whatever the card says, so they look for "on this reader" instead.
+
 ## Risks / Trade-offs
 
+- [Litres ends the reader's session, and the user doesn't know why] → The reader shows the sign-in screen and the card offers **Sign in**, as today. The guides no longer explain it.
 - [The card is in Russian without being asked] → It happens only where the browser prefers Russian to English. Both guides say so, and say what to change.
 - [A Russian card on an English page] → CrossPoint's pages are the firmware's. The Russian guide names their buttons in English, with a translation.
 - [A user follows the Russian guide with an English browser] → The names don't match the card. The introduction sends them to the English guide.
@@ -132,7 +149,7 @@ So the release gate runs at this change's commit. Its production and real-reader
 
 ## The card's text
 
-Every text of the card in 0.14.0, with its proposed Russian version. A script compared the English column with the string literals of `plugin.js` at `d7f1f3c` in both directions. The only differences were the texts that the code joins from pieces, which are whole here. If the English text changes before this is built, `plugin.js` is right and this table follows. The spaces before «%», «КБ» and «МБ» are no-break spaces.
+Every text of the card in 0.14.0, with its proposed Russian version. One differs from 0.14.0 in English: `signedOutHere`, which §10 shortens. A script compared the English column with the string literals of `plugin.js` at `d7f1f3c` in both directions. The only differences were the texts that the code joins from pieces, which are whole here. If the English text changes before this is built, `plugin.js` is right and this table follows. The spaces before «%», «КБ» and «МБ» are no-break spaces.
 
 **Account**
 
@@ -179,7 +196,7 @@ Every text of the card in 0.14.0, with its proposed Russian version. A script co
 | `signingOut` | Signing out... | Выход из аккаунта... |
 | `signOutNotSaved` | Sign-out failed: the session could not be removed from the SD card. | Не удалось выйти: сеанс не удалён с карты памяти. |
 | `signedOut` | Signed out. | Вы вышли из аккаунта. |
-| `signedOutHere` | Signed out on this reader. The session may stay active on Litres for up to a year. Litres support can end it sooner. | Вы вышли из аккаунта на этом ридере. Сеанс на Литрес может оставаться действующим ещё до года. Раньше его может завершить поддержка Литрес. |
+| `signedOutHere` | Signed out on this reader. | Вы вышли из аккаунта на этом ридере. |
 
 **Litres site and API address**
 
