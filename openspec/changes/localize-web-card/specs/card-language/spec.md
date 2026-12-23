@@ -7,7 +7,7 @@ Which language the plugin's card in the CrossPoint web UI speaks, what it leaves
 ## ADDED Requirements
 
 ### Requirement: Language from the browser
-The card SHALL show its text in Russian or in English, whichever comes first among the browser's preferred languages, and in English when neither is among them. It SHALL NOT ask the reader or Litres for a language, and SHALL offer no setting for it.
+The card SHALL show its text in Russian or in English, whichever comes first among the preferred languages the browser tells the page, and in English when neither is among them. It SHALL NOT ask the reader or Litres for a language, and SHALL offer no setting for it.
 
 #### Scenario: Browser in Russian
 - **WHEN** the browser prefers `ru-RU`, then `en-US`
@@ -18,8 +18,12 @@ The card SHALL show its text in Russian or in English, whichever comes first amo
 - **THEN** the card is in English
 
 #### Scenario: Another language before Russian
-- **WHEN** the browser prefers `kk-KZ`, then `ru`, then `en`
+- **WHEN** the browser prefers `kk-KZ`, then `ru`, then `en`, and tells the page all three
 - **THEN** the card is in Russian
+
+#### Scenario: Browser that tells only the first language
+- **WHEN** Safari prefers `kk-KZ`, then `ru`, and tells the page only the first
+- **THEN** the card is in English
 
 #### Scenario: Neither language
 - **WHEN** the browser prefers `pl-PL` alone
@@ -109,7 +113,7 @@ The tests SHALL fail when a text of the card is in only one of the two languages
 - **THEN** the tests fail and name the label
 
 ### Requirement: Card's language explained in the guides
-Both guides SHALL say that the card is in Russian when the browser prefers Russian to English and in English otherwise, and that the browser's language settings change it. The Russian guide SHALL also say that the reader's lists have English names, and which of the card's shelves goes with Reading now and which with Finished.
+Both guides SHALL say that the card is in Russian when the browser prefers Russian to English and in English otherwise, that the browser's language settings change it, and that in Safari Russian has to come first. The Russian guide SHALL also say that the reader's lists have English names, and which of the card's shelves goes with Reading now and which with Finished.
 
 #### Scenario: Card in the other language
 - **WHEN** a user finds the card in a language they don't want
