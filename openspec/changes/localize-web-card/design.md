@@ -138,6 +138,11 @@ On the same day the developer decided that the card's messages about a session d
 
 What the card does stays the same. After `sessionUnreadable` it offers **Try again** and no sign-in, because the session may still be there: a missing session file means signed out, and never brings up this message. `settingsUnreadable` keeps the SD card, since it isn't about the session.
 
+**"Removing"** in the guides still says to sign out on the card first, and gives the reason without the session's file or its state on Litres:
+
+- "Removing the plugin doesn't sign you out." It replaces "Removing the plugin doesn't sign you out: the session's file stays on the SD card, and the session stays active on Litres."
+- «Если просто удалить плагин, вы останетесь в аккаунте.» It replaces «Само удаление плагина этого не делает: файл сеанса останется на карте памяти, а сеанс на Литрес — действующим.»
+
 Three checks look for "may stay active" to be absent: two in `test/litres-plugin.test.mjs` and one in `dev/simulator/check.mjs`. With the sentence gone they would pass whatever the card says, so they look for "on this reader" instead.
 
 ## Risks / Trade-offs
