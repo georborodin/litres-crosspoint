@@ -14,6 +14,7 @@ Litres' main site is in Russian, and the plugin has a Russian guide, but its car
 - The Russian guide names the card's buttons in Russian. The reader's lists keep their English names, and the guide says which shelf each one matches. The check that holds the two guides together follows.
 - `npm run simulator:check` sets its browser to English, whatever the computer's language, and gets a step that opens the card in Russian.
 - The card and the guides no longer say how long a session lasts on Litres. When sign-out can't reach Litres, the card says only "Signed out on this reader.", and both guides lose the section "How long you stay signed in" (design §10).
+- The card's three messages about a session it can't read, save or remove get shorter, and no longer mention the SD card (design §10).
 - The plugin goes to 1.0.0, the first public release.
 
 The rest of the card's English text stays as it is in 0.14.0.
@@ -34,7 +35,7 @@ The rest of the card's English text stays as it is in 0.14.0.
 ### Modified Capabilities
 
 - `plugin-distribution`: the Russian guide names the card's text in Russian, and neither guide says how long a session lasts. The capability comes with `prepare-release`, which has to be archived first.
-- `sign-in`: what the card says when sign-out can't reach Litres. `prepare-release` modifies the same requirement, and is archived first.
+- `sign-in`: what the card says when sign-out can't reach Litres, and when it can't read the session. `prepare-release` modifies the first of these requirements too, and is archived first.
 - `simulator-check`: the check sets its browser's language, and opens the card once in Russian.
 
 `web-library`, `sign-in` and `plugin-settings` name the card's text in English, and keep doing so: `card-language` says what those names mean for the Russian card.

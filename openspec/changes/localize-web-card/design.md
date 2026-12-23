@@ -24,7 +24,7 @@ What tells the languages apart:
 
 **Goals:**
 - A user sees the card in Russian or English without setting anything.
-- The English card stays as it is in 0.14.0, but for the sign-out message of §10, so the other existing tests pass with their expected text untouched.
+- The English card stays as it is in 0.14.0, but for the four messages of §10, so the other existing tests pass with their expected text untouched.
 - A text can't ship in one language only.
 - The guides, the tests and the simulator check each know which language they look at.
 
@@ -114,7 +114,7 @@ An error's sentence is in the card's language, and what comes from elsewhere goe
 
 So the release gate runs at this change's commit. Its production and real-reader checks are group 8 of `prepare-release`'s tasks.
 
-### 10. How long a session lasts
+### 10. What the texts say about the session
 
 On 2026-12-23 the developer decided that the plugin's texts don't say how long a session lasts on Litres. That goes for the card and for both guides. `DETAILS.md` never said it.
 
@@ -127,6 +127,16 @@ On 2026-12-23 the developer decided that the plugin's texts don't say how long a
 > Если при выходе связаться с Литрес не удастся, плагин всё равно забудет сеанс, а карточка сообщит, что вы вышли из аккаунта на этом ридере. Завершить сеанс в аккаунте Литрес нельзя: в списке устройств ридер может значиться как неизвестное устройство, но если удалить его оттуда, ридер из аккаунта не выйдет. Завершить сеанс может поддержка Литрес, закрыв все сеансы вашего аккаунта: тогда вы выйдете из него на всех устройствах.
 
 Task 8.3 of `prepare-release` still settles the clause on the list of devices.
+
+On the same day the developer decided that the card's messages about a session don't mention the SD card, and are shorter:
+
+| Key | 0.14.0 | Now |
+|---|---|---|
+| `sessionUnreadable` | Could not read your Litres session from the SD card. | Your Litres session could not be found. |
+| `signInNotSaved` | Signed in, but the session could not be saved to the SD card. | Signed in, but the session could not be saved. |
+| `signOutNotSaved` | Sign-out failed: the session could not be removed from the SD card. | Sign-out failed: the session could not be removed. |
+
+What the card does stays the same. After `sessionUnreadable` it offers **Try again** and no sign-in, because the session may still be there: a missing session file means signed out, and never brings up this message. `settingsUnreadable` keeps the SD card, since it isn't about the session.
 
 Three checks look for "may stay active" to be absent: two in `test/litres-plugin.test.mjs` and one in `dev/simulator/check.mjs`. With the sentence gone they would pass whatever the card says, so they look for "on this reader" instead.
 
@@ -149,7 +159,7 @@ Three checks look for "may stay active" to be absent: two in `test/litres-plugin
 
 ## The card's text
 
-Every text of the card in 0.14.0, with its proposed Russian version. One differs from 0.14.0 in English: `signedOutHere`, which §10 shortens. A script compared the English column with the string literals of `plugin.js` at `d7f1f3c` in both directions. The only differences were the texts that the code joins from pieces, which are whole here. If the English text changes before this is built, `plugin.js` is right and this table follows. The spaces before «%», «КБ» and «МБ» are no-break spaces.
+Every text of the card in 0.14.0, with its proposed Russian version. Four differ from 0.14.0 in English, all shortened by §10: `sessionUnreadable`, `signInNotSaved`, `signOutNotSaved` and `signedOutHere`. A script compared the English column with the string literals of `plugin.js` at `d7f1f3c` in both directions. The only differences were the texts that the code joins from pieces, which are whole here. If the English text changes before this is built, `plugin.js` is right and this table follows. The spaces before «%», «КБ» and «МБ» are no-break spaces.
 
 **Account**
 
@@ -166,7 +176,7 @@ Every text of the card in 0.14.0, with its proposed Russian version. One differs
 | `checkingSession` | Checking your Litres session... | Проверка сеанса Литрес... |
 | `checkUnreachable` | Could not check your Litres session: Litres could not be reached. | Не удалось проверить сеанс Литрес: нет связи с сервером. |
 | `checkHttp` | Could not check your Litres session: Litres answered with HTTP {status}. | Не удалось проверить сеанс Литрес: сервер ответил кодом HTTP {status}. |
-| `sessionUnreadable` | Could not read your Litres session from the SD card. | Не удалось прочитать сеанс Литрес с карты памяти. |
+| `sessionUnreadable` | Your Litres session could not be found. | Сеанс Литрес не найден. |
 | `settingsUnreadable` | Could not read the plugin's settings from the SD card. | Не удалось прочитать настройки плагина с карты памяти. |
 | `noAddress` | The plugin's settings hold no valid API address. Press Restore default below to use Litres' own. | В настройках плагина нет правильного адреса API. Чтобы вернуть адрес Литрес, нажмите «Вернуть стандартный» ниже. |
 | `noAddressDev` | The plugin's settings hold no valid API address. Save one below, or press Restore default to use Litres' own. | В настройках плагина нет правильного адреса API. Сохраните адрес ниже или нажмите «Вернуть стандартный», чтобы вернуть адрес Литрес. |
@@ -184,7 +194,7 @@ Every text of the card in 0.14.0, with its proposed Russian version. One differs
 | `signInRefused` | Sign-in failed: Litres refused the request (HTTP {status}). | Не удалось войти: Литрес отклонил запрос (HTTP {status}). |
 | `signInHttp` | Sign-in failed: Litres answered with HTTP {status}. | Не удалось войти: Литрес ответил кодом HTTP {status}. |
 | `signInNoSession` | Sign-in failed: Litres sent no session. | Не удалось войти: Литрес не передал данные сеанса. |
-| `signInNotSaved` | Signed in, but the session could not be saved to the SD card. | Вход выполнен, но сохранить сеанс на карту памяти не удалось. |
+| `signInNotSaved` | Signed in, but the session could not be saved. | Вход выполнен, но сохранить сеанс не удалось. |
 | `codeExpired` | The code expired before it was approved. | Срок действия кода истёк до подтверждения. |
 | `signInDenied` | Sign-in was denied on Litres. | Вход отклонён на Литрес. |
 | `codeRefused` | Litres no longer accepts this code. | Литрес больше не принимает этот код. |
@@ -194,7 +204,7 @@ Every text of the card in 0.14.0, with its proposed Russian version. One differs
 | Key | English | Russian |
 |---|---|---|
 | `signingOut` | Signing out... | Выход из аккаунта... |
-| `signOutNotSaved` | Sign-out failed: the session could not be removed from the SD card. | Не удалось выйти: сеанс не удалён с карты памяти. |
+| `signOutNotSaved` | Sign-out failed: the session could not be removed. | Не удалось выйти: сеанс не удалён. |
 | `signedOut` | Signed out. | Вы вышли из аккаунта. |
 | `signedOutHere` | Signed out on this reader. | Вы вышли из аккаунта на этом ридере. |
 
