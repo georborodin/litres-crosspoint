@@ -33,7 +33,7 @@ Both tag refs point at commits, not tag objects. 2.0.0 contains `09fedb9`, the L
 
 **The simulator.** `a4397d2` builds neither release. crosspoint-simulator `main`, 28 commits on, is at `841f1db` (2026-12-21). It contains `d2dcc9d`, crosspoint-simulator#48 (2026-10-26): the web server's worker only reads a request, and `handleClient()` runs its handler on the firmware's main loop. That fixes the race `fix-simulator-request-race` was planned for. `841f1db` matches 2.1.0's `HalDisplay` (`displayWindow()` with `turnOffScreen`, and `displayGrayBuffer(bool)`). Its `HalDisplay::begin()` still asks only for an accelerated renderer, and `SDL_CreateWindow()` takes other arguments now, so `software-renderer.patch` no longer applies as it is. Its macOS and Linux samples still hold the two lines `simulatorEnvironment()` rewrites.
 
-**`fix-simulator-request-race`** is a planned change on `main` (#16), never applied there. Part 1, `main-loop-handlers.patch`, the single page load in the check (`4e8f873`) and their records are on the unmerged branch `fix/simulator-request-race`. Part 2, the upstream report, is moot: upstream merged its own fix the same week.
+**`fix-simulator-request-race`** is a planned change on `main` (#16), never applied there. Part 1, `main-loop-handlers.patch`, the single page load in the check and their records were on the unmerged branch `fix/simulator-request-race`, deleted on 2026-12-23. Part 2, the upstream report, is moot: upstream merged its own fix the same week.
 
 ## Goals / Non-Goals
 
@@ -109,13 +109,13 @@ A new section, "What you need", after "What it does":
 
 ### 7. The check opens the card once, at `/plugins#litres-dev`
 
-`openCard()` loads `/plugins#litres-dev` once and waits up to 20 seconds for the card to show the fake's address, then fails naming what the card shows. This is `4e8f873` with the new page. The two paragraphs in "Running in the simulator" on mishandled and lost requests go.
+`openCard()` loads `/plugins#litres-dev` once and waits up to 20 seconds for the card to show the fake's address, then fails naming what the card shows. This is `fix-simulator-request-race`'s single page load with the new page. The two paragraphs in "Running in the simulator" on mishandled and lost requests go.
 
 Ten passing runs in a row are the bar, as `fix-simulator-request-race` set it: at the old pins without a fix, 4 of 9 passed, so ten in a row by chance is about 0.03%. A failure is looked into and fixed, and the count starts again.
 
 ### 8. Superseding `fix-simulator-request-race`
 
-`openspec/changes/fix-simulator-request-race/` is removed in its own commit, which says why. It was never applied on `main`, so nothing is archived and no main spec has its requirements. Its `simulator-check` delta lives on in this change's delta, adapted: the main-loop scenarios now describe the pinned simulator, and the single page load is at `/plugins`. `main-loop-handlers.patch` and the upstream drafts aren't carried over. The PR says `Closes #16`. The branches `fix/simulator-request-race` and `docs/propose-fix-simulator-request-race` stay.
+`openspec/changes/fix-simulator-request-race/` is removed in its own commit, which says why. It was never applied on `main`, so nothing is archived and no main spec has its requirements. Its `simulator-check` delta lives on in this change's delta, adapted: the main-loop scenarios now describe the pinned simulator, and the single page load is at `/plugins`. `main-loop-handlers.patch` and the upstream drafts aren't carried over. The PR says `Closes #16`. The branches `fix/simulator-request-race` and `docs/propose-fix-simulator-request-race` stayed until 2026-12-23.
 
 ### 9. The docs
 
