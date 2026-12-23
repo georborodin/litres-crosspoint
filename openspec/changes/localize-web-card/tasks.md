@@ -1,0 +1,65 @@
+# Tasks
+
+Tasks 1.1 and 7.1 are the developer's. No task needs production, except that 7.1 uses one download of one book.
+
+## 1. The Russian text
+
+- [ ] 1.1 The developer reads the Russian column of design "The card's text" and corrects it there. Verify that every row has been read, and record it here with the date.
+
+## 2. The card
+
+- [ ] 2.1 Give `loadPlugin()` in `test/harness/sandbox.mjs` a `languages` option, which the sandbox's `navigator.languages` holds, `['en-US']` by default (design §6). Describe it under "Testing plugin.js" in `docs/development.md`. Verify with a test in `test/harness.test.mjs` that a plugin sees the languages a test gives and the default without them, and that `npm test` passes.
+- [ ] 2.2 In `plugin.js`, move every text into `STRINGS.en` and read it through `t()`, with whole sentences in place of joined pieces (design §2). In `test/manifest.test.mjs`, check the English guide against `STRINGS.en`. Verify:
+  - `test/litres-plugin.test.mjs` and `test/litres-library.test.mjs` pass unchanged;
+  - a name, a title and an address with `<`, `&`, `{n}` and `$&` in them show as they are, in every message that takes one;
+  - a signed-in user without a name gets "Signed in as your Litres account."
+- [ ] 2.3 Add `STRINGS.ru` from the table of 1.1, the choice of language, the plural forms, the sizes and `lang` (design §1, §3 to §5). Verify with tests in a new `test/card-language.test.mjs`:
+  - the card's language for each scenario of the spec's "Language from the browser", and for an empty list, with the same requests as before;
+  - counts of 0, 1, 3, 12, 21 and 141 books, and a search's count, in Russian;
+  - sizes of 1 byte, 300 KB and 1,572,864 bytes in both languages, the English ones as in 0.14.0;
+  - the steps of the spec's "Russian card" scenario, each showing its Russian text, with titles and authors as the fake gives them;
+  - a failed sign-in with HTTP 500, and a site the device refuses to save, each with its technical part, and no title or detail from the fake's errors;
+  - the same steps in both languages send the fake the same requests, and leave the same files on the SD card;
+  - the card's element has `lang` `ru` in Russian and none in English.
+- [ ] 2.4 Add the table's checks and the scan for text outside it to `test/card-language.test.mjs` (design §6), and a section "The card's text" to `docs/development.md`: where the texts are, that each needs both languages, how values and plurals go in, and what the tests catch. Verify:
+  - the shipped `plugin.js` passes;
+  - a copy with a key in one language only, a dropped value, a missing plural form, markup, an untranslated Russian entry, an unused key, or a button's label written into the markup fails, naming it.
+
+## 3. The guides
+
+- [ ] 3.1 Rewrite the card's names in `README.ru.md` in Russian, and say in both guides what the card's language follows (design §8). Update "The user guide" in `docs/development.md`. Have `test/readme.test.mjs` compare the names through the table. Verify with tests in that file:
+  - the guides pass, with each name of the card in Russian and the three lists in English;
+  - a Russian guide with **Show my books** left in it, one with **Скрыть** renamed, and one without **Recent** each fail, naming it;
+  - both guides say what the card's language follows and how to change it, and the Russian one names the shelf for Reading now and for Finished;
+  - `rg "Show my books|Send|Refresh|Sign in|Sign out|% read" litres.crosspoint-plugin/README.ru.md` finds nothing.
+
+## 4. The simulator check
+
+- [ ] 4.1 Have `launchBrowser()` in `dev/simulator/browser.mjs` set the browser's languages, English by default, and add the step "web UI in Russian" to `dev/simulator/check.mjs` (design §7). Update "The scripted check" in `docs/development.md`: the language, the step's row, the screenshots and how long the check takes. Verify:
+  - a test in `test/simulator.test.mjs` finds the languages among Chrome's arguments, by default and when given;
+  - `npm run simulator:check` passes;
+  - it fails naming "web UI in Russian" for a plugin copy (`--plugin`) whose card is always in English;
+  - with `launchBrowser()`'s default changed to `ru-RU,ru` for one run, the first English step fails, so the flag decides the language;
+  - `--reader-only` passes with `$CHROME` pointing at nothing.
+
+## 5. The version
+
+- [ ] 5.1 Set `litres.crosspoint-plugin/manifest.json` to 1.0.0 (design §9). Verify that `npm run ci` passes, with 0.14.0 on `main`.
+
+## 6. Integration
+
+- [ ] 6.1 Run `npm test` offline, as "The release gate" in `docs/development.md` describes. Record the outcome here.
+- [ ] 6.2 Run `npm run simulator:check` three times in a row. Record the outcome here.
+- [ ] 6.3 Run `openspec validate localize-web-card --strict` and `npm run ci`. Record the outcome here.
+- [ ] 6.4 Run `npm run simulator` with generated books, and open the card in a browser that prefers Russian, at 375 px and at full width: signed out, the code, the library, a row that asks before sending again, one that can't be sent, details, the site's warning, and `#litres-dev`. Verify that nothing is cut off or runs out of the card. Do the same in Safari or Firefox at one width, to see its list of languages work. Record what was seen here.
+
+- [ ] 6.5 Check the package at 1.0.0 as 7.10 of `prepare-release` did: Plugin Hub's `build_entry`, installing it from the Hub in the simulator on CrossPoint 2.0.0 and 2.1.0, `markdown_details_to_html`, and `inspect_release_asset` on the ZIP. Record the outcome here.
+
+## 7. On a real reader
+
+- [ ] 7.1 The developer opens the card on a real reader from a phone that prefers Russian, signs in, loads the library and sends one book, which uses one of its downloads. Verify that the card is in Russian throughout. Record it here with the reader's firmware version. This can be the same sitting as 8.2 of `prepare-release`, and its one download.
+
+## Workflow follow-up
+
+- The developer runs 8.1 to 8.3 of `prepare-release` on this change's commit, then publishes 1.0.0 as "Publishing" in `docs/development.md` describes.
+- Archive `prepare-release` before this change, which modifies the `plugin-distribution` spec that it creates.
