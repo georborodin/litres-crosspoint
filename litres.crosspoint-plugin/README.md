@@ -39,9 +39,8 @@ to litres.ru until you next open the Litres card, and updating in the web UI kee
 
 ### Removing
 
-**Sign out on the Litres card first.** Removing the plugin doesn't sign you out: the
-session's file stays on the SD card, and the session stays active on Litres. Then, on the
-reader, open **Plugins** and hold the button that opens Litres for a second, or press
+**Sign out on the Litres card first.** Removing the plugin doesn't sign you out. Then, on
+the reader, open **Plugins** and hold the button that opens Litres for a second, or press
 **Remove** next to Litres on the Plugin Hub card. The books you downloaded stay on the SD
 card.
 
@@ -61,6 +60,12 @@ card.
   book's details, and sends the book you choose to the reader.
 
 The reader needs Wi-Fi for all of this.
+
+The card is in Russian when your browser prefers Russian to English, and in English
+otherwise. To change it, change the order of languages in your browser's settings, or in
+your phone's. Safari tells pages only your first language, so there Russian has to come
+first. This guide gives the card's names in English, and the [Russian guide](README.ru.md)
+gives them in Russian. The three lists on the reader have English names either way.
 
 ## What you need
 
@@ -295,26 +300,10 @@ signs out the reader as well. The reader itself has no sign-out.
 Sign out before you hand the reader or its SD card over to someone else.
 
 If Litres can't be reached when you sign out, the plugin still forgets the session, and the
-card warns you that the session may stay active on Litres. You can't end it from your
-Litres account: its list of devices may show the reader as an unknown device, but removing
-it there doesn't sign the reader out. The session ends by itself, as the next section
-says, and Litres support can end it sooner by ending all of your account's sessions, which
-signs you out everywhere.
-
-## How long you stay signed in
-
-The reader stays signed in until you sign out on the card, or until Litres ends its
-session:
-
-- Litres keeps up to 20 sessions per account. Each new sign-in, on any device or browser,
-  ends the least recently used ones beyond that, so signing in elsewhere many times can
-  end the reader's.
-- Litres ends a session that hasn't been renewed for a year. Opening the Litres card in
-  the web UI renews the reader's session; the reader's own requests don't. So open the card
-  now and then.
-
-When its session has ended, the reader shows the sign-in screen the next time you open a
-list, and the card offers **Sign in**.
+card says that you are signed out on this reader. You can't end the session from your Litres
+account: its list of devices may show the reader as an unknown device, but removing it there
+doesn't sign the reader out. Litres support can end it by ending all of your account's
+sessions, which signs you out everywhere.
 
 ## API address
 

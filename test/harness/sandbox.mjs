@@ -194,7 +194,8 @@ function baseGlobals() {
 // a test may also set directly. Options: source (instead of reading `file`),
 // ids, globals, device (options for createDeviceApi), pluginRoot (folder
 // holding <name>/ for /plugin), fetch (fallback for non-device URLs), hash
-// (the page's hash as it loads, '' by default).
+// (the page's hash as it loads, '' by default), languages (what the browser's
+// `navigator.languages` holds, American English alone by default).
 export async function loadPlugin(file, options = {}) {
   const source = options.source ?? await readFile(file, 'utf8');
   const { api, sd } = createDeviceApi(options.device);
@@ -209,6 +210,7 @@ export async function loadPlugin(file, options = {}) {
     CrossPoint: { registerPlugin(fn) { if (running) registered = fn; } },
     document,
     location: { hash: options.hash || '' },
+    navigator: { languages: options.languages ?? ['en-US'] },
     fetch: deviceFetch({ sd, pluginRoot: options.pluginRoot, fallback: options.fetch }),
     ...options.globals,
   });

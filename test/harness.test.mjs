@@ -67,6 +67,18 @@ test('the fake document fails on an unexpected element id', async () => {
   await assert.rejects(plugin.render(), /unexpected element lookup: fx-go/);
 });
 
+test('navigator.languages holds the languages a test gives, and American English without them', async () => {
+  const source = 'const found = navigator.languages.join(); CrossPoint.registerPlugin((container) => { container.innerHTML = found; });';
+  const languagesOf = async (options) => {
+    const container = {};
+    await (await loadPlugin('inline.js', { source, ...options })).render(container);
+    return container.innerHTML;
+  };
+  assert.equal(await languagesOf({ languages: ['kk-KZ', 'ru'] }), 'kk-KZ,ru');
+  assert.equal(await languagesOf({ languages: [] }), '');
+  assert.equal(await languagesOf({}), 'en-US');
+});
+
 test('location.hash is the page\'s hash, and setHash changes it and fires hashchange at the window', async () => {
   const source = `CrossPoint.registerPlugin((container) => {
     const show = () => { container.innerHTML = 'hash=' + location.hash; };

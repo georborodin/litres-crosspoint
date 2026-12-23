@@ -284,7 +284,7 @@ test('a settings read that keeps failing sends nothing and locks the settings, u
 test('a session read that keeps failing says so instead of showing as signed out', async () => {
   await withCard(async (card) => {
     assert.equal(card.reads[SESSION_FILE], 3);
-    assert.match(card.account(), /Could not read your Litres session from the SD card\./);
+    assert.match(card.account(), /Your Litres session could not be found\./);
     assert.doesNotMatch(card.account(), /litres-signin|Not signed in/);
     assert.deepEqual(card.fake.requests, []);
     card.readFailures[SESSION_FILE].times = 0;
@@ -487,34 +487,33 @@ test('signing out ends the session on Litres and empties the session file', asyn
     assert.equal(card.fake.sessions.lookup(sid), null);
     assert.equal(card.session(), '{}');
     assert.match(card.account(), /Signed out\./);
-    assert.doesNotMatch(card.account(), /may stay active/);
+    assert.doesNotMatch(card.account(), /on this reader/);
     assert.match(card.account(), /<button id="litres-signin">Sign in<\/button>/);
     // The reader now asks to sign in.
     assert.deepEqual(await reader(card.sd).browse(), { state: 'signing-in' });
   }, { sid: (fake) => (sid = fake.sessions.issue(fake.state.user)) });
 });
 
-test('when Litres cannot be reached, sign-out still empties the file and says the session may stay active', async () => {
+test('when Litres cannot be reached, sign-out still empties the file and says only that this reader is signed out', async () => {
   await withCard(async (card) => {
     await card.fake.close();
     await card.el('litres-signout').onclick();
     assert.equal(card.session(), '{}');
-    assert.match(card.account(),
-      /Signed out on this reader\. The session may stay active on Litres for up to a year\. Litres support can end it sooner\./);
+    assert.match(card.account(), /<p>Signed out on this reader\.<\/p><p>Not signed in to Litres\.<\/p>/);
     assert.deepEqual(await reader(card.sd).browse(), { state: 'signing-in' });
   }, { sid: (fake) => fake.seededSession });
   // The Litres account can't end the reader's session, so the card never says to.
   assert.doesNotMatch(readFileSync(PLUGIN, 'utf8'), /revoke/i);
 });
 
-test('a session Litres already ended signs out without the note', async () => {
+test('a session Litres already ended signs out as if Litres had just ended it', async () => {
   let sid;
   await withCard(async (card) => {
     card.fake.sessions.revoke(sid);
     await card.el('litres-signout').onclick();
     assert.equal(card.session(), '{}');
     assert.match(card.account(), /Signed out\./);
-    assert.doesNotMatch(card.account(), /may stay active/);
+    assert.doesNotMatch(card.account(), /on this reader/);
   }, { sid: (fake) => (sid = fake.sessions.issue(fake.state.user)) });
 });
 
@@ -524,7 +523,7 @@ test('when Litres cannot check the session, the card offers to retry or sign out
     assert.match(card.account(), /litres-retry/);
     await card.el('litres-signout').onclick();
     assert.equal(card.session(), '{}');
-    assert.match(card.account(), /may stay active/);
+    assert.match(card.account(), /Signed out on this reader\./);
   }, { sid: (fake) => fake.seededSession, prepare: (fake) => fake.close() });
 });
 
