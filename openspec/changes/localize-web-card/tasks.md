@@ -10,7 +10,7 @@ Tasks 1.1 and 7.1 are the developer's. No task needs production, except that 7.1
 
 - [ ] 2.1 Give `loadPlugin()` in `test/harness/sandbox.mjs` a `languages` option, which the sandbox's `navigator.languages` holds, `['en-US']` by default (design §6). Describe it under "Testing plugin.js" in `docs/development.md`. Verify with a test in `test/harness.test.mjs` that a plugin sees the languages a test gives and the default without them, and that `npm test` passes.
 - [ ] 2.2 In `plugin.js`, move every text into `STRINGS.en` and read it through `t()`, with whole sentences in place of joined pieces (design §2). In `test/manifest.test.mjs`, check the English guide against `STRINGS.en`. Verify:
-  - `test/litres-plugin.test.mjs` and `test/litres-library.test.mjs` pass unchanged, but for the sign-out message of 2.5;
+  - `test/litres-plugin.test.mjs` and `test/litres-library.test.mjs` pass unchanged, but for the messages of 2.5;
   - a name, a title and an address with `<`, `&`, `{n}` and `$&` in them show as they are, in every message that takes one;
   - a signed-in user without a name gets "Signed in as your Litres account."
 - [ ] 2.3 Add `STRINGS.ru` from the table of 1.1, the choice of language, the plural forms, the sizes and `lang` (design §1, §3 to §5). Verify with tests in a new `test/card-language.test.mjs`:
@@ -24,10 +24,11 @@ Tasks 1.1 and 7.1 are the developer's. No task needs production, except that 7.1
 - [ ] 2.4 Add the table's checks and the scan for text outside it to `test/card-language.test.mjs` (design §6), and a section "The card's text" to `docs/development.md`: where the texts are, that each needs both languages, how values and plurals go in, and what the tests catch. Verify:
   - the shipped `plugin.js` passes;
   - a copy with a key in one language only, a dropped value, a missing plural form, markup, an untranslated Russian entry, an unused key, or a button's label written into the markup fails, naming it.
-- [ ] 2.5 Shorten the message for a sign-out that can't reach Litres to `signedOutHere`, and remove `MAY_STAY_ACTIVE` with its comment (design §10). In `test/litres-plugin.test.mjs` and `dev/simulator/check.mjs`, have the checks for "may stay active" look for "on this reader". Verify with tests:
+- [ ] 2.5 Shorten the message for a sign-out that can't reach Litres to `signedOutHere`, and remove `MAY_STAY_ACTIVE` with its comment. Shorten `sessionUnreadable`, `signInNotSaved` and `signOutNotSaved` (design §10). In `test/litres-plugin.test.mjs` and `dev/simulator/check.mjs`, have the checks for "may stay active" look for "on this reader". Verify with tests:
   - when Litres can't be reached, and when it answers sign-out with HTTP 500, the card says "Signed out on this reader." or «Вы вышли из аккаунта на этом ридере.» and nothing more about the session, and the session file is cleared;
   - when Litres ends the session, or no longer knows it, the card says "Signed out." and not "on this reader";
-  - no entry of `STRINGS` says how long a session lasts.
+  - when the session file can't be read, saved or emptied, the card shows the short message in either language, with the same buttons as in 0.14.0;
+  - no entry of `STRINGS` says how long a session lasts, and none that names the session mentions the SD card.
 
 ## 3. The guides
 
