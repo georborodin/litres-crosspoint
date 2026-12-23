@@ -11,7 +11,7 @@ The plugin's `README.md` SHALL tell users how to install, update and remove the 
 
 #### Scenario: Removing
 - **WHEN** a user reads how to remove the plugin
-- **THEN** the README says to sign out on the card first, because removing the plugin leaves its session file on the SD card and the session active on Litres
+- **THEN** the README says to sign out on the card first, because removing the plugin doesn't sign them out. It doesn't say where the session is kept
 
 #### Scenario: Ending the reader's session
 - **WHEN** a user reads how to sign the reader out

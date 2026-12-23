@@ -37,8 +37,9 @@ Tasks 1.1 and 7.1 are the developer's. No task needs production, except that 7.1
   - a Russian guide with **Show my books** left in it, one with **Скрыть** renamed, and one without **Recent** each fail, naming it;
   - both guides say what the card's language follows and how to change it, and the Russian one names the shelf for Reading now and for Finished;
   - `rg "Show my books|Send|Refresh|Sign in|Sign out|% read" litres.crosspoint-plugin/README.ru.md` finds nothing.
-- [ ] 3.2 In both guides, remove the section "How long you stay signed in" and replace the last paragraph of "Signing out" (design §10). Verify in `test/manifest.test.mjs` that:
+- [ ] 3.2 In both guides, remove the section "How long you stay signed in", replace the last paragraph of "Signing out", and shorten the reason in "Removing" (design §10). Verify in `test/manifest.test.mjs` that:
   - "Signing out" says that the Litres account can't end the session, that removing the reader from the list of devices doesn't sign it out, that Litres support can end all of the account's sessions, and to sign out before handing the reader over;
+  - "Removing" says to sign out on the card first and that removing the plugin doesn't sign the user out, and mentions neither the session's file nor the session on Litres, in either language;
   - neither guide nor `DETAILS.md` has the section, the 20 sessions or the year, in either language, and a guide with one of them put back fails.
 
 ## 4. The simulator check
