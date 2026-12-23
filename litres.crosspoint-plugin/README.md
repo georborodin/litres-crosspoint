@@ -12,7 +12,8 @@ details, and sends any book you choose to the reader.
 ## Installing
 
 Litres installs from CrossPoint's **Plugin Hub**, which installs and updates plugins over
-Wi-Fi. First check that your reader has [what plugins need](#what-you-need).
+Wi-Fi. First check that your reader has [what plugins need](#what-you-need). You can also
+[install it by hand](#installing-by-hand).
 
 On the reader:
 
@@ -28,6 +29,34 @@ If **Plugins** doesn't offer Plugin Hub, somebody chose to hide it. On the reade
 
 Once the reader has Plugin Hub, you can also install Litres in the web UI: on the
 **Plugins** page, find the Plugin Hub card and press **Install** next to **Litres**.
+
+### Installing by hand
+
+To install Litres without Plugin Hub, copy its files to the reader's SD card yourself:
+
+1. On a computer, open the plugin's
+   [latest release](https://github.com/georborodin/litres-crosspoint/releases/latest). Under
+   **Assets**, download the ZIP file named after the plugin, such as
+   **litres-1.0.0.crosspoint-plugin.zip**. The files called **Source code** hold the whole
+   project, not the plugin.
+2. Unpack the ZIP file, and rename the folder in it from `litres.crosspoint-plugin` to
+   `litres`.
+3. Put the SD card into the computer. At the top level of the card, create a folder named
+   `plugins` if there isn't one, and copy the `litres` folder into it. The plugin's files are
+   then in `/plugins/litres` on the card.
+4. Put the card back into the reader and open **Plugins** on the home screen: **Litres** is
+   there. If the home screen has no **Plugins**, [turn plugins on](#what-you-need).
+
+Without a card reader, you can do step 3 in the CrossPoint web UI. Open its **File Manager**
+page, create the `plugins` folder with **New Folder**, open it, and create `litres` in it the
+same way. Then open `litres`, press **Upload**, and choose all the files in the folder you
+unpacked.
+
+To update by hand, replace the files in the plugin's folder with those of the newer release.
+You stay signed in, and the Litres site goes back to litres.ru until you next open the Litres
+card. If you get Plugin Hub later, it finds this copy and updates it in the same folder. Don't
+copy Litres by hand if it's already installed from Plugin Hub: the reader would keep using
+the Hub's copy.
 
 ### Updating
 

@@ -1449,7 +1449,8 @@ Once the gate has passed, and the commit that sets the version is on `main`:
      --title 'Litres 1.0.0' --notes 'The first public release.'
    ```
 
-   Plugin Hub doesn't use the ZIP: it installs the files from the tag.
+   Plugin Hub doesn't use the ZIP: it installs the files from the tag. "Installing by hand" in
+   the user guide sends people to the latest release for it, so attach one to every release.
 3. Wait until the Hub's catalog has the version. Its workflow is scheduled every four hours
    but often runs later, so give it half a day. If the plugin doesn't show up, the log of
    the latest [Refresh Plugin Catalog](https://github.com/crosspoint-reader/crosspoint-plugin-hub/actions/workflows/refresh-catalog.yml)

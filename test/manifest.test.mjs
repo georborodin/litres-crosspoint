@@ -96,6 +96,19 @@ test('the plugin\'s README explains installing, updating and removing with Plugi
   assert.doesNotMatch(readme, /Plugin Store|sd-plugins|catalog\.json/);
 });
 
+// Without the Hub, the user makes the folder that the Hub would: one of the
+// three the firmware looks in, with the manifest's name.
+test('both guides explain installing by hand into a folder the reader finds', async () => {
+  const { name } = JSON.parse(await readFile(new URL('litres.crosspoint-plugin/manifest.json', root), 'utf8'));
+  for (const [file, heading] of [['README.md', '## Installing'], ['README.ru.md', '## Установка']]) {
+    const guide = await readFile(new URL('litres.crosspoint-plugin/' + file, root), 'utf8');
+    const text = section(guide, heading);
+    for (const part of ['(https://github.com/georborodin/litres-crosspoint/releases/latest)', '**Assets**',
+      `**${name}-1.0.0.crosspoint-plugin.zip**`, `\`${name}.crosspoint-plugin\``, `\`/plugins/${name}\``,
+      '**File Manager**', '**New Folder**', '**Upload**']) assert.ok(text.includes(part), `${file}: ${part}`);
+  }
+});
+
 // Every file the user-facing README names ships with the plugin.
 test('the plugin\'s README names only files that ship with the plugin', async () => {
   const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');

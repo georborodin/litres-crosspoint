@@ -16,6 +16,7 @@ Litres' main site is in Russian, and the plugin has a Russian guide, but its car
 - The card and the guides no longer say how long a session lasts on Litres. When sign-out can't reach Litres, the card says only "Signed out on this reader.", and both guides lose the section "How long you stay signed in" (design §10).
 - The card's three messages about a session it can't read, save or remove get shorter, and no longer mention the SD card. "Removing" in both guides no longer says where the session stays (design §10).
 - The card fits a phone's screen: its two text fields made it wider than that, in 0.14.0 too (design §11).
+- Both guides say how to install and update the plugin by hand, without Plugin Hub (design §12).
 - The plugin goes to 1.0.0, the first public release.
 
 The rest of the card's English text stays as it is in 0.14.0.

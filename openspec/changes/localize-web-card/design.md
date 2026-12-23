@@ -152,6 +152,15 @@ Task 6.4 found that the card was too wide for a phone, in either language and al
 
 The two fields get `width:100%;max-width:23em` in place of `size`: as wide as the card on a phone, and within a few pixels of before on a wide screen. `max-width:100%` alone doesn't help, because the browser leaves a percentage there out when it works out how narrow the card can be.
 
+### 12. Installing by hand
+
+On 2026-12-23 the developer asked for a guide to installing the plugin without Plugin Hub. It is a section of both user guides, "Installing by hand", since they are what people read first, on GitHub and in the plugin's folder. The test that holds the guides together covers it too.
+
+- **What to download:** the ZIP that `prepare-release` attaches to each release. Its folder keeps the name the Hub's own packages use, `litres.crosspoint-plugin`, so the guide has the user rename it to `litres`: the reader takes a plugin's name from its folder, and the Hub looks for an installed plugin by that name.
+- **Where to put it:** `/plugins/litres/`. The firmware looks in `/.crosspoint/plugins/`, `/plugins/` and `/.plugins/`, in that order, since 2.0.0. Computers hide the two whose names start with a dot, and the web UI doesn't list them either by default.
+- **How:** on a computer, or on the web UI's **File Manager** page for a reader whose card is hard to take out.
+- **Afterwards:** the plugin keeps the session and the site outside its folder, so replacing the files by hand resets what an update on the reader resets. The Hub updates a copy it finds in any of the three folders. A copy in `/.crosspoint/plugins/` hides one in `/plugins/`, so the guides say not to install both ways.
+
 ## Risks / Trade-offs
 
 - [Litres ends the reader's session, and the user doesn't know why] → The reader shows the sign-in screen and the card offers **Sign in**, as today. The guides no longer explain it.

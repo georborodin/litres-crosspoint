@@ -49,6 +49,11 @@ Tasks 1.1 and 7.1 are the developer's. No task needs production, except that 7.1
   - "Signing out" says that the Litres account can't end the session, that removing the reader from the list of devices doesn't sign it out, that Litres support can end all of the account's sessions, and to sign out before handing the reader over;
   - "Removing" says to sign out on the card first and that removing the plugin doesn't sign the user out, and mentions neither the session's file nor the session on Litres, in either language;
   - neither guide nor `DETAILS.md` has the section, the 20 sessions or the year, in either language, and a guide with one of them put back fails.
+- [x] 3.3 Add "Installing by hand" to both guides (design §12), and name it in the repository's `README.md`. Say in "Publishing" in `docs/development.md` that every release needs the ZIP. Verify:
+  - with a test in `test/manifest.test.mjs`, and with `test/readme.test.mjs`;
+  - by following the guide in the simulator on CrossPoint 2.0.0 and 2.1.0 with the ZIP made by the documented command: through the web UI's File Manager, then signing in on the reader, opening the card, choosing a site and removing the plugin;
+  - by updating a copy of 0.14.0 in `/plugins/litres/` from Plugin Hub on both versions.
+  - Outcome on 2026-12-23: all of it worked on both versions. The files on the card equalled the ZIP's, the site was saved in `/plugins/litres/config.json`, and the Hub updated the copy to 1.0.0 in its folder, with no second one. The simulator's web server reads no multipart form without a file, which is what File Manager sends to create a folder, so the check sent those two requests urlencoded.
 
 ## 4. The simulator check
 
@@ -67,7 +72,7 @@ Tasks 1.1 and 7.1 are the developer's. No task needs production, except that 7.1
 ## 6. Integration
 
 - [x] 6.1 Run `npm test` offline, as "The release gate" in `docs/development.md` describes. Record the outcome here.
-  - Outcome on 2026-12-23: all 584 tests passed.
+  - Outcome on 2026-12-23: all 585 tests passed, 3.3's included.
 - [x] 6.2 Run `npm run simulator:check` three times in a row. Record the outcome here.
   - Outcome on 2026-12-23, on CrossPoint 2.1.0: 3 of 3 runs passed all fifteen steps, in about two and a half minutes each. They ran at the same time, five seconds apart, on ports 18180, 18190 and 18200.
 - [x] 6.3 Run `openspec validate localize-web-card --strict` and `npm run ci`. Record the outcome here.
@@ -78,7 +83,7 @@ Tasks 1.1 and 7.1 are the developer's. No task needs production, except that 7.1
     - WebKit, Safari's engine, in a window 375 px wide with its own languages: for Russian, then English, the card is in Russian and fits. For English, then Russian, it is in English.
     - For Kazakh, then Russian, WebKit gave the page `["kk"]` alone, so the card is in English. Safari lists only the first language, and the spec, the design (§1) and both guides now say so.
 - [x] 6.5 Check the package at 1.0.0 as 7.10 of `prepare-release` did: Plugin Hub's `build_entry`, installing it from the Hub in the simulator on CrossPoint 2.0.0 and 2.1.0, `markdown_details_to_html`, and `inspect_release_asset` on the ZIP. Record the outcome here.
-  - Outcome on 2026-12-23, at the commit that sets 1.0.0; only this change's own files under `openspec/` changed after it:
+  - Outcome on 2026-12-23, at the commit that sets 1.0.0; `build_entry` and the ZIP again after 3.3, which changed only the two guides in the package:
     - `build_entry` accepted the package as 1.0.0 with all seven files, and skipped a tag that differs from the manifest.
     - The simulated reader installed 1.0.0 from the Hub on CrossPoint 2.0.0 and 2.1.0, equal to the folder both times.
     - `markdown_details_to_html` left no Markdown in `DETAILS.md`. `inspect_release_asset` accepted the ZIP, made by the documented command, and its files equal the folder's.
