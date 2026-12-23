@@ -820,17 +820,18 @@ proxy settings like any other `curl` call.
 npm run simulator:check
 ```
 
-runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it
-starts. It presses the keys itself and drives the plugin's card in headless Chrome, which
-it opens on the Plugins page at `/plugins#litres-dev`, so the card shows its API address.
-It loads the page once, and a card that doesn't show the fake's address within 20 seconds
-fails the step. The check takes about two and a half minutes, and goes through sign-in on
-both sides, the three lists and Recent's second page, a download, the library on the card,
-with its covers, shelves and details, a send from it, and choosing a Litres site. It also
-opens CrossPoint's Library before the download, after it and after the send, to see that
-Library lists the books the plugin puts on the card. Its SD card starts with plugins on in
-the reader's settings and no site kept, and its fake has 150 generated books, so the
-card's "my books" spans two pages, and Recent on the reader nine:
+runs the simulator without a window (`SDL_VIDEODRIVER=dummy`) against a fake API it starts.
+It presses the keys itself and drives the plugin's card in headless Chrome, which it opens
+on the Plugins page at `/plugins#litres-dev`, so the card shows its API address. It loads
+the page once, and a card that doesn't show the fake's address within 20 seconds fails the
+step. The browser prefers English, whatever the computer's languages, but in one step,
+which opens the card in Russian. The check takes about two and a half minutes, and goes
+through sign-in on both sides, the three lists and Recent's second page, a download, the
+library on the card, with its covers, shelves and details, a send from it, and choosing a
+Litres site. It also opens CrossPoint's Library before the download, after it and after the
+send, to see that Library lists the books the plugin puts on the card. Its SD card starts
+with plugins on in the reader's settings and no site kept, and its fake has 150 generated
+books, so the card's "my books" spans two pages, and Recent on the reader nine:
 
 | Step | Passes when |
 |---|---|
@@ -843,6 +844,7 @@ card's "my books" spans two pages, and Recent on the reader nine:
 | reader after the web UI sign-out | opening the plugin requests a new code and no list. The check doesn't approve that code |
 | web UI sign-in | the card shows the code the fake issued, and once the check approves it, stores the new session. The check approves the card's code, the newest, not the one the reader left |
 | web UI library | Show my books requests "my books", Reading now and Finished at 100 per page with the session, follows every next page, and requests nothing from the archive. The card's count equals the fake's text books in "my books", a search for the last of them finds it, and a search for the most recently archived book matches nothing. The book from "reader download" is marked as on the reader, the four kinds the card can't send offer no Send, no file link is requested, and the SD card holds no page file afterwards. Each row shown has its cover from the fake, loaded, but for the book without one and the book whose cover the fake doesn't serve, which ends hidden. No cover request carries a `Session-Id` or a `Referer`. The four shelves, All, Reading now, Not started and Finished, each show the fake's count of their books, and sorting by Title puts the first title first. Details on a book the card can send requests the book and its files once each with the session and no file link, shows the size of the fake's EPUB, and leaves no details file |
+| web UI in Russian | in a browser that prefers Russian, the card says in Russian who is signed in and names its language for the browser. Loading the library counts the fake's text books with the right form of «книга», and the four shelves have their Russian names and the fake's counts |
 | web UI send | Send on a book that isn't on the reader requests one file link, with the session. The file request carries no `Session-Id`, the book's file in `fs_/Litres` holds the bytes the fake served, and its row is marked. There was no Library marker before the send, the firmware has created one after it, and Library's index doesn't list the book yet. Then Send on the book from "reader download" asks first, and Cancel requests no link |
 | Library after the send | opening Library rebuilds its index, which lists the sent book, and the marker is gone |
 | web UI site | choosing litres.pl on the card writes it into `config.json`, which keeps the fake's address, and into `/.crosspoint/litres-site.json`, keeps the session and sends nothing. Loading the library again then sends every request with `Client-Host: litres.pl`, and each row shown names its author as litres.pl does |
@@ -864,11 +866,12 @@ Each run saves the simulator's screenshots (BMP) and logs, and the card's screen
 (PNG), in a new folder under `checks/` in the cache, and prints its path. The screenshots
 include the lists, a list, its second page, the finished download, Library before the
 download, after it and after the send, and on the card the library, a search, the covers,
-the Reading now shelf, a book's details, a sent book, the question before sending a book
-again, litres.pl chosen, and the library for litres.pl. The run's SD card is the `sd`
-folder next to them, with the downloaded and the sent book in `sd/fs_/Litres`, the other
-book at its root, and Library's index in `sd/fs_/.crosspoint`. The check exits with status
-0 only when every step passes. Otherwise it names the first step that failed.
+the Reading now shelf, a book's details, the library in Russian, a sent book, the question
+before sending a book again, litres.pl chosen, and the library for litres.pl. The run's SD
+card is the `sd` folder next to them, with the downloaded and the sent book in
+`sd/fs_/Litres`, the other book at its root, and Library's index in `sd/fs_/.crosspoint`.
+The check exits with status 0 only when every step passes. Otherwise it names the first
+step that failed.
 
 - `--reader-only` runs the reader steps alone, without a browser: reader sign-in, reader
   lists, Library before downloads, reader download, Library after the download, and the

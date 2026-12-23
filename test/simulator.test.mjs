@@ -26,7 +26,7 @@ import {
   sampleFor,
   simulatorEnvironment,
 } from '../dev/simulator/lib.mjs';
-import { findChrome } from '../dev/simulator/browser.mjs';
+import { browserArguments, findChrome } from '../dev/simulator/browser.mjs';
 
 const tempDirs = [];
 after(() => {
@@ -202,6 +202,13 @@ test('steps run in order, and the first failure is named and stops the run', asy
   assert.equal(await runSteps([step('one'), step('two', true), step('three')], (l) => lines.push(l)), 1);
   assert.deepEqual(ran, ['one', 'two']);
   assert.equal(lines.at(-1), 'FAIL  two: it broke');
+});
+
+test('the browser\'s pages see English, or the languages a step gives', () => {
+  const languages = (args) => args.filter((arg) => arg.startsWith('--accept-lang='));
+  assert.deepEqual(languages(browserArguments('/tmp/profile')), ['--accept-lang=en-US,en']);
+  assert.deepEqual(languages(browserArguments('/tmp/profile', 'ru-RU,ru')), ['--accept-lang=ru-RU,ru']);
+  assert.ok(browserArguments('/tmp/profile').includes('--user-data-dir=/tmp/profile'));
 });
 
 test('the browser is $CHROME when set, or the first Chrome found in the usual places', () => {

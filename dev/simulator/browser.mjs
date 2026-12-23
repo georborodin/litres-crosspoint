@@ -33,13 +33,20 @@ async function devtoolsPort(profile, child) {
   throw new Error('Chrome did not start within 15 seconds');
 }
 
-// Starts headless Chrome with a throwaway profile and returns its one page.
-export async function launchBrowser(chrome) {
-  const profile = mkdtempSync(path.join(os.tmpdir(), 'litres-sim-chrome-'));
-  const child = spawn(chrome, [
-    '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+// Chrome's arguments, with the languages its pages see in
+// `navigator.languages`. Without them Chrome takes the computer's.
+export function browserArguments(profile, languages = 'en-US,en') {
+  return [
+    '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--accept-lang=' + languages,
     '--no-first-run', '--no-default-browser-check', '--window-size=900,1400', 'about:blank',
-  ], { stdio: 'ignore' });
+  ];
+}
+
+// Starts headless Chrome with a throwaway profile, in English or in the
+// languages given, such as 'ru-RU,ru', and returns its one page.
+export async function launchBrowser(chrome, languages) {
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'litres-sim-chrome-'));
+  const child = spawn(chrome, browserArguments(profile, languages), { stdio: 'ignore' });
   const close = async () => {
     child.kill();
     await new Promise((resolve) => (child.exitCode !== null ? resolve() : child.once('exit', resolve)));

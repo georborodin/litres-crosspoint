@@ -4,7 +4,8 @@
 // the card's library and of the Litres site: on the reader, and on the web UI
 // card in headless Chrome. In between it opens CrossPoint's Library, which must
 // list the books the plugin put on the card. Saves screenshots and the
-// simulator's logs, and exits 0 only when every step passes. See
+// simulator's logs, and exits 0 only when every step passes. The browser is in
+// English but for one step, in Russian. See
 // docs/development.md, "Running in the simulator".
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -298,7 +299,7 @@ async function openCard(page) {
     const text = (await page.text('litres-account')).replace(/\s+/g, ' ').trim();
     const address = await page.evaluate(`(document.getElementById('litres-api') || {}).value || ''`);
     shows = `#litres-account shows "${text}" and the API address is "${address}"`;
-    return text && !/Checking|Could not (check|read)/.test(text) && address === fake.baseUrl ? text : null;
+    return text && !/Checking|could not|Проверка|Не удалось|не найден/i.test(text) && address === fake.baseUrl ? text : null;
   };
   await page.goto(webUi + '/plugins#litres-dev');
   try {
@@ -461,7 +462,7 @@ const webSignOut = {
       await browser.page.click('litres-signout');
       const text = await browser.page.waitForText('litres-account', (t) => /Signed out/.test(t), 'the card to sign out', 20000);
       await browser.page.screenshot(path.join(out, '4-web-signed-out.png'));
-      check(!/may stay active/.test(text), 'the card could not end the session on the fake');
+      check(!/on this reader/.test(text), 'the card could not end the session on the fake');
       check(sent('/auth/logout').some((r) => r.headers['session-id'] === sid), 'the card did not send the session to sign-out');
       check(fake.sessions.lookup(sid) === null, 'the session still works on the fake');
       check(storedSession() === '', 'the session file still holds a session');
@@ -642,6 +643,38 @@ const webLibrary = {
   },
 };
 
+// The card once more, as a browser that prefers Russian shows it, served by the
+// simulated reader itself.
+const webRussian = {
+  name: 'web UI in Russian',
+  async run() {
+    check(storedSession(), 'no session is stored');
+    const sim = simulator('14-web-russian', TO_WEB_UI);
+    const browser = await launchBrowser(chrome, 'ru-RU,ru');
+    try {
+      const { page } = browser;
+      const account = await openCard(page);
+      const wanted = `Вы вошли как ${fake.state.user.profile.first_name}. Выйти`;
+      check(account === wanted, `the card says "${account}", not "${wanted}"`);
+      const language = await page.evaluate(`(document.getElementById('litres-account').closest('[lang]') || {}).lang`);
+      check(language === 'ru', `the card's language is ${language || 'not named'}, not ru`);
+      await page.click('litres-books-load');
+      const count = (await page.waitForText('litres-books-count', (t) => /^\d+ .*\.$/.test(t.trim()), 'the card to load the library', 120000)).trim();
+      await page.screenshot(path.join(out, '14-web-russian.png'));
+      const counts = shelfCounts();
+      const book = { one: 'книга', few: 'книги', many: 'книг' }[new Intl.PluralRules('ru').select(counts.all)];
+      check(count === `${counts.all} ${book}.`, `the card counts "${count}", not "${counts.all} ${book}."`);
+      const labels = await page.evaluate(`[...document.querySelectorAll('#litres-books-shelf option')].map((o) => o.textContent)`);
+      check(JSON.stringify(labels) === JSON.stringify([`Все (${counts.all})`, `Читаю сейчас (${counts.reading})`,
+        `Не начатые (${counts.unread})`, `Прочитанные (${counts.finished})`]),
+      `the shelves are ${labels.join(', ')}, not their Russian names with the fake's counts`);
+    } finally {
+      await browser.close();
+      await sim.stop();
+    }
+  },
+};
+
 const webSend = {
   name: 'web UI send',
   async run() {
@@ -802,7 +835,7 @@ console.log(`Screenshots and simulator logs: ${out}`);
 const status = await runSteps(values['reader-only']
   ? [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, readerSignedIn, pluginIdentity]
   : [readerSignIn, readerLists, libraryBefore, readerDownload, libraryAfterDownload, webSignOut, readerSignedOut, webSignIn,
-    webLibrary, webSend, libraryAfterSend, webSite, readerSignedIn, pluginIdentity]);
+    webLibrary, webRussian, webSend, libraryAfterSend, webSite, readerSignedIn, pluginIdentity]);
 await fake.close();
 console.log(status === 0 ? 'Every step passed.' : 'The check failed; see the screenshots and logs above.');
 process.exit(status);
