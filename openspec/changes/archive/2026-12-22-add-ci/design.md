@@ -2,7 +2,7 @@
 
 ## Context
 
-- The tooling needs no packages, and uses nothing newer than Node 22. `npm test` runs offline: the fake runs in-process, and the harness refuses hosts other than loopback. On `main` at `8a54be2` it has 460 tests. They take about 5 seconds on the developer's machine; on 2026-12-22, with four agents building and testing on the same machine, some runs took several minutes.
+- The tooling needs no packages, and uses nothing newer than Node 22. `npm test` runs offline: the fake runs in-process, and the harness refuses hosts other than loopback. On `main` at `fab8d3e` it has 460 tests. They take about 5 seconds on the developer's machine; on 2026-12-22, with four agents building and testing on the same machine, some runs took several minutes.
 - The tests run on the developer's Mac with Node 26. Linux and Node 22 are untested, but there are reasons to expect them to work:
   - A scan for language and library features newer than Node 22 found none.
   - Tests that depend on the host OS pass it in explicitly (`sampleFor`, `findChrome`).

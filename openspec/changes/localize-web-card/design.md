@@ -2,7 +2,7 @@
 
 ## Context
 
-What the card is today, on `main` at `d7f1f3c`:
+What the card is today, on `main` at `ec22a72`:
 
 - `litres.crosspoint-plugin/plugin.js` holds 103 texts, listed at the end. Some are written whole, and others are joined from pieces, such as `'Sending failed: ' + why`. They are in the constants at the top (`MAY_STAY_ACTIVE`, `SHELVES`, `SORTS`), in functions outside the card (`cantSend()`, `sizeText()`, `countText()`, `progressText()`, `toBook()`), and in the card's own markup.
 - The file has only ASCII characters so far.
@@ -180,7 +180,7 @@ On 2026-12-23 the developer asked for a guide to installing the plugin without P
 
 ## The card's text
 
-Every text of the card in 0.14.0, with its proposed Russian version. Four differ from 0.14.0 in English, all shortened by §10: `sessionUnreadable`, `signInNotSaved`, `signOutNotSaved` and `signedOutHere`. A script compared the English column with the string literals of `plugin.js` at `d7f1f3c` in both directions. The only differences were the texts that the code joins from pieces, which are whole here. If the English text changes before this is built, `plugin.js` is right and this table follows. The spaces before «%», «КБ» and «МБ» are no-break spaces.
+Every text of the card in 0.14.0, with its proposed Russian version. Four differ from 0.14.0 in English, all shortened by §10: `sessionUnreadable`, `signInNotSaved`, `signOutNotSaved` and `signedOutHere`. A script compared the English column with the string literals of `plugin.js` at `ec22a72` in both directions. The only differences were the texts that the code joins from pieces, which are whole here. If the English text changes before this is built, `plugin.js` is right and this table follows. The spaces before «%», «КБ» and «МБ» are no-break spaces.
 
 **Account**
 

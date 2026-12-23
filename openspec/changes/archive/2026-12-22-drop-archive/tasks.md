@@ -78,7 +78,7 @@ Three tasks talk to production. 7.3, and 7.6 after the rebase, run the default c
 - [x] 7.4 Run `openspec validate --specs --strict` after the sync of the main specs, and record the outcome here.
   - Outcome on 2026-12-22: all 8 main specs passed, and `openspec validate drop-archive --strict` passed before the change moved to the archive.
 - [x] 7.6 Rebase onto `main` once `rename-to-litres-crosspoint` (#33) and `move-to-crosspoint-2-1` (#34) have merged, take 0.12.0, and run the checks of 7.1 to 7.4 again at the new pins, with the two plugin copies of 6.1. Record the outcome here.
-  - Outcome on 2026-12-22, rebased onto `main` at `8a54be2`, with the plugin at 0.11.0 there:
+  - Outcome on 2026-12-22, rebased onto `main` at `fab8d3e`, with the plugin at 0.11.0 there:
     - Conflicts: `litres/device.json`, where the three lists keep #34's literal `limit=17` and only the Archive entry goes, 131 bytes, leaving 1,979; and "The scripted check" in `docs/development.md`, which keeps #34's text on the Plugins page with three lists. The bump to 0.11.0 became one to 0.12.0. Everything else, `dev/simulator/check.mjs` and the README's 2.0.0 and Plugins sections included, merged as it was. The main specs hold both changes: `simulator-check` has #34's requirements and this change's three lists, and `contract-check` the new session file's path and the three lists.
     - `npm test`: all 464 tests passed in about 5 s offline, with `NODE_USE_ENV_PROXY=1`, every proxy set to `127.0.0.1:9`, and `NO_PROXY` covering `127.0.0.1` and `localhost` only.
     - `openspec validate --specs --strict`: all 9 main specs passed, `supported-firmware` among them.

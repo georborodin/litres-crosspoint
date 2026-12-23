@@ -2,7 +2,7 @@
 
 ## Context
 
-`git grep -n 'litres-sd-plugin\|litres-sd-plugins' -- ':!openspec/changes/archive'` on `main`, at `db95930` and again at `bc086df` after `exclude-pdf-books`, finds the old name in these places:
+`git grep -n 'litres-sd-plugin\|litres-sd-plugins' -- ':!openspec/changes/archive'` on `main`, at `3710206` and again at `044f19e` after `exclude-pdf-books`, finds the old name in these places:
 
 - `package.json`'s `name`, and the root `README.md`'s title.
 - `USER_AGENT` in `dev/contract-check/run.mjs`, `litres-sd-plugin contract-check`, which every request of the contract check carries, to production and to the fake.

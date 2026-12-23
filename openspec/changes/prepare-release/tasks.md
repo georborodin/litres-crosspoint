@@ -97,7 +97,7 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
     - Run 1 failed "web UI library" ("not marked as on the reader"). The card's `GET /api/files?path=%2FLitres` was answered with a listing of `/`.
     - Run 2 failed "web UI sign-out". The card's session write reached the firmware as `Rejected plugin file write: plugin='' path=''`.
     - Run 3 failed "web UI library" again, the same way as run 1.
-  - For comparison, a clean `main` worktree (`d30d908`) on the same build passed two of three runs. Its failure, in "web UI send", was the same lost query: `/api/files?path=%2FLitres` listed `/`. No failure involved the client id or anything else this change touches.
+  - For comparison, a clean `main` worktree (`6817574`) on the same build passed two of three runs. Its failure, in "web UI send", was the same lost query: `/api/files?path=%2FLitres` listed `/`. No failure involved the client id or anything else this change touches.
 - [x] 5.3 The developer runs `NODE_USE_ENV_PROXY=1 npm run contract-check -- --sign-in` against production and approves on their phone. Then they run it once with `--site` for each of the six sites, with the session file. Every request must match each time. Record the verdicts here without values, including `refresh_token`'s type in `oauth.token`. If it is `string`, ask Litres to turn refresh off for `1334724024` (design, Risks).
   - First `--sign-in` run, 2026-10-22: the sign-in worked on production with `1334724024`. `oauth.token.pending`, `oauth.token`, `auth.logout` and `users.me.ended-session` matched, and production's ended session carried `error.code`, for information. 22 requests matched, 5 weren't compared, and 1 failed.
     - Not compared: production's lists were all empty for the approving account, so nothing was compared below them, and there was no book to resolve.
@@ -130,7 +130,7 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
 
 ## 6. Rebase onto 0.13.0
 
-- [x] 6.1 Rebase `feat/prepare-release` onto `main` at `101b26a`, keeping both sides of each conflict. `--sign-in` goes through the contract check's `call()`, so its requests carry `App-Id` and `Device-Type`, and `plugin-identity`'s tests use the plugin's client. Verify with `npm test`.
+- [x] 6.1 Rebase `feat/prepare-release` onto `main` at `8111674`, keeping both sides of each conflict. `--sign-in` goes through the contract check's `call()`, so its requests carry `App-Id` and `Device-Type`, and `plugin-identity`'s tests use the plugin's client. Verify with `npm test`.
   - Outcome on 2026-12-22: 553 tests passed.
 - [x] 6.2 Correct what `main` made untrue since October (design, "Since October"):
   - the repository's name in `catalog.json`, `litres/README.md`, `docs/development.md`, their tests and this change;
@@ -178,12 +178,12 @@ Group 1 swaps in the registered client and can ship on its own. Groups 1 to 5 we
 - [x] 7.9 Follow the rest of the Hub's publishing guide (design §5): `DETAILS.md` in English and Russian, `compatibility` without a firmware, all seven files in `files`, and in "Releasing" the ZIP and a check by touch. Verify with tests in `test/package.test.mjs` that `DETAILS.md` keeps to the Hub's size and Markdown, and that `compatibility` is as design §5 gives it.
   - Outcome on 2026-12-22: 560 tests passed.
 - [x] 7.10 Check the finished package as in 7.5 again, on CrossPoint 2.0.0 and 2.1.0. Check `DETAILS.md` with the Hub's `markdown_details_to_html`, and the ZIP, made by the documented command, with its `inspect_release_asset`. Record the outcomes here.
-  - Outcome on 2026-12-22, at `bd0c92c`:
+  - Outcome on 2026-12-22, at `76af442`:
     - `build_entry` accepted the package with all seven files, and the simulated reader installed it from the Hub on 2.0.0 and 2.1.0, equal to the folder both times.
     - `inspect_release_asset` accepted the ZIP, whose seven files equal the commit's.
     - `markdown_details_to_html` left no Markdown in `DETAILS.md`.
 - [x] 7.11 Run the parts of the release gate that need neither production nor a real reader again: `npm test` offline, `npm run ci`, and `npm run simulator:check` three times. Record the outcomes here.
-  - Outcome on 2026-12-22, at `bd0c92c`; only this file changed after it:
+  - Outcome on 2026-12-22, at `76af442`; only this file changed after it:
     - `npm test` offline, with the command in "Releasing": all 560 tests passed.
     - `npm run ci` passed its three checks with OpenSpec 1.14.1, and so did the workflow on pull request #37.
     - `npm run simulator:check`, on CrossPoint 2.1.0: 3 of 3 runs passed all fourteen steps. They ran at the same time, five seconds apart, on ports 18180, 18190 and 18200.
