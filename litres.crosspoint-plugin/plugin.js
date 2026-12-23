@@ -5,7 +5,8 @@
 // the plugin is device.json. Both sides read the settings from config.json in
 // the plugin folder and the session from /.crosspoint/litres-session.json, so
 // signing in or out on either side applies to both, and so does the site
-// chosen on the card.
+// chosen on the card. The card is in Russian or English, as the browser
+// prefers.
 (() => {
   'use strict';
 
@@ -36,10 +37,286 @@
   // keeps a copy (dev/contract-check/registry.mjs). Tests hold both to this one.
   const IDENTITY = { 'App-Id': '196', 'Device-Type': 'CROSSPOINT' };
   const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
-  // Said when sign-out can't reach Litres. The Litres account can't end the
-  // session; Litres ends it a year after the card last renewed it, or support
-  // can end all of the account's sessions.
-  const MAY_STAY_ACTIVE = 'The session may stay active on Litres for up to a year. Litres support can end it sooner.';
+
+  // Every text of the card, in English and in Russian, under the same keys.
+  // Each is a whole sentence or label, since word order and case differ, with
+  // its values in braces. A count has a form for each category that
+  // Intl.PluralRules gives the language. No text holds markup, or a character
+  // that HTML needs escaped but the apostrophe. The card's tests hold the two
+  // languages together: see docs/development.md, "The card's text".
+  const STRINGS = {
+    en: {
+      // Account
+      notSignedIn: 'Not signed in to Litres.',
+      signIn: 'Sign in',
+      startAgain: 'Start again',
+      signedInAs: 'Signed in as {name}.',
+      signedInUnnamed: 'Signed in as your Litres account.',
+      signOut: 'Sign out',
+      tryAgain: 'Try again',
+      cancel: 'Cancel',
+      checkingSession: 'Checking your Litres session...',
+      checkUnreachable: 'Could not check your Litres session: Litres could not be reached.',
+      checkHttp: 'Could not check your Litres session: Litres answered with HTTP {status}.',
+      sessionUnreadable: 'Your Litres session could not be found.',
+      settingsUnreadable: 'Could not read the plugin\'s settings from the SD card.',
+      noAddress: 'The plugin\'s settings hold no valid API address. Press Restore default below to use Litres\' own.',
+      noAddressDev: 'The plugin\'s settings hold no valid API address. Save one below, or press Restore default to ' +
+        'use Litres\' own.',
+      wentWrong: 'Something went wrong: {error}',
+      // Sign-in
+      askingCode: 'Asking Litres for a sign-in code...',
+      approveLink: 'Open {link} on a device where you are signed in to Litres, and approve the code {code}.',
+      approveNoLink: 'Go to Litres on a device where you are signed in to Litres, and approve the code {code}.',
+      signsInByItself: 'This card signs in by itself once you approve.',
+      signInUnreachable: 'Sign-in failed: Litres could not be reached.',
+      signInRefused: 'Sign-in failed: Litres refused the request (HTTP {status}).',
+      signInHttp: 'Sign-in failed: Litres answered with HTTP {status}.',
+      signInNoSession: 'Sign-in failed: Litres sent no session.',
+      signInNotSaved: 'Signed in, but the session could not be saved.',
+      codeExpired: 'The code expired before it was approved.',
+      signInDenied: 'Sign-in was denied on Litres.',
+      codeRefused: 'Litres no longer accepts this code.',
+      // Sign-out
+      signingOut: 'Signing out...',
+      signOutNotSaved: 'Sign-out failed: the session could not be removed.',
+      signedOut: 'Signed out.',
+      signedOutHere: 'Signed out on this reader.',
+      // Litres site and API address
+      siteHeading: 'Litres site',
+      siteHelp: 'The Litres site you use. It decides the catalog and the language of authors\' names, on this page ' +
+        'and on the reader, and so the names of the books you download. Choose it before you download.',
+      siteNotSaved: 'Could not save your Litres site: {error}',
+      siteNotInSettings: 'Could not save {site} in the plugin\'s settings: {error}. This page tries again the next ' +
+        'time it opens.',
+      siteChanged: 'Books already on the reader keep the names they got on {site}, so this page won\'t mark them ' +
+        'as on the reader, and sending one again makes a second copy and uses another download.',
+      siteRestored: 'Restored your Litres site, {site}, after a plugin update set it back to {old}.',
+      siteNotRestored: 'Could not restore your Litres site, {site}, after a plugin update set it back to {old}: ' +
+        '{error}',
+      apiHeading: 'API address',
+      apiHelp: 'Where the plugin sends its Litres requests, on this page and on the reader. Moving to or from a ' +
+        'test server signs you out.',
+      save: 'Save',
+      restoreDefault: 'Restore default',
+      testServer: 'This plugin is using a test server at {address}, not Litres.',
+      addressInvalid: 'Enter an absolute address that starts with http:// or https://.',
+      addressNotSaved: 'Could not save the address: {error}',
+      saved: 'Saved.',
+      savedSignIn: 'Saved. Sign in again to use the new address.',
+      // Library
+      yourBooks: 'Your books',
+      libraryOffer: 'Every text book in your Litres library but the archived ones, to search and to send to this ' +
+        'reader.',
+      showBooks: 'Show my books',
+      loadingBooks: 'Loading your books...',
+      loadingSoFar: 'Loading your books: {n} so far...',
+      loadingRead: 'Loading what you\'ve read...',
+      booksNotLoaded: 'Your books could not be loaded from Litres.',
+      noBooks: 'Your Litres library has no text books yet.',
+      refresh: 'Refresh',
+      sendCost: 'Each send uses one of the book\'s downloads on Litres.',
+      searchHint: 'Search by title or author',
+      shelf: 'Shelf:',
+      shelfAll: 'All',
+      shelfReading: 'Reading now',
+      shelfUnread: 'Not started',
+      shelfFinished: 'Finished',
+      sort: 'Sort:',
+      sortAcquired: 'Recently acquired',
+      sortRead: 'Recently read',
+      sortTitle: 'Title',
+      sortAuthor: 'Author',
+      showMore: 'Show more',
+      count: {
+        one: '{n} book.',
+        other: '{n} books.',
+      },
+      matches: {
+        one: '{found} of {n} book match.',
+        other: '{found} of {n} books match.',
+      },
+      noMatch: 'No book matches your search.',
+      emptyShelf: 'No books on this shelf.',
+      // Rows and sending
+      untitled: 'Untitled',
+      seriesBook: '{series}, book {n}',
+      finished: 'Finished',
+      percentRead: '{percent}% read',
+      onReader: 'On the reader.',
+      notEpub: 'Not available as EPUB',
+      drmProtected: 'DRM-protected',
+      noFile: 'No file yet',
+      notYours: 'Not your own book',
+      send: 'Send',
+      sendAgainCost: 'Already on the reader. Sending it again uses another download.',
+      sendAgain: 'Send again',
+      waiting: 'Waiting to send...',
+      sending: 'Sending to the reader...',
+      sendUnreachable: 'Sending failed: Litres could not be reached.',
+      sendUsedUp: 'Sending failed: the book\'s downloads on Litres are used up.',
+      sendRefused: 'Sending failed: Litres refused the download (HTTP {status}).',
+      sendNoLink: 'Sending failed: Litres sent no link to the file.',
+      sendNotSaved: 'Sending failed: the file could not be saved. A copy already on the reader stays as it was.',
+      // Details
+      details: 'Details',
+      hideDetails: 'Hide details',
+      loadingDetails: 'Loading details...',
+      detailsNotLoaded: 'Couldn\'t load the details from Litres.',
+      genres: 'Genres: {genres}',
+      written: 'Written: {year}',
+      epubFile: 'EPUB file: {size}',
+      noEpubFile: 'No EPUB file',
+      kilobytes: '{size} KB',
+      megabytes: '{size} MB',
+    },
+    ru: {
+      // Account
+      notSignedIn: 'Вход на Литрес не выполнен.',
+      signIn: 'Войти',
+      startAgain: 'Начать снова',
+      signedInAs: 'Вы вошли как {name}.',
+      signedInUnnamed: 'Вы вошли в аккаунт Литрес.',
+      signOut: 'Выйти',
+      tryAgain: 'Повторить',
+      cancel: 'Отмена',
+      checkingSession: 'Проверка сеанса Литрес...',
+      checkUnreachable: 'Не удалось проверить сеанс Литрес: нет связи с сервером.',
+      checkHttp: 'Не удалось проверить сеанс Литрес: сервер ответил кодом HTTP {status}.',
+      sessionUnreadable: 'Сеанс Литрес не найден.',
+      settingsUnreadable: 'Не удалось прочитать настройки плагина с карты памяти.',
+      noAddress: 'В настройках плагина нет правильного адреса API. Чтобы вернуть адрес Литрес, нажмите «Вернуть ' +
+        'стандартный» ниже.',
+      noAddressDev: 'В настройках плагина нет правильного адреса API. Сохраните адрес ниже или нажмите «Вернуть ' +
+        'стандартный», чтобы вернуть адрес Литрес.',
+      wentWrong: 'Что-то пошло не так: {error}',
+      // Sign-in
+      askingCode: 'Запрос кода для входа...',
+      approveLink: 'Откройте {link} на устройстве, где вы авторизованы на Литрес, и подтвердите код {code}.',
+      approveNoLink: 'Откройте Литрес на устройстве, где вы авторизованы, и подтвердите код {code}.',
+      signsInByItself: 'После подтверждения карточка сама выполнит вход.',
+      signInUnreachable: 'Не удалось войти: нет связи с Литрес.',
+      signInRefused: 'Не удалось войти: Литрес отклонил запрос (HTTP {status}).',
+      signInHttp: 'Не удалось войти: Литрес ответил кодом HTTP {status}.',
+      signInNoSession: 'Не удалось войти: Литрес не передал данные сеанса.',
+      signInNotSaved: 'Вход выполнен, но сохранить сеанс не удалось.',
+      codeExpired: 'Срок действия кода истёк до подтверждения.',
+      signInDenied: 'Вход отклонён на Литрес.',
+      codeRefused: 'Литрес больше не принимает этот код.',
+      // Sign-out
+      signingOut: 'Выход из аккаунта...',
+      signOutNotSaved: 'Не удалось выйти: сеанс не удалён.',
+      signedOut: 'Вы вышли из аккаунта.',
+      signedOutHere: 'Вы вышли из аккаунта на этом ридере.',
+      // Litres site and API address
+      siteHeading: 'Сайт Литрес',
+      siteHelp: 'Сайт Литрес, которым вы пользуетесь. От него зависят каталог и язык, на котором пишутся имена ' +
+        'авторов, — на этой странице и на ридере, а значит, и имена файлов скачанных книг. Выберите сайт до того, ' +
+        'как начнёте скачивать книги.',
+      siteNotSaved: 'Не удалось сохранить сайт Литрес: {error}',
+      siteNotInSettings: 'Не удалось сохранить {site} в настройках плагина: {error}. Эта страница попробует ещё ' +
+        'раз, когда вы её снова откроете.',
+      siteChanged: 'Книги, которые уже есть на ридере, сохраняют имена, данные на {site}. Поэтому на этой странице ' +
+        'у них не будет пометки «На ридере», а при повторной отправке появится вторая копия и израсходуется ещё ' +
+        'одно скачивание.',
+      siteRestored: 'Ваш сайт Литрес, {site}, восстановлен: обновление плагина сбросило его на {old}.',
+      siteNotRestored: 'Обновление плагина сбросило сайт Литрес на {old}, и вернуть {site} не удалось: {error}',
+      apiHeading: 'Адрес API',
+      apiHelp: 'Адрес, на который плагин отправляет запросы к Литрес с этой страницы и с ридера. При переходе на ' +
+        'тестовый сервер или обратно вы выйдете из аккаунта.',
+      save: 'Сохранить',
+      restoreDefault: 'Вернуть стандартный',
+      testServer: 'Плагин работает не с Литрес, а с тестовым сервером: {address}.',
+      addressInvalid: 'Введите полный адрес, который начинается с http:// или https://.',
+      addressNotSaved: 'Не удалось сохранить адрес: {error}',
+      saved: 'Сохранено.',
+      savedSignIn: 'Сохранено. Чтобы работать с новым адресом, войдите снова.',
+      // Library
+      yourBooks: 'Ваши книги',
+      libraryOffer: 'Здесь все текстовые книги вашей библиотеки на Литрес, кроме архивных. Книги можно искать и ' +
+        'отправлять на этот ридер.',
+      showBooks: 'Показать мои книги',
+      loadingBooks: 'Загрузка книг...',
+      loadingSoFar: 'Загрузка книг: уже {n}...',
+      loadingRead: 'Загрузка прогресса чтения...',
+      booksNotLoaded: 'Не удалось загрузить книги с Литрес.',
+      noBooks: 'В вашей библиотеке на Литрес пока нет текстовых книг.',
+      refresh: 'Обновить',
+      sendCost: 'Каждая отправка расходует одно из скачиваний книги на Литрес.',
+      searchHint: 'Поиск по названию или автору',
+      shelf: 'Полка:',
+      shelfAll: 'Все',
+      shelfReading: 'Читаю сейчас',
+      shelfUnread: 'Не начатые',
+      shelfFinished: 'Прочитанные',
+      sort: 'Сортировка:',
+      sortAcquired: 'Недавно полученные',
+      sortRead: 'Недавно читали',
+      sortTitle: 'Название',
+      sortAuthor: 'Автор',
+      showMore: 'Показать ещё',
+      count: {
+        one: '{n} книга.',
+        few: '{n} книги.',
+        many: '{n} книг.',
+        other: '{n} книги.',
+      },
+      matches: {
+        one: 'Найдено: {found} из {n} книги.',
+        few: 'Найдено: {found} из {n} книг.',
+        many: 'Найдено: {found} из {n} книг.',
+        other: 'Найдено: {found} из {n} книги.',
+      },
+      noMatch: 'Ничего не найдено.',
+      emptyShelf: 'На этой полке нет книг.',
+      // Rows and sending
+      untitled: 'Без названия',
+      seriesBook: '{series}, книга {n}',
+      finished: 'Прочитана',
+      percentRead: 'Прочитано {percent}\u00a0%',
+      onReader: 'На ридере.',
+      notEpub: 'Недоступна в EPUB',
+      drmProtected: 'Защищена DRM',
+      noFile: 'Файла пока нет',
+      notYours: 'Не ваша книга',
+      send: 'Отправить',
+      sendAgainCost: 'Уже на ридере. Повторная отправка израсходует ещё одно скачивание.',
+      sendAgain: 'Отправить снова',
+      waiting: 'Ожидает отправки...',
+      sending: 'Отправка на ридер...',
+      sendUnreachable: 'Не удалось отправить: нет связи с Литрес.',
+      sendUsedUp: 'Не удалось отправить: скачивания этой книги на Литрес закончились.',
+      sendRefused: 'Не удалось отправить: Литрес отказал в загрузке (HTTP {status}).',
+      sendNoLink: 'Не удалось отправить: Литрес не передал ссылку на файл.',
+      sendNotSaved: 'Не удалось отправить: файл не сохранён. Если на ридере уже есть копия, она не изменилась.',
+      // Details
+      details: 'Подробнее',
+      hideDetails: 'Скрыть',
+      loadingDetails: 'Загрузка сведений...',
+      detailsNotLoaded: 'Не удалось загрузить сведения с Литрес.',
+      genres: 'Жанры: {genres}',
+      written: 'Год написания: {year}',
+      epubFile: 'Файл EPUB: {size}',
+      noEpubFile: 'Файла EPUB нет',
+      kilobytes: '{size}\u00a0КБ',
+      megabytes: '{size}\u00a0МБ',
+    },
+  };
+
+  // The first of the browser's preferred languages that the card speaks, or
+  // English. Safari lists only the user's first one.
+  const LANGUAGE = (navigator.languages || []).map((tag) => String(tag).toLowerCase().split('-')[0])
+    .find((language) => Object.keys(STRINGS).includes(language)) || 'en';
+  const PLURALS = new Intl.PluralRules(LANGUAGE);
+
+  // A text in the card's language, with its values put in. All go in at once,
+  // so a brace or a dollar sign in a book's title stays as it is. Where the
+  // text goes into HTML, the caller escapes the values.
+  function t(key, values = {}) {
+    const entry = STRINGS[LANGUAGE][key];
+    const text = typeof entry === 'string' ? entry : entry[PLURALS.select(values.n)];
+    return text.replace(/\{(\w+)\}/g, (_, name) => values[name]);
+  }
 
   // The library: Litres' "my books", which leaves out the books the user
   // moved to the archive. 100 is the largest page Litres serves; a list stops
@@ -253,10 +530,13 @@
     return file && typeof file.size === 'number' && file.size > 0 ? file.size : null;
   }
 
-  // A file's size: in KB below 1 MB, and in MB with one decimal from there.
+  // A file's size: in KB below 1 MB, and in MB with one decimal from there,
+  // after a comma in Russian.
   function sizeText(bytes) {
     const MB = 1024 * 1024;
-    return bytes < MB ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / MB).toFixed(1) + ' MB';
+    if (bytes < MB) return t('kilobytes', { size: Math.max(1, Math.round(bytes / 1024)) });
+    const size = (bytes / MB).toFixed(1);
+    return t('megabytes', { size: LANGUAGE === 'ru' ? size.replace('.', ',') : size });
   }
 
   // --- Books -------------------------------------------------------------------
@@ -290,10 +570,10 @@
   // Why the card can't send a book, or '' when it can. The first check that
   // fails gives the reason.
   function cantSend(item) {
-    if (!EPUB_TYPES.includes(item.art_type)) return 'Not available as EPUB';
-    if (item.is_drm === true) return 'DRM-protected';
-    if (!hasFile(item)) return 'No file yet';
-    if (item.my_art_status !== 1) return 'Not your own book';
+    if (!EPUB_TYPES.includes(item.art_type)) return t('notEpub');
+    if (item.is_drm === true) return t('drmProtected');
+    if (!hasFile(item)) return t('noFile');
+    if (item.my_art_status !== 1) return t('notYours');
     return '';
   }
 
@@ -309,7 +589,7 @@
     const person = Array.isArray(item.persons) ? item.persons[0] : null;
     const entry = Array.isArray(item.series) ? item.series[0] : null;
     const name = entry && typeof entry.name === 'string' ? entry.name.trim() : '';
-    const order = entry && Number.isInteger(entry.art_order) && entry.art_order > 0 ? ', book ' + entry.art_order : '';
+    const order = entry && Number.isInteger(entry.art_order) && entry.art_order > 0 ? entry.art_order : 0;
     const author = person && typeof person.full_name === 'string' ? person.full_name : '';
     const title = typeof item.title === 'string' ? item.title : '';
     const fileId = hasFile(item) ? String(item.release_file_id) : '';
@@ -321,7 +601,7 @@
       reason: cantSend(item),
       file: bookFile({ id: fileId, title, author }),
       cover: coverAddress(item.cover_url, api),
-      series: name ? name + order : '',
+      series: name && order ? t('seriesBook', { series: name, n: order }) : name,
       percent: typeof item.read_percent === 'number' && Number.isFinite(item.read_percent) ? item.read_percent : 0,
       year: typeof item.date_written_at === 'string' && /^\d{4}/.test(item.date_written_at) ? item.date_written_at.slice(0, 4) : '',
       artType: item.art_type,
@@ -348,23 +628,22 @@
     }
   }
 
-  const countText = (n) => n + (n === 1 ? ' book' : ' books');
-
-  // The shelves the card offers, All first. Every book is on All and on one
-  // of the others.
+  // The shelves the card offers, All first, each with the key of its name.
+  // Every book is on All and on one of the others.
   const SHELVES = [
-    ['all', 'All'],
-    ['reading', 'Reading now'],
-    ['unread', 'Not started'],
-    ['finished', 'Finished'],
+    ['all', 'shelfAll'],
+    ['reading', 'shelfReading'],
+    ['unread', 'shelfUnread'],
+    ['finished', 'shelfFinished'],
   ];
 
-  // The sort orders the card offers, Recently acquired first.
+  // The sort orders the card offers, Recently acquired first, each with the
+  // key of its name.
   const SORTS = [
-    ['acquired', 'Recently acquired'],
-    ['read', 'Recently read'],
-    ['title', 'Title'],
-    ['author', 'Author'],
+    ['acquired', 'sortAcquired'],
+    ['read', 'sortRead'],
+    ['title', 'sortTitle'],
+    ['author', 'sortAuthor'],
   ];
 
   // The library in each sort order, worked out once per load:
@@ -402,11 +681,11 @@
     return book.readingRank >= 0 ? 'reading' : 'unread';
   }
 
-  // How far the user has read a book: "Finished" for one in Litres' Finished
+  // How far the user has read a book: finished for one in Litres' Finished
   // list, a whole percent from 1 to 99 for any other they have started, or ''.
   function progressText(book) {
-    if (book.finishedRank >= 0) return 'Finished';
-    return book.percent > 0 ? Math.min(99, Math.max(1, Math.floor(book.percent))) + '% read' : '';
+    if (book.finishedRank >= 0) return t('finished');
+    return book.percent > 0 ? t('percentRead', { percent: Math.min(99, Math.max(1, Math.floor(book.percent))) }) : '';
   }
 
   CrossPoint.registerPlugin(async (container, api) => {
@@ -439,14 +718,15 @@
     let sort = 'acquired';
     let shown = SHOWN;
 
+    // CrossPoint's page names no language, so the Russian card names its own.
+    if (LANGUAGE !== 'en') container.lang = LANGUAGE;
     const siteOptions = SITES.map(([host, label]) => '<option value="' + host + '">' + label + '</option>').join('');
     container.innerHTML = [
       '<h2>Litres</h2>',
       '<div id="litres-account"></div>',
       '<div id="litres-library"></div>',
-      '<h3>Litres site</h3>',
-      '<p>The Litres site you use. It decides the catalog and the language of authors\' names, on this page and ' +
-        'on the reader, and so the names of the books you download. Choose it before you download.</p>',
+      '<h3>' + t('siteHeading') + '</h3>',
+      '<p>' + t('siteHelp') + '</p>',
       '<p><select id="litres-site">' + siteOptions + '</select></p>',
       '<p id="litres-site-msg"></p>',
       '<div id="litres-address"></div>',
@@ -534,49 +814,48 @@
 
     function showSignedOut(message, button) {
       showAccountHtml((message ? '<p>' + escapeHtml(message) + '</p>' : '') +
-        '<p>Not signed in to Litres.</p>' +
-        '<p><button id="litres-signin">' + escapeHtml(button || 'Sign in') + '</button></p>');
+        '<p>' + t('notSignedIn') + '</p>' +
+        '<p><button id="litres-signin">' + escapeHtml(button || t('signIn')) + '</button></p>');
       el('litres-signin').onclick = signIn;
     }
 
     function showSignedIn(sid, name) {
-      showAccountHtml('<p>Signed in as <strong>' + escapeHtml(name) + '</strong>.</p>' +
-        '<p><button id="litres-signout">Sign out</button></p>');
+      showAccountHtml('<p>' +
+        (name ? t('signedInAs', { name: '<strong>' + escapeHtml(name) + '</strong>' }) : t('signedInUnnamed')) + '</p>' +
+        '<p><button id="litres-signout">' + t('signOut') + '</button></p>');
       el('litres-signout').onclick = () => signOut(sid);
       offerLibrary(sid);
     }
 
     // The SD card couldn't be read: nothing goes to Litres until it can.
     function showCantRead(message, retry) {
-      showAccountHtml('<p>' + escapeHtml(message) + '</p><p><button id="litres-retry">Try again</button></p>');
+      showAccountHtml('<p>' + escapeHtml(message) + '</p><p><button id="litres-retry">' + t('tryAgain') + '</button></p>');
       el('litres-retry').onclick = retry;
     }
 
     // The settings name no address: nothing goes to any server until one is
     // saved. Only the editor, under DEV_HASH, saves one.
     function showNoAddress() {
-      showAccountHtml('<p>The plugin\'s settings hold no valid API address. ' + (location.hash === DEV_HASH
-        ? 'Save one below, or press Restore default to use Litres\' own.</p>'
-        : 'Press Restore default below to use Litres\' own.</p>'));
+      showAccountHtml('<p>' + (location.hash === DEV_HASH ? t('noAddressDev') : t('noAddress')) + '</p>');
     }
 
     // Signed in as far as the SD card knows, but Litres couldn't confirm it.
-    function showUnchecked(sid, reason) {
-      showAccountHtml('<p>Could not check your Litres session: ' + escapeHtml(reason) + '</p>' +
-        '<p><button id="litres-retry">Try again</button> <button id="litres-signout">Sign out</button></p>');
+    function showUnchecked(sid, message) {
+      showAccountHtml('<p>' + escapeHtml(message) + '</p>' +
+        '<p><button id="litres-retry">' + t('tryAgain') + '</button> ' +
+        '<button id="litres-signout">' + t('signOut') + '</button></p>');
       el('litres-retry').onclick = showAccount;
       el('litres-signout').onclick = () => signOut(sid);
     }
 
     function showCode(userCode, link) {
+      const code = '<strong id="litres-code">' + escapeHtml(userCode) + '</strong>';
+      const page = '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">' + escapeHtml(link) + '</a>';
       // Only an http(s) link becomes clickable.
-      const page = /^https?:\/\//i.test(link)
-        ? 'Open <a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">' + escapeHtml(link) + '</a>'
-        : 'Go to Litres';
-      showAccountHtml('<p>' + page + ' on a device where you are signed in to Litres, and approve the code ' +
-        '<strong id="litres-code">' + escapeHtml(userCode) + '</strong>.</p>' +
-        '<p>This card signs in by itself once you approve.</p>' +
-        '<p><button id="litres-cancel">Cancel</button></p>');
+      showAccountHtml('<p>' +
+        (/^https?:\/\//i.test(link) ? t('approveLink', { link: page, code }) : t('approveNoLink', { code })) + '</p>' +
+        '<p>' + t('signsInByItself') + '</p>' +
+        '<p><button id="litres-cancel">' + t('cancel') + '</button></p>');
       el('litres-cancel').onclick = () => {
         attempt++;
         showSignedOut();
@@ -586,38 +865,38 @@
     async function showAccount() {
       attempt++;
       const sid = await readSid();
-      if (sid === null) return showCantRead('Could not read your Litres session from the SD card.', showAccount);
+      if (sid === null) return showCantRead(t('sessionUnreadable'), showAccount);
       if (!sid) return showSignedOut();
-      showAccountHtml('<p>Checking your Litres session...</p>');
+      showAccountHtml('<p>' + t('checkingSession') + '</p>');
       let res;
       try {
         res = await api.relay('GET', settings.api + '/users/me', litresHeaders({ 'Session-Id': sid }), '');
       } catch (e) {
-        return showUnchecked(sid, 'Litres could not be reached.');
+        return showUnchecked(sid, t('checkUnreachable'));
       }
       if (res.status === 401 || res.status === 403) return showSignedOut();
       const user = res.status === 200 ? dataOf(res) : null;
-      if (!user) return showUnchecked(sid, 'Litres answered with HTTP ' + res.status + '.');
+      if (!user) return showUnchecked(sid, t('checkHttp', { status: res.status }));
       const profile = user.profile || {};
-      showSignedIn(sid, profile.first_name || profile.nickname || user.login || 'your Litres account');
+      showSignedIn(sid, profile.first_name || profile.nickname || user.login || '');
     }
 
     // --- Sign-in ------------------------------------------------------------
 
     async function finishSignIn(token) {
       const sid = token && typeof token.sid === 'string' ? token.sid : '';
-      if (!sid) return showSignedOut('Sign-in failed: Litres sent no session.', 'Start again');
+      if (!sid) return showSignedOut(t('signInNoSession'), t('startAgain'));
       try {
         await writeJson(SESSION_FILE, { sid });
       } catch (e) {
-        return showSignedOut('Signed in, but the session could not be saved to the SD card.', 'Start again');
+        return showSignedOut(t('signInNotSaved'), t('startAgain'));
       }
       return showAccount();
     }
 
     async function signIn() {
       const mine = ++attempt;
-      showAccountHtml('<p>Asking Litres for a sign-in code...</p>');
+      showAccountHtml('<p>' + t('askingCode') + '</p>');
       const clientId = encodeURIComponent(String(settings.client_id));
       let res;
       try {
@@ -626,10 +905,10 @@
         res = null;
       }
       if (mine !== attempt) return;
-      if (!res) return showSignedOut('Sign-in failed: Litres could not be reached.');
+      if (!res) return showSignedOut(t('signInUnreachable'));
       const code = res.status === 200 ? dataOf(res) : null;
       if (!code || !code.device_code || !code.user_code) {
-        return showSignedOut('Sign-in failed: Litres refused the request (HTTP ' + res.status + ').');
+        return showSignedOut(t('signInRefused', { status: res.status }));
       }
       showCode(String(code.user_code), String(code.verification_uri_complete || code.verification_uri || ''));
 
@@ -644,7 +923,7 @@
         await sleep(wait * 1000);
         // Cancelled, replaced by another sign-in, or the card left the page.
         if (mine !== attempt || container.isConnected === false) return;
-        if (Date.now() >= deadline) return showSignedOut('The code expired before it was approved.', 'Start again');
+        if (Date.now() >= deadline) return showSignedOut(t('codeExpired'), t('startAgain'));
         wait = interval + 1;
         let poll;
         try {
@@ -660,10 +939,10 @@
         }
         const type = errorType(poll);
         if (type === 'AuthorizationPendingError' || poll.status >= 500) continue;
-        if (type === 'AccessDeniedError') return showSignedOut('Sign-in was denied on Litres.');
-        if (type === 'ExpiredTokenError') return showSignedOut('The code expired before it was approved.', 'Start again');
-        if (type === 'InvalidAuthCodeError') return showSignedOut('Litres no longer accepts this code.', 'Start again');
-        return showSignedOut('Sign-in failed: Litres answered with HTTP ' + poll.status + '.', 'Start again');
+        if (type === 'AccessDeniedError') return showSignedOut(t('signInDenied'));
+        if (type === 'ExpiredTokenError') return showSignedOut(t('codeExpired'), t('startAgain'));
+        if (type === 'InvalidAuthCodeError') return showSignedOut(t('codeRefused'), t('startAgain'));
+        return showSignedOut(t('signInHttp', { status: poll.status }), t('startAgain'));
       }
     }
 
@@ -671,7 +950,7 @@
 
     async function signOut(sid) {
       attempt++;
-      showAccountHtml('<p>Signing out...</p>');
+      showAccountHtml('<p>' + t('signingOut') + '</p>');
       let ended = false;
       try {
         const res = await api.relay('POST', settings.api + '/auth/logout', litresHeaders({ 'Session-Id': sid }), '');
@@ -685,12 +964,13 @@
       try {
         await writeJson(SESSION_FILE, {});
       } catch (e) {
-        showAccountHtml('<p>Sign-out failed: the session could not be removed from the SD card.</p>' +
-          '<p><button id="litres-signout">Try again</button></p>');
+        showAccountHtml('<p>' + t('signOutNotSaved') + '</p>' +
+          '<p><button id="litres-signout">' + t('tryAgain') + '</button></p>');
         el('litres-signout').onclick = () => signOut(sid);
         return;
       }
-      showSignedOut(ended ? 'Signed out.' : 'Signed out on this reader. ' + MAY_STAY_ACTIVE);
+      // Otherwise the session may still work on Litres, but not from here.
+      showSignedOut(ended ? t('signedOut') : t('signedOutHere'));
     }
 
     // --- The library --------------------------------------------------------
@@ -706,9 +986,9 @@
     // Nothing loads until asked: a large library takes many device requests.
     function offerLibrary(sid) {
       session = sid;
-      showLibraryHtml('<h3>Your books</h3>' +
-        '<p>Every text book in your Litres library but the archived ones, to search and to send to this reader.</p>' +
-        '<p><button id="litres-books-load">Show my books</button></p>');
+      showLibraryHtml('<h3>' + t('yourBooks') + '</h3>' +
+        '<p>' + t('libraryOffer') + '</p>' +
+        '<p><button id="litres-books-load">' + t('showBooks') + '</button></p>');
       el('litres-books-load').onclick = loadLibrary;
     }
 
@@ -771,7 +1051,7 @@
           byId.set(book.id, book);
           books.push(book);
         }
-        el('litres-books-status').textContent = 'Loading your books: ' + books.length + ' so far...';
+        el('litres-books-status').textContent = t('loadingSoFar', { n: books.length });
       });
     }
 
@@ -807,13 +1087,13 @@
     async function loadLibrary() {
       dropLibrary();
       const run = libraryRun;
-      showLibraryHtml('<h3>Your books</h3><p id="litres-books-status">Loading your books...</p>');
+      showLibraryHtml('<h3>' + t('yourBooks') + '</h3><p id="litres-books-status">' + t('loadingBooks') + '</p>');
       const books = [];
       const byId = new Map();
       let loaded;
       try {
         loaded = await loadMyBooks(run, books, byId);
-        if (loaded && run === libraryRun) el('litres-books-status').textContent = 'Loading what you\'ve read...';
+        if (loaded && run === libraryRun) el('litres-books-status').textContent = t('loadingRead');
         for (const list of READING_LISTS) {
           if (!loaded || run !== libraryRun) break;
           loaded = await loadReadingList(list, run, byId);
@@ -841,15 +1121,15 @@
       }
       if (run !== libraryRun) return;
       if (res && (res.status === 401 || res.status === 403)) return showSignedOut();
-      showLibraryHtml('<h3>Your books</h3><p>Your books could not be loaded from Litres.</p>' +
-        '<p><button id="litres-books-load">Try again</button></p>');
+      showLibraryHtml('<h3>' + t('yourBooks') + '</h3><p>' + t('booksNotLoaded') + '</p>' +
+        '<p><button id="litres-books-load">' + t('tryAgain') + '</button></p>');
       el('litres-books-load').onclick = loadLibrary;
     }
 
     function showLibrary() {
       if (!library.books.length) {
-        showLibraryHtml('<h3>Your books</h3><p>Your Litres library has no text books yet.</p>' +
-          '<p><button id="litres-books-refresh">Refresh</button></p>');
+        showLibraryHtml('<h3>' + t('yourBooks') + '</h3><p>' + t('noBooks') + '</p>' +
+          '<p><button id="litres-books-refresh">' + t('refresh') + '</button></p>');
         el('litres-books-refresh').onclick = loadLibrary;
         return;
       }
@@ -858,16 +1138,17 @@
       sort = 'acquired';
       shown = SHOWN;
       const count = (id) => (id === 'all' ? library.books : library.books.filter((book) => book.shelf === id)).length;
-      const shelves = SHELVES.map(([id, label]) => '<option value="' + id + '">' + label + ' (' + count(id) + ')</option>');
-      const sorts = SORTS.map(([id, label]) => '<option value="' + id + '">' + label + '</option>');
-      showLibraryHtml('<h3>Your books</h3>' +
-        '<p>Each send uses one of the book\'s downloads on Litres.</p>' +
-        '<p><input id="litres-books-search" type="search" size="40" placeholder="Search by title or author"></p>' +
-        '<p><label>Shelf: <select id="litres-books-shelf">' + shelves.join('') + '</select></label> ' +
-        '<label>Sort: <select id="litres-books-sort">' + sorts.join('') + '</select></label></p>' +
+      const shelves = SHELVES.map(([id, name]) => '<option value="' + id + '">' + t(name) + ' (' + count(id) + ')</option>');
+      const sorts = SORTS.map(([id, name]) => '<option value="' + id + '">' + t(name) + '</option>');
+      showLibraryHtml('<h3>' + t('yourBooks') + '</h3>' +
+        '<p>' + t('sendCost') + '</p>' +
+        '<p><input id="litres-books-search" type="search" size="40" placeholder="' + t('searchHint') + '"></p>' +
+        '<p><label>' + t('shelf') + ' <select id="litres-books-shelf">' + shelves.join('') + '</select></label> ' +
+        '<label>' + t('sort') + ' <select id="litres-books-sort">' + sorts.join('') + '</select></label></p>' +
         '<p id="litres-books-count"></p>' +
         '<div id="litres-books-list"></div>' +
-        '<p><button id="litres-books-more">Show more</button> <button id="litres-books-refresh">Refresh</button></p>');
+        '<p><button id="litres-books-more">' + t('showMore') + '</button> ' +
+        '<button id="litres-books-refresh">' + t('refresh') + '</button></p>');
       el('litres-books-search').value = '';
       el('litres-books-search').oninput = () => {
         query = el('litres-books-search').value;
@@ -910,16 +1191,15 @@
     function rowHtml(book) {
       const id = escapeHtml(book.id);
       const button = (action, label) => '<button data-action="' + action + '" data-id="' + id + '">' + label + '</button>';
-      const mark = library.files.has(book.file) ? '<strong>On the reader.</strong> ' : '';
+      const mark = library.files.has(book.file) ? '<strong>' + t('onReader') + '</strong> ' : '';
       let status;
       if (book.reason) status = mark + '<em>' + escapeHtml(book.reason) + '</em>';
       else if (book.state === 'confirm') {
-        status = 'Already on the reader. Sending it again uses another download. ' +
-          button('again', 'Send again') + ' ' + button('cancel', 'Cancel');
-      } else if (book.state === 'queued') status = 'Waiting to send...';
-      else if (book.state === 'sending') status = 'Sending to the reader...';
-      else status = mark + (book.state === 'failed' ? escapeHtml(book.message) + ' ' : '') + button('send', 'Send');
-      status += ' ' + button('details', book.open ? 'Hide details' : 'Details');
+        status = t('sendAgainCost') + ' ' + button('again', t('sendAgain')) + ' ' + button('cancel', t('cancel'));
+      } else if (book.state === 'queued') status = t('waiting');
+      else if (book.state === 'sending') status = t('sending');
+      else status = mark + (book.state === 'failed' ? escapeHtml(book.message) + ' ' : '') + button('send', t('send'));
+      status += ' ' + button('details', book.open ? t('hideDetails') : t('details'));
       // The browser loads the cover itself, sending no referrer; lazily, so
       // covers below the screen wait until the user scrolls to them.
       const cover = book.cover ? '<img src="' + escapeHtml(book.cover) + '" data-id="' + id + '" alt="" width="48" ' +
@@ -927,7 +1207,7 @@
       // The series and the progress, each when the book has it.
       const about = [book.series, progressText(book)].filter(Boolean).join(' \u00b7 ');
       return '<div data-book="' + id + '" style="' + ROW_STYLE + '">' + cover + '<div style="' + TEXT_STYLE + '">' +
-        '<strong>' + escapeHtml(book.title || 'Untitled') + '</strong>' +
+        '<strong>' + escapeHtml(book.title || t('untitled')) + '</strong>' +
         (book.author ? ' \u2014 ' + escapeHtml(book.author) : '') + '<br>' +
         (about ? '<span data-about>' + escapeHtml(about) + '</span><br>' : '') +
         '<span data-status>' + status + '</span>' + (book.open ? detailsHtml(book) : '') + '</div></div>';
@@ -939,15 +1219,15 @@
       const id = escapeHtml(book.id);
       const details = book.details || { loading: true };
       let html;
-      if (details.loading) html = '<p>Loading details...</p>';
+      if (details.loading) html = '<p>' + t('loadingDetails') + '</p>';
       else if (details.failed) {
-        html = '<p>Couldn\'t load the details from Litres.</p>' +
-          '<p><button data-action="details-again" data-id="' + id + '">Try again</button></p>';
+        html = '<p>' + t('detailsNotLoaded') + '</p>' +
+          '<p><button data-action="details-again" data-id="' + id + '">' + t('tryAgain') + '</button></p>';
       } else {
         html = details.paragraphs.map((text) => '<p>' + escapeHtml(text) + '</p>').join('') +
-          (details.genres.length ? '<p>Genres: ' + escapeHtml(details.genres.join(', ')) + '</p>' : '') +
-          (book.year ? '<p>Written: ' + escapeHtml(book.year) + '</p>' : '') +
-          '<p>' + (details.size ? 'EPUB file: ' + sizeText(details.size) : 'No EPUB file') + '</p>';
+          (details.genres.length ? '<p>' + t('genres', { genres: escapeHtml(details.genres.join(', ')) }) + '</p>' : '') +
+          (book.year ? '<p>' + t('written', { year: escapeHtml(book.year) }) + '</p>' : '') +
+          '<p>' + (details.size ? t('epubFile', { size: sizeText(details.size) }) : t('noEpubFile')) + '</p>';
       }
       return '<div data-details="' + id + '">' + html + '</div>';
     }
@@ -961,9 +1241,9 @@
       const ordered = library.orders[sort] || library.books;
       const onShelf = shelf === 'all' ? ordered : ordered.filter((book) => book.shelf === shelf);
       const found = text ? onShelf.filter((book) => book.text.includes(text)) : onShelf;
-      const total = countText(onShelf.length);
-      el('litres-books-count').textContent = !onShelf.length ? 'No books on this shelf.' : !text ? total + '.'
-        : found.length ? found.length + ' of ' + total + ' match.' : 'No book matches your search.';
+      const n = onShelf.length;
+      el('litres-books-count').textContent = !n ? t('emptyShelf') : !text ? t('count', { n })
+        : found.length ? t('matches', { found: found.length, n }) : t('noMatch');
       el('litres-books-list').innerHTML = found.slice(0, shown).map(rowHtml).join('');
       el('litres-books-more').hidden = found.length <= shown;
       el('litres-books-refresh').hidden = !!draining;
@@ -1074,25 +1354,25 @@
     // The device replaces a copy already there only once the new file is
     // complete.
     async function sendBook(book, run) {
-      const failed = (why) => {
+      const failed = (message) => {
         book.state = 'failed';
-        book.message = 'Sending failed: ' + why;
+        book.message = message;
       };
       let res;
       try {
         res = await api.relay('GET', settings.api + '/arts/files/' + encodeURIComponent(book.fileId) +
           '/link?extension=epub', litresHeaders({ 'Session-Id': session }), '');
       } catch (e) {
-        return failed('Litres could not be reached.');
+        return failed(t('sendUnreachable'));
       }
       // A refused link keeps the session, as on the reader.
       if (res.status !== 200) {
-        if (errorCode(res) === 'DOWNLOAD_LIMIT_EXCEEDED') return failed('the book\'s downloads on Litres are used up.');
-        return failed('Litres refused the download (HTTP ' + res.status + ').');
+        if (errorCode(res) === 'DOWNLOAD_LIMIT_EXCEEDED') return failed(t('sendUsedUp'));
+        return failed(t('sendRefused', { status: res.status }));
       }
       const data = dataOf(res);
       const link = data && typeof data.link === 'string' ? data.link : '';
-      if (!link) return failed('Litres sent no link to the file.');
+      if (!link) return failed(t('sendNoLink'));
       const save = () => api.fetchToSd(link, DEST_DIR + '/' + book.file, {}).then(() => true, () => false);
       const current = () => run === libraryRun && container.isConnected !== false;
       // A failed transfer is tried once more with the same link: Litres counts
@@ -1102,7 +1382,7 @@
         await sleep(RETRY_WAIT);
         if (current()) saved = await save();
       }
-      if (!saved) return failed('the file could not be saved. A copy already on the reader stays as it was.');
+      if (!saved) return failed(t('sendNotSaved'));
       if (run !== libraryRun) return;
       library.files.add(book.file);
       book.state = 'sent';
@@ -1124,13 +1404,12 @@
     // Restore default, so nobody stays on a test server without knowing, and
     // production's addresses show nothing.
     function showAddress() {
-      const restore = '<button id="litres-restore">Restore default</button>';
+      const restore = '<button id="litres-restore">' + t('restoreDefault') + '</button>';
       if (location.hash === DEV_HASH) {
-        el('litres-address').innerHTML = '<h3>API address</h3>' +
-          '<p>Where the plugin sends its Litres requests, on this page and on the reader. Moving to or from a test ' +
-          'server signs you out.</p>' +
+        el('litres-address').innerHTML = '<h3>' + t('apiHeading') + '</h3>' +
+          '<p>' + t('apiHelp') + '</p>' +
           '<p><input id="litres-api" type="url" size="40" spellcheck="false"></p>' +
-          '<p><button id="litres-save">Save</button> ' + restore + '</p>';
+          '<p><button id="litres-save">' + t('save') + '</button> ' + restore + '</p>';
         el('litres-api').value = settings ? settings.api : '';
         el('litres-save').onclick = () => saveApi(el('litres-api').value);
         for (const id of ['litres-api', 'litres-save']) el(id).disabled = !settings;
@@ -1138,7 +1417,7 @@
         // Without any address, the account part says so, and only Restore
         // default shows here.
         el('litres-address').innerHTML = (settings.api
-          ? '<p>This plugin is using a test server at ' + escapeHtml(settings.api) + ', not Litres.</p>' : '') +
+          ? '<p>' + t('testServer', { address: escapeHtml(settings.api) }) + '</p>' : '') +
           '<p>' + restore + '</p>';
       } else {
         el('litres-address').innerHTML = '';
@@ -1178,21 +1457,19 @@
       try {
         await writeJson(SITE_FILE, { site: host });
       } catch (e) {
-        return failed('Could not save your Litres site: ' + e.message);
+        return failed(t('siteNotSaved', { error: e.message }));
       }
       const updated = Object.assign({}, settings, { site: host }, isProduction(settings.api) ? { api: address } : {});
       try {
         await writeJson(configFile, updated);
       } catch (e) {
-        return failed('Could not save ' + label + ' in the plugin\'s settings: ' + e.message +
-          '. This page tries again the next time it opens.');
+        return failed(t('siteNotInSettings', { site: label, error: e.message }));
       }
       settings = updated;
       showSettings();
       dropLibrary();
       if (session) offerLibrary(session);
-      el('litres-site-msg').textContent = 'Books already on the reader keep the names they got on ' + before + ', so this ' +
-        'page won\'t mark them as on the reader, and sending one again makes a second copy and uses another download.';
+      el('litres-site-msg').textContent = t('siteChanged', { site: before });
     }
 
     el('litres-site').onchange = () => chooseSite(el('litres-site').value);
@@ -1201,10 +1478,10 @@
       if (!settings) return;
       const next = normalizeApi(value);
       if (!next) {
-        el('litres-settings-msg').textContent = 'Enter an absolute address that starts with http:// or https://.';
+        el('litres-settings-msg').textContent = t('addressInvalid');
         return;
       }
-      if (next === settings.api) return showSettings('Saved.');
+      if (next === settings.api) return showSettings(t('saved'));
       const updated = Object.assign({}, settings, { api: next });
       // A session from one server means nothing on another, but production's
       // addresses all lead to the same Litres.
@@ -1213,12 +1490,12 @@
         await writeJson(configFile, updated);
         if (!keepSession) await writeJson(SESSION_FILE, {});
       } catch (e) {
-        el('litres-settings-msg').textContent = 'Could not save the address: ' + e.message;
+        el('litres-settings-msg').textContent = t('addressNotSaved', { error: e.message });
         return;
       }
       settings = updated;
-      if (keepSession) return showSettings('Saved.');
-      showSettings('Saved. Sign in again to use the new address.');
+      if (keepSession) return showSettings(t('saved'));
+      showSettings(t('savedSignIn'));
       attempt++;
       showSignedOut();
     }
@@ -1230,7 +1507,7 @@
     // changes only on the card, and Restore default writes it with its address.
     async function restoreSite(kept) {
       const [, label, address] = siteEntry(kept);
-      const was = 'your Litres site, ' + label + ', after a plugin update set it back to ' + siteEntry(settings.site)[1];
+      const old = siteEntry(settings.site)[1];
       if (!settings.api) {
         settings = Object.assign({}, settings, { site: kept });
         return '';
@@ -1240,10 +1517,10 @@
         await writeJson(configFile, updated);
       } catch (e) {
         // The card goes on with the file's site and address, as the reader does.
-        return 'Could not restore ' + was + ': ' + e.message;
+        return t('siteNotRestored', { site: label, old, error: e.message });
       }
       settings = updated;
-      return 'Restored ' + was + '.';
+      return t('siteRestored', { site: label, old });
     }
 
     // Reads the settings, then the site the card keeps, and puts that site
@@ -1256,7 +1533,7 @@
       const kept = read ? await readKeptSite() : null;
       if (!read || kept === null) {
         showSettings();
-        return showCantRead('Could not read the plugin\'s settings from the SD card.', start);
+        return showCantRead(t('settingsUnreadable'), start);
       }
       settings = read;
       const restored = kept && kept !== settings.site ? await restoreSite(kept) : '';
@@ -1270,7 +1547,7 @@
       showSettings();
       await start();
     } catch (e) {
-      showAccountHtml('<p>Something went wrong: ' + escapeHtml(e && e.message) + '</p>');
+      showAccountHtml('<p>' + t('wentWrong', { error: escapeHtml(e && e.message) }) + '</p>');
     }
   });
 })();

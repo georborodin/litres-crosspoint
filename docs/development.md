@@ -382,6 +382,9 @@ CrossPoint release pinned in `test/harness/firmware.mjs`:
   `CrossPoint.registerPlugin`, the usual browser globals and a fake `document`. As on the
   device, `registerPlugin` counts only while the script runs: a call after an `await` or
   from a timer is ignored.
+- `navigator.languages` holds what the test gives as `languages`, such as
+  `['ru-RU', 'en-US']`, and `['en-US']` without it. So a test sees the English card unless it
+  asks for another.
 - The fake document knows only the element ids you list in `ids`. Any other
   `getElementById` fails the test, so list every id the code path touches.
 - Its elements take `addEventListener(type, listener, capture)`. `fireEvent(element, type,
@@ -447,6 +450,41 @@ test('the plugin shows who is signed in', async () => {
 
 Here `whoami` is a fixture that reads its config from the SD card, calls `GET /users/me`
 through `api.relay`, and writes the name into `#who`.
+
+## The card's text
+
+The card is in Russian or in English, whichever comes first among the browser's preferred
+languages, and in English when neither is there. Safari lists only the user's first
+language, so there the card is in Russian only when Russian is the first. Every text it
+shows is in the `STRINGS` table at the top of `plugin.js`, under the same key in both
+languages, and the code reads it with `t('key')`. To add or change a text, do it in both.
+
+- **Whole texts.** An entry is a whole sentence or label, never a piece to join with another,
+  because word order and case differ. "Finished" on a shelf and "Finished" on a book's row are
+  two keys: in Russian they are «Прочитанные» and «Прочитана».
+- **Values.** They go in by name: `t('sendRefused', { status: 403 })` fills `{status}`. Where
+  the text goes into HTML, escape the value first, and put any markup around it into the value.
+  An entry itself holds no markup.
+- **Counts.** An entry that counts something has one form for each category
+  `Intl.PluralRules` gives the language: `one` and `other` in English, and `one`, `few`,
+  `many` and `other` in Russian. The value `n` picks the form.
+- **No-break spaces.** Write them as `\u00a0`, so they can be seen, before «%», «КБ» and «МБ».
+- **Errors.** The sentence is in the card's language. An HTTP status stays a number, and the
+  device's own error text goes in as it is, in English. Litres' error texts never go in.
+
+`test/card-language.test.mjs` fails, and names the text, when:
+
+- a key is in one language only, is used nowhere, or is used and isn't in the table;
+- a translation leaves out a value or adds one, or a count lacks a form;
+- an entry holds markup, or a Russian one has no Russian letter;
+- `plugin.js` has a text outside the table. That check is a rule of thumb: it looks for words
+  next to a tag, two words with a space between them, a capitalised word alone, and words in
+  a `placeholder`, `title` or `aria-label`. When it reports something that isn't the card's
+  text, add it to `NOT_TEXT` in `test/harness/card-text.mjs`.
+
+The same tests go through the card in Russian, from signing in to signing out, and fail on
+any English word that isn't a name, an address or a book's own. The specifications in
+`openspec/specs/` name the card's texts in English.
 
 ## Checking device.json
 
@@ -1235,8 +1273,11 @@ headings, lists, files, links or names from the card, but it can't tell whether 
 was translated.
 
 The Russian guide names the reader's menus as CrossPoint's Russian interface does, in
-`lib/I18n/translations/russian.yaml` of the firmware. The plugin's lists and its card are in
-English, so it gives those names in English, with a translation in brackets.
+`lib/I18n/translations/russian.yaml` of the firmware, and the card's buttons, shelves and
+messages as the Russian card does. The test looks each name up in the card's own table (see
+[The card's text](#the-cards-text)), and also fails when the card's English text is left in the
+Russian guide. The plugin's lists, Plugin Hub and CrossPoint's web UI are in English, so the
+guide gives those names in English, with a translation in brackets.
 
 `DETAILS.md` is what Plugin Hub shows before an install, in both languages. The Hub shows only
 headings, one-line list items, paragraphs and bold text, and refuses more than 16 KB.

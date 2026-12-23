@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { cardTexts } from './harness/card-text.mjs';
 import { LIBRARY_MARKER } from './harness/firmware.mjs';
 
 const root = new URL('../', import.meta.url);
+// The card's texts in English, which the English guide names.
+const CARD = cardTexts(readFileSync(new URL('litres.crosspoint-plugin/plugin.js', root), 'utf8')).en;
 
 // MAJOR.MINOR.PATCH, digits only, without leading zeros: 0.010.0 is the same
 // version as 0.10.0 to the firmware, and it never offers one with a suffix.
@@ -87,7 +91,7 @@ test('the plugin\'s README explains installing, updating and removing with Plugi
   // Removing leaves the session behind, so signing out comes first.
   const removing = text.slice(text.indexOf('### Removing'));
   assert.ok(removing.indexOf('**Sign out on the Litres card first.**') < removing.indexOf('press **Remove**'), removing);
-  assert.ok(removing.includes('the session\'s file stays on the SD card, and the session stays active on Litres'));
+  assert.ok(removing.includes('Removing the plugin doesn\'t sign you out. Then,'), removing);
   // The older Plugin Store isn't a way to get Litres.
   assert.doesNotMatch(readme, /Plugin Store|sd-plugins|catalog\.json/);
 });
@@ -186,18 +190,15 @@ test('the plugin\'s README says the author\'s name in a file name is the one the
 test('the plugin\'s README explains the library on the web UI card', async () => {
   const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
   const device = JSON.parse(await readFile(new URL('litres.crosspoint-plugin/device.json', root), 'utf8'));
-  const plugin = await readFile(new URL('litres.crosspoint-plugin/plugin.js', root), 'utf8');
   const start = readme.indexOf('## Your whole library in the web UI');
   assert.ok(start > 0, 'the README has a section on the library in the web UI');
   const section = readme.slice(start, readme.indexOf('\n## ', start + 1));
-  assert.ok(section.includes('**Show my books**'));
-  assert.ok(plugin.includes('>Show my books</button>'), 'the card has the button the README names');
+  assert.ok(section.includes(`**${CARD.showBooks}**`));
   assert.match(section, /Use a Wi-Fi\s+network you trust: anyone else on it can open the web UI too\./);
   assert.ok(section.includes('`' + device.download.dest_dir + '`'), 'the section names ' + device.download.dest_dir);
-  assert.match(section, /\*\*Each send uses one of the book's downloads on Litres\*\*/);
-  for (const reason of ['Not available as EPUB', 'DRM-protected', 'No file yet', 'Not your own book']) {
+  assert.ok(section.includes(`**${CARD.sendCost.replace(/\.$/, '')}**`));
+  for (const reason of [CARD.notEpub, CARD.drmProtected, CARD.noFile, CARD.notYours]) {
     assert.ok(section.includes('**' + reason + '**'), 'the README names the reason ' + reason);
-    assert.ok(plugin.includes("'" + reason + "'"), 'the card shows the reason ' + reason);
   }
   assert.match(section, /\*\*Browse Files\*\* right away/);
 });
@@ -231,13 +232,11 @@ test('the plugin\'s README says books show in Library the next time it opens, an
 // and series on each row, and the details, as the card names them.
 test('the plugin\'s README explains the shelves, the sort orders, covers and details', async () => {
   const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
-  const plugin = await readFile(new URL('litres.crosspoint-plugin/plugin.js', root), 'utf8');
   const start = readme.indexOf('## Your whole library in the web UI');
   const section = readme.slice(start, readme.indexOf('\n## ', start + 1));
-  for (const name of ['All', 'Reading now', 'Not started', 'Finished', 'Recently acquired', 'Recently read',
-    'Title', 'Author', 'Details']) {
+  for (const name of [CARD.shelfAll, CARD.shelfReading, CARD.shelfUnread, CARD.shelfFinished, CARD.sortAcquired, CARD.sortRead,
+    CARD.sortTitle, CARD.sortAuthor, CARD.details]) {
     assert.ok(section.includes('**' + name + '**'), 'the README names ' + name);
-    assert.ok(plugin.includes("'" + name + "'"), 'the card offers ' + name);
   }
   // Covers come from Litres to the browser, which needs internet access.
   assert.match(section, /covers show only when the browser has internet\s+access/);
@@ -260,7 +259,7 @@ test('the plugin\'s README explains the Litres site setting', async () => {
     assert.ok(section.includes(site), 'the README names ' + site);
     assert.ok(plugin.includes("'" + site + "'"), 'the card offers ' + site);
   }
-  assert.ok(section.includes('**Litres site**') && plugin.includes('<h3>Litres site</h3>'), 'the README names the setting');
+  assert.ok(section.includes(`**${CARD.siteHeading}**`), 'the README names the setting');
   // The API address the plugin talks to for a site, and the default one.
   assert.ok(section.includes('`https://api.litres.com/foundation/api` for litres.com'));
   assert.ok(section.includes('litres.ru, at `https://api.litres.ru/foundation/api`'));
@@ -275,28 +274,46 @@ test('the plugin\'s README explains the Litres site setting', async () => {
   assert.ok(section.includes('Until then the reader uses litres.ru'));
 });
 
-// The README says how to end the reader's session and how it otherwise ends:
-// the Litres account can't end it, support can end all of the account's
-// sessions, and Litres ends it by eviction or a year without the card.
-test('the plugin\'s README explains signing out and how long the reader stays signed in', async () => {
+// The README says how to end the reader's session: the Litres account can't
+// end it, and support can end all of the account's sessions.
+test('the plugin\'s README explains signing out', async () => {
   const readme = await readFile(new URL('litres.crosspoint-plugin/README.md', root), 'utf8');
-  const section = (heading) => {
-    const start = readme.indexOf(heading + '\n');
-    assert.ok(start >= 0, 'the README has the section ' + heading);
-    return readme.slice(start, readme.indexOf('\n## ', start + 1)).replace(/\s+/g, ' ');
-  };
-  const signingOut = section('## Signing out');
+  const signingOut = section(readme, '## Signing out');
   assert.ok(signingOut.includes('Press **Sign out** on the Litres card'));
-  assert.ok(signingOut.includes('You can\'t end it from your Litres account'));
+  assert.ok(signingOut.includes('the card says that you are signed out on this reader'));
+  assert.ok(signingOut.includes('You can\'t end the session from your Litres account'));
   assert.ok(signingOut.includes('removing it there doesn\'t sign the reader out'));
-  assert.ok(signingOut.includes('Litres support can end it sooner by ending all of your account\'s sessions'));
+  assert.ok(signingOut.includes('Litres support can end it by ending all of your account\'s sessions'));
   assert.ok(signingOut.includes('Sign out before you hand the reader or its SD card over to someone else.'));
-  const lasting = section('## How long you stay signed in');
-  assert.ok(lasting.includes('Litres keeps up to 20 sessions per account'));
-  assert.ok(lasting.includes('Litres ends a session that hasn\'t been renewed for a year'));
-  assert.ok(lasting.includes('Opening the Litres card in the web UI renews the reader\'s session; the reader\'s own requests don\'t'));
-  assert.ok(lasting.includes('the reader shows the sign-in screen'));
   assert.doesNotMatch(readme, /revoke/i);
+});
+
+// What a user-facing page says of how long a session lasts, or, in "Removing",
+// of where it is kept. The developer wants none of it (2026-12-23).
+function sessionTalk(page) {
+  const text = page.replace(/\s+/g, ' ');
+  const removing = /### (?:Removing|Удаление) .*?(?= ## )/.exec(text)?.[0] ?? '';
+  return [
+    ...(text.match(/How long you stay signed in|Сколько действует вход|\b20 sessions|20 сеансов|for a year|up to a year|до года|продлевал\S+ год/g) || []),
+    ...(removing.match(/session|сеанс\S*/g) || []),
+  ];
+}
+
+test('neither guide nor the details page says how long a session lasts, and "Removing" doesn\'t mention one', async () => {
+  const pages = {};
+  for (const file of ['README.md', 'README.ru.md', 'DETAILS.md']) {
+    pages[file] = await readFile(new URL('litres.crosspoint-plugin/' + file, root), 'utf8');
+    assert.deepEqual(sessionTalk(pages[file]), [], file);
+  }
+  const removing = section(pages['README.ru.md'], '## Установка');
+  assert.ok(removing.includes('**Сначала выйдите из аккаунта на карточке Litres.** Если просто удалить плагин, вы останетесь в аккаунте.'), removing);
+  // Each part put back is caught, in either language.
+  assert.deepEqual(sessionTalk(pages['README.md'] + '\n## How long you stay signed in\n'), ['How long you stay signed in']);
+  assert.deepEqual(sessionTalk(pages['README.md'] + '\nLitres keeps up to 20\nsessions per account.\n'), ['20 sessions']);
+  assert.deepEqual(sessionTalk(pages['README.ru.md'] + '\nЛитрес завершает сеанс, который не продлевался год.\n'), ['продлевался год']);
+  assert.deepEqual(sessionTalk(pages['README.ru.md'] + '\nЛитрес хранит до 20 сеансов на аккаунт.\n'), ['20 сеансов']);
+  assert.deepEqual(sessionTalk(pages['README.md'].replace('doesn\'t sign you out.', 'doesn\'t sign you out: the session\'s file stays.')), ['session']);
+  assert.deepEqual(sessionTalk(pages['README.ru.md'].replace('вы останетесь\nв аккаунте.', 'файл сеанса останется.')), ['сеанса']);
 });
 
 // The fonts of CrossPoint 2.0.0, the oldest firmware the plugin supports, have
