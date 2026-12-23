@@ -10,7 +10,7 @@ No task here talks to Litres. The firmware watch reads CrossPoint's public relea
 
   Verify with tests in `test/ci.test.mjs` for every scenario of "Plugin version raised with every shipped change" and "README changes need no new version", run on path lists and version strings. Then, in a temporary clone, commit a change to `litres/plugin.js` without a new version, and confirm the check fails and names the file and the versions that would pass.
   - Outcome on 2026-12-22: 14 tests in `test/ci.test.mjs` pass: 8 on path lists and version strings, one or more for each scenario, and 6 on temporary repositories, for a committed change, an uncommitted one and a README change, a file moved out of `litres/`, a branch behind a `main` that took the same version, a merge commit with `--base HEAD^1`, and a manifest that can't be read.
-  - In a temporary clone of this branch, a commit adding a line to `litres/plugin.js` failed `npm run ci -- plugin-version --base bc086df`, naming `litres/plugin.js`, 0.10.0 on both sides, and 0.10.1, 0.11.0 or 1.0.0.
+  - In a temporary clone of this branch, a commit adding a line to `litres/plugin.js` failed `npm run ci -- plugin-version --base 044f19e`, naming `litres/plugin.js`, 0.10.0 on both sides, and 0.10.1, 0.11.0 or 1.0.0.
 - [x] 1.2 Add `dev/ci/tracked-paths.mjs`. It holds the list of top-level entries from the spec, and fails on tracked files outside them, naming up to 20 and counting the rest. Verify with tests on path lists: a stray root file, a stray folder, a listed entry, and more than 20 stray files. Then run it on this branch, where it passes.
   - Outcome on 2026-12-22: the 4 tests pass. On this branch the check passed: "All 212 tracked files are under the project's paths", and 223 once the workflows, the watch and their tests were in. The list is still all of `main`'s top level.
 - [x] 1.3 Add `dev/ci/openspec.mjs`. It:
@@ -126,7 +126,7 @@ No task here talks to Litres. The firmware watch reads CrossPoint's public relea
   2. a change to `litres/plugin.js` without a new version, where it fails, naming the file;
   3. the version raised from 0.10.0 to 0.12.0, where it fails and names 0.10.1, 0.11.0 and 1.0.0;
   4. a stray `notes.md` at the root, where the tracked-paths check fails and names it.
-  - Outcome on 2026-12-22, each case a commit on this branch at `472cf22`, merged with `--no-ff` into `main` at `bc086df`:
+  - Outcome on 2026-12-22, each case a commit on this branch at `472cf22`, merged with `--no-ff` into `main` at `044f19e`:
     1. README alone: both checks passed, "No file under litres/ other than litres/README.md changed since HEAD^1".
     2. `litres/plugin.js`: the plugin version check failed, naming `litres/plugin.js`, 0.10.0 on both sides, and 0.10.1, 0.11.0 or 1.0.0. The tracked-paths check passed, and the command exited 1.
     3. 0.12.0: it failed, naming `litres/manifest.json` and `litres/plugin.js`, "0.12.0 here and 0.10.0 on HEAD^1", and 0.10.1, 0.11.0 or 1.0.0.
@@ -134,7 +134,7 @@ No task here talks to Litres. The firmware watch reads CrossPoint's public relea
 
 ## Rebase onto `rename-to-litres-crosspoint` and `move-to-crosspoint-2-1`
 
-- Rebased on 2026-12-22 onto `main` at `8a54be2`, which has both changes, after #33 and #34 merged.
+- Rebased on 2026-12-22 onto `main` at `fab8d3e`, which has both changes, after #33 and #34 merged.
   - Two conflicts, both resolved by hand. In `docs/updating-dev-dependencies.md`, the GitHub Actions row follows the two new CrossPoint rows. In "Re-checking against newer firmware", the watch's paragraphs open the section `move-to-crosspoint-2-1` rewrote, and its paragraph on moving the pin now says the pull request references the watch's issue. That change's commands stay as they are: the pin against the newest release's tag, 15 firmware files and the same three `freeink-sdk` files.
   - The watch's run tests had read the real docs, and expected `PluginHost.js.inc` among the watched files. They now read a re-check that matches their recorded trees, and the real docs keep their own tests. The docs test accepts any tag after the pin.
   - The pin needed no change: the watch imports `FIRMWARE_REPO` and `FIRMWARE_COMMIT`, now `67cd59b`, and doesn't use `FIRMWARE_RELEASE`. `npm run firmware-watch` said "Pinned firmware: crosspoint-reader/crosspoint-reader at 67cd59b, which contains 2.1.0." and "No release is past the pin.", and opened nothing. It reads all 15 firmware files and the three SDK files from the new commands.

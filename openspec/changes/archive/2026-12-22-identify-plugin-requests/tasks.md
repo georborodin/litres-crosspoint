@@ -1,6 +1,6 @@
 # Tasks
 
-This change sits on #35 (`drop-archive`), which was still open when the work started: its branch came from `feat/drop-archive` at `7ba3ceb`, and moved to `main` at `f098651` once #35 had merged. Only 5.3 and group 6 talk to production. 5.3 needs no session and has no side effects. Group 6 is the developer's: it uses their session, and 6.2 costs one download.
+This change sits on #35 (`drop-archive`), which was still open when the work started: its branch came from `feat/drop-archive`, and moved to `main` at `7b56037` once #35 had merged. Only 5.3 and group 6 talk to production. 5.3 needs no session and has no side effects. Group 6 is the developer's: it uses their session, and 6.2 costs one download.
 
 ## 1. The reader
 
@@ -67,6 +67,6 @@ This change sits on #35 (`drop-archive`), which was still open when the work sta
 ## Workflow follow-up
 
 - Open one PR with the plan, the implementation and the recorded checks. It lands after #35 and before `prepare-release`.
-- After a rebase, check that `main` hasn't already taken this change's version in `litres/manifest.json`. Done on 2026-12-22: `main` at `f098651` has 0.12.0, so this change keeps 0.13.0. The rebase had no conflicts and changed no file the simulator and contract checks ran on, so their outcomes above stand.
+- After a rebase, check that `main` hasn't already taken this change's version in `litres/manifest.json`. Done on 2026-12-22: `main` at `7b56037` has 0.12.0, so this change keeps 0.13.0. The rebase had no conflicts and changed no file the simulator and contract checks ran on, so their outcomes above stand.
 - `prepare-release` waited for this work with its README sentence about the account's list of devices (its task 5.5). That list only shows clients that have refresh tokens, and the plugin's client has none, so these headers don't put the reader on it.
 - `add-reader-search` and `sync-reading-position` add requests to `device.json`. The test in 1.1 fails until theirs carry the pair.
