@@ -1142,7 +1142,7 @@
       const sorts = SORTS.map(([id, name]) => '<option value="' + id + '">' + t(name) + '</option>');
       showLibraryHtml('<h3>' + t('yourBooks') + '</h3>' +
         '<p>' + t('sendCost') + '</p>' +
-        '<p><input id="litres-books-search" type="search" size="40" placeholder="' + t('searchHint') + '"></p>' +
+        '<p><input id="litres-books-search" type="search" style="width:100%;max-width:23em" placeholder="' + t('searchHint') + '"></p>' +
         '<p><label>' + t('shelf') + ' <select id="litres-books-shelf">' + shelves.join('') + '</select></label> ' +
         '<label>' + t('sort') + ' <select id="litres-books-sort">' + sorts.join('') + '</select></label></p>' +
         '<p id="litres-books-count"></p>' +
@@ -1408,7 +1408,7 @@
       if (location.hash === DEV_HASH) {
         el('litres-address').innerHTML = '<h3>' + t('apiHeading') + '</h3>' +
           '<p>' + t('apiHelp') + '</p>' +
-          '<p><input id="litres-api" type="url" size="40" spellcheck="false"></p>' +
+          '<p><input id="litres-api" type="url" style="width:100%;max-width:23em" spellcheck="false"></p>' +
           '<p><button id="litres-save">' + t('save') + '</button> ' + restore + '</p>';
         el('litres-api').value = settings ? settings.api : '';
         el('litres-save').onclick = () => saveApi(el('litres-api').value);

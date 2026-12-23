@@ -537,3 +537,16 @@ test('a text written past the table is caught, wherever it is', () => {
   assert.deepEqual(straysOf("' + t('searchHint') + '", 'Search'), ['Search']);
   assert.deepEqual(straysOf("' + t('showMore') + '", 'Ещё'), ['Ещё']);
 });
+
+// --- On a phone ----------------------------------------------------------------------
+
+// CrossPoint's stylesheet makes only a plugin's `text` fields as wide as the card. Another
+// kind keeps its own width and pushes the card past a phone's screen.
+test('a field to type in is as wide as the card, and no wider', () => {
+  const fields = SOURCE.match(/<input [^>]*type="(?!checkbox|radio)[^>]*/g);
+  assert.equal(fields.length, 2);
+  for (const field of fields) {
+    assert.match(field, /style="width:100%;max-width:\d+em"/);
+    assert.doesNotMatch(field, / size=/);
+  }
+});
