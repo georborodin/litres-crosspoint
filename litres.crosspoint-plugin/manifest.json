@@ -4,7 +4,7 @@
   "mount": "settings",
   "description": "Download your Litres books to the reader.",
   "author": "georborodin",
-  "version": "0.14.0",
+  "version": "1.0.0",
   "compatibility": { "plugin_api_min": 1, "requires": ["catalog.lists"] },
   "files": ["manifest.json", "device.json", "plugin.js", "config.json", "README.md", "README.ru.md", "DETAILS.md"]
 }
